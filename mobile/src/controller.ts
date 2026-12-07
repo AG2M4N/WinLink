@@ -585,12 +585,28 @@ class Controller {
     this.changed();
   }
 
+  /** Android: tell the native side whether a copy could go anywhere now (a computer connected and
+   * clipboard sharing on), so the "Send to PC" button only shows when tapping it would send. */
+  private clipTargets: boolean | null = null;
+  private updateClipTargets() {
+    if (RN.OS !== "android" || !this.node || !this.settings) return;
+    const can = this.settings.clipboard && this.node.connected().length > 0;
+    if (can === this.clipTargets) return;
+    this.clipTargets = can;
+    try {
+      Native.setClipTargets(can);
+    } catch {
+      /* an older build */
+    }
+  }
+
   /** Android: the background service runs whenever "Stay connected" is on, connected or not. Without
    * it Android freezes the app once you leave it, so no computer can reach the phone, and it can't be
    * started again from the background (Android refuses): it must already be running. */
   private updateKeepAlive() {
     if (RN.OS !== "android" || !this.node || !this.settings) return;
     const on = this.node.connected();
+    this.updateClipTargets();
     const want = this.settings.keepAlive;
     if (want && !this.settings.backgroundHinted && on.length > 0) {
       const b = this.background();
@@ -969,6 +985,7 @@ class Controller {
   setClipboard(on: boolean) {
     this.settings!.clipboard = on;
     saveSettings(this.settings!);
+    this.updateClipTargets();
     this.changed();
   }
 

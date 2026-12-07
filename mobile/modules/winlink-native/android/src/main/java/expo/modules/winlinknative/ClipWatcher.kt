@@ -233,7 +233,8 @@ object ClipWatcher {
     if (now < ownUntil || now - lastTrigger < 400) return     // our own paste, or the same copy logged twice
     lastTrigger = now
     if (mode(ctx) == "bubble") {                               // ask first: send only if the button is tapped
-      if (ClipBubble.show(ctx)) return
+      ClipBubble.show(ctx)                                     // never sends by itself, even if it can't show
+      return
     }
     // A tiny window over other apps first (works on Android 15+); the invisible screen if that can't run.
     val viaOverlay = ClipOverlay.read(ctx) { body, focused ->

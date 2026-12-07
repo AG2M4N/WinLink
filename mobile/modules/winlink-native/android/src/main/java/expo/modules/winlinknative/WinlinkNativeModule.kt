@@ -248,6 +248,7 @@ class WinlinkNativeModule : Module() {
     AsyncFunction("setClipImage") { data: String, kind: String -> ClipImages.write(context, data, kind) }
     Function("setAutoClip") { on: Boolean -> ClipWatcher.setEnabled(context, on) }
     Function("setAutoClipMode") { mode: String -> ClipWatcher.setMode(context, mode) }
+    Function("setClipTargets") { on: Boolean -> ClipBubble.hasTargets = on }
     Function("markOwnClip") { ClipWatcher.markOwn() }
     Function("openOverlaySettings") {
       val ctx = context

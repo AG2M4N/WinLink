@@ -55,6 +55,8 @@ declare class WinlinkNativeModule extends NativeModule<Events> {
   setAutoClip(on: boolean): void;
   /** "auto": send every copy; "bubble": show a "Send to PC" button after each copy, send if tapped. */
   setAutoClipMode(mode: "auto" | "bubble"): void;
+  /** Whether a copy could be sent now (a computer connected, clipboard sharing on): the "Send to PC" button only shows then. */
+  setClipTargets(on: boolean): void;
   /** WinLink is about to set the clipboard itself (from a computer): don't send it back. */
   markOwnClip(): void;
   openOverlaySettings(): void;

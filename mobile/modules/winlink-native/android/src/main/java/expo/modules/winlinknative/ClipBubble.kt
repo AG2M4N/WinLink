@@ -28,9 +28,15 @@ object ClipBubble {
   private var view: TextView? = null
   private val hide = Runnable { remove() }
 
-  /** Shows the button (or restarts its timer if it's already up); false if it can't be drawn. */
+  /** Set by the JS side: a computer is connected and clipboard sharing is on. While false (or with
+   * WinLink's JS not running), there's nowhere to send a copy, so the button isn't shown. */
+  @Volatile var hasTargets = false
+
+  /** Shows the button (or restarts its timer if it's already up); false if it can't be drawn.
+   * True without showing anything when there's nowhere to send (the copy is simply not offered). */
   fun show(ctx: Context): Boolean {
     if (Build.VERSION.SDK_INT < 26 || !Settings.canDrawOverlays(ctx)) return false
+    if (!hasTargets || Bridge.module == null) return true
     val app = ctx.applicationContext
     main.post { add(app) }
     return true
