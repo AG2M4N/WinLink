@@ -41,6 +41,7 @@ import java.util.Locale
 object ClipWatcher {
   private const val PREFS = "winlink"
   private const val KEY = "autoClip"
+  private const val KEY_MODE = "autoClipMode"   // "auto": send every copy; "bubble": show a "Send to PC" button to tap
   private const val TAG = "ClipboardService"
   private const val CHANNEL = "winlink-autoclip"
   private const val NOTE_ID = 4202
@@ -62,6 +63,10 @@ object ClipWatcher {
   fun enabled(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false)
   fun hasLogs(ctx: Context) = ctx.checkSelfPermission(Manifest.permission.READ_LOGS) == PackageManager.PERMISSION_GRANTED
   fun hasOverlay(ctx: Context) = Settings.canDrawOverlays(ctx)
+  fun mode(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_MODE, "auto") ?: "auto"
+  fun setMode(ctx: Context, mode: String) {
+    ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_MODE, if (mode == "bubble") "bubble" else "auto").apply()
+  }
   /** Actually reading the log. */
   val running get() = thread != null && !paused
 
@@ -227,6 +232,9 @@ object ClipWatcher {
     val now = SystemClock.elapsedRealtime()
     if (now < ownUntil || now - lastTrigger < 400) return     // our own paste, or the same copy logged twice
     lastTrigger = now
+    if (mode(ctx) == "bubble") {                               // ask first: send only if the button is tapped
+      if (ClipBubble.show(ctx)) return
+    }
     // A tiny window over other apps first (works on Android 15+); the invisible screen if that can't run.
     val viaOverlay = ClipOverlay.read(ctx) { body, focused ->
       when {

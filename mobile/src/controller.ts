@@ -78,6 +78,7 @@ export interface AutoClipView {
   running: boolean;
   paused: boolean;      // Android ended the log reader: waiting for WinLink to be opened
   refused: boolean;     // Android's "read the device logs?" prompt wasn't allowed
+  mode: "auto" | "bubble" | null;   // send every copy, or show a "Send to PC" button; null: an older build
   pkg: string;
 }
 
@@ -141,7 +142,7 @@ class Controller {
     try {
       const a = Native.autoClipStatus();
       this.autoClipCache = { on: a.on, logs: a.logs, overlay: a.overlay, running: a.running,
-        paused: !!a.paused, refused: !!a.refused, pkg: a.package };
+        paused: !!a.paused, refused: !!a.refused, mode: a.mode ?? null, pkg: a.package };
     } catch {
       this.autoClipCache = null;          // an older build
     }
@@ -151,6 +152,16 @@ class Controller {
   setAutoClip(on: boolean) {
     try {
       Native.setAutoClip(on);
+    } catch {
+      return;
+    }
+    this.autoClipAt = 0;
+    this.changed();
+  }
+
+  setAutoClipMode(mode: "auto" | "bubble") {
+    try {
+      Native.setAutoClipMode(mode);
     } catch {
       return;
     }

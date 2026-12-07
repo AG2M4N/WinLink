@@ -241,12 +241,13 @@ class WinlinkNativeModule : Module() {
       ClipWatcher.sync(ctx)               // picks up permissions given since (e.g. over ADB)
       mapOf("on" to ClipWatcher.enabled(ctx), "logs" to ClipWatcher.hasLogs(ctx), "overlay" to ClipWatcher.hasOverlay(ctx),
         "running" to ClipWatcher.running, "paused" to ClipWatcher.paused, "refused" to ClipWatcher.refused,
-        "package" to ctx.packageName)
+        "mode" to ClipWatcher.mode(ctx), "package" to ctx.packageName)
     }
     // Pictures on the clipboard (ClipImages): read one (WinLink must be in front), or put one there.
     Function("readClipImage") { ClipImages.read(context) }
     AsyncFunction("setClipImage") { data: String, kind: String -> ClipImages.write(context, data, kind) }
     Function("setAutoClip") { on: Boolean -> ClipWatcher.setEnabled(context, on) }
+    Function("setAutoClipMode") { mode: String -> ClipWatcher.setMode(context, mode) }
     Function("markOwnClip") { ClipWatcher.markOwn() }
     Function("openOverlaySettings") {
       val ctx = context

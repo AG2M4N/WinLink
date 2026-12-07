@@ -614,10 +614,20 @@ function AutoClipCard({ c, st, a }: { c: PageProps["c"]; st: PageProps["st"]; a:
       <View style={st.row}>
         <View style={{ flex: 1 }}>
           <Text style={st.name}>Send copies automatically</Text>
-          <Text style={st.sub}>Advanced. Everything you copy on this phone goes to your computers, no tap needed.</Text>
+          <Text style={st.sub}>Advanced. What you copy on this phone goes to your computers: every copy, or only when you tap “Send to PC”.</Text>
         </View>
         <Switch value={a.on} onValueChange={(v) => controller.setAutoClip(v)} trackColor={{ true: c.accent }} />
       </View>
+      {a.on && a.mode ? (
+        <View style={{ marginTop: 12 }}>
+          <Chips st={st} options={[["auto", "Every copy"], ["bubble", "Ask with a button"]]} value={a.mode}
+            onChange={(m) => controller.setAutoClipMode(m)} />
+          <Text style={[st.hint, { marginTop: 6 }]}>
+            {a.mode === "bubble" ? "After each copy, a “Send to PC” button shows at the bottom of the screen for a few seconds. Tap it to send; ignore it and nothing is sent."
+              : "Each copy is sent as you make it, no tap needed."}
+          </Text>
+        </View>
+      ) : null}
       {a.on && !a.logs ? (
         <View style={{ marginTop: 12 }}>
           <Text style={st.sub}>1. Android only allows this with a permission you give once from a computer. Turn on USB debugging (Settings › Developer options), connect the phone, and run:</Text>
@@ -638,7 +648,7 @@ function AutoClipCard({ c, st, a }: { c: PageProps["c"]; st: PageProps["st"]; a:
       ) : null}
       {a.on && ready ? (
         <Text style={[st.sub, { marginTop: 10, color: a.running ? c.text2 : c.warn }]}>
-          {a.running ? "On. Copies go to your connected computers as you make them."
+          {a.running ? (a.mode === "bubble" ? "On. Copy something, then tap “Send to PC”." : "On. Copies go to your connected computers as you make them.")
             : a.refused ? "Android didn't allow WinLink to read its log. Turn the switch off and on, then tap Allow when Android asks."
             : a.paused ? "Starting… If Android asks whether WinLink may access the device logs, tap Allow."
             : "Waiting to start: open WinLink again."}

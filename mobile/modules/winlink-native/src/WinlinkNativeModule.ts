@@ -51,8 +51,10 @@ declare class WinlinkNativeModule extends NativeModule<Events> {
   /** Android, newer builds: put a picture on the clipboard (kind: "jpeg" or "png"). */
   setClipImage(data: string, kind: "jpeg" | "png"): Promise<void>;
   /** Android, newer builds: "Send copies automatically" and the two permissions it needs. */
-  autoClipStatus(): { on: boolean; logs: boolean; overlay: boolean; running: boolean; paused?: boolean; refused?: boolean; package: string };
+  autoClipStatus(): { on: boolean; logs: boolean; overlay: boolean; running: boolean; paused?: boolean; refused?: boolean; mode?: "auto" | "bubble"; package: string };
   setAutoClip(on: boolean): void;
+  /** "auto": send every copy; "bubble": show a "Send to PC" button after each copy, send if tapped. */
+  setAutoClipMode(mode: "auto" | "bubble"): void;
   /** WinLink is about to set the clipboard itself (from a computer): don't send it back. */
   markOwnClip(): void;
   openOverlaySettings(): void;
