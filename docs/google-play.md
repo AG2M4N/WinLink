@@ -15,7 +15,7 @@ Play uses as the **upload key**.
 
 ## First upload
 
-1. Play Console › Create app. Package name: `local.akshat.winlink` (it can't change later).
+1. Play Console › Create app. Package name: `local.winlink` (it can't change later).
 2. **App signing:** choose to let Google manage the app signing key. Or, so the Play version can
    install over the APKs from GitHub (same key), choose *Use existing app signing key* and upload
    WinLink's key with the tool the Console offers (PEPK).

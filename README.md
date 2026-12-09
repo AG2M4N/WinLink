@@ -161,7 +161,7 @@ computer: `adb pair <address:port shown>`, type the code, and `adb connect <IP a
 **4. Give WinLink the permission:**
 
 ```bash
-adb shell pm grant local.akshat.winlink android.permission.READ_LOGS
+adb shell pm grant local.winlink android.permission.READ_LOGS
 ```
 
 If it prints nothing, it worked.

@@ -22,7 +22,7 @@ import java.util.Locale
  *
  * Since Android 10 only the app in front may read the clipboard, and apps in the background aren't
  * even told it changed. But when it changes, Android logs that it refused to tell WinLink
- * ("Denying clipboard access to local.akshat.winlink…"). With READ_LOGS, WinLink watches for that
+ * ("Denying clipboard access to local.winlink…"). With READ_LOGS, WinLink watches for that
  * line in the system log and then shows a 1-pixel invisible window over other apps for a moment
  * (ClipOverlay), which may read the clipboard and hands it to the JS side to send. That needs
  * "display over other apps" (SYSTEM_ALERT_WINDOW). (Before, it opened the invisible ClipboardActivity,

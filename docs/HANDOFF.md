@@ -158,8 +158,8 @@ Three releases came out of it: [2026.11.9](https://github.com/AG2M4N/WinLink/rel
   program.
 - The Linux trackpad on a real Wayland desktop. CI proves the kernel gets the right events.
 - The 2026.11.11 thread fix on the phone over a full day. Confirm with
-  `adb shell dumpsys activity exit-info local.akshat.winlink` (no new `APP CRASH`) and
-  `adb shell ps -T -p $(adb shell pidof local.akshat.winlink) | wc -l` (the thread count should stay
+  `adb shell dumpsys activity exit-info local.winlink` (no new `APP CRASH`) and
+  `adb shell ps -T -p $(adb shell pidof local.winlink) | wc -l` (the thread count should stay
   flat, in the low hundreds).
 - On Android 13+, a restarted log reader always needs the user's **Allow**. A way round it with no
   prompt is a Shizuku helper (shell-level access); this was discussed but not built.

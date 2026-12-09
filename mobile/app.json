@@ -8,7 +8,7 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "local.akshat.winlink",
+      "bundleIdentifier": "local.winlink",
       "supportsTablet": true,
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "WinLink finds your Macs and PCs on this Wi-Fi to share the clipboard, files and sound.",
@@ -24,7 +24,7 @@
       }
     },
     "android": {
-      "package": "local.akshat.winlink",
+      "package": "local.winlink",
       "adaptiveIcon": {
         "backgroundColor": "#F4F4F2",
         "foregroundImage": "./assets/android-icon-foreground.png"
