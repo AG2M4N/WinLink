@@ -370,6 +370,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -la release
+          # WinLink's updater checks its download against this when GitHub's API is too busy to ask
+          (cd release && sha256sum -- * > SHA256SUMS)
           notes=packaging/release-notes.md
           [ -f "$notes" ] || notes=/dev/null
           gh release create "$GITHUB_REF_NAME" --draft --title "WinLink ${{ needs.version.outputs.version }}" \

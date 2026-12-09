@@ -36,6 +36,7 @@ import pointer
 import net
 from net import human
 import sendto
+import updater
 from cleanup import Cleanup, move_to_trash
 
 IS_MAC, IS_WIN = net.IS_MAC, net.IS_WIN
@@ -399,6 +400,20 @@ class Api(metaclass=_SafeMethods):
     def open_log_folder(self):
         open_path(net.config_dir())
 
+    # updates
+    def check_update(self):
+        self._app.updates.check_now()
+
+    def install_update(self):
+        self._app.updates.install_now()
+
+    def set_auto_update(self, on):
+        self._app.settings["auto_update"] = bool(on)
+        self._app.dirty.set()
+
+    def update_page(self):
+        webbrowser.open(self._app.updates.notes_url)
+
     def copy_logs(self):
         self._app.clip_put_text("\n".join(
             f"{datetime.datetime.fromtimestamp(line['t']):%H:%M:%S} {line['level'].upper():7} {line['msg']}"
@@ -413,7 +428,7 @@ class App:
         self.headless = headless                 # Linux servers: no window at all (see cli.py)
         self.settings = net.Settings()
         for key, value in (("notch", False), ("audio_quality", "auto"), ("audio_latency", "auto"),
-                           ("debug_log", False), ("sendto_menu", True), ("tray", True)):
+                           ("debug_log", False), ("sendto_menu", True), ("tray", True), ("auto_update", False)):
             self.settings.data.setdefault(key, value)
         net.setup_logging()                      # log file first, then the live feed for the window
         self.log_feed = LogFeed()
@@ -475,6 +490,9 @@ class App:
         self.pointer = pointer.Pointer(lambda: self.kvm.conf.get("allow", True))
         self.node.on_pointer = self.pointer.handle
         self.send_fix = None           # "privacy" when macOS needs the person to allow capturing sound
+        self.updates = updater.Updater(net.VERSION, os.path.join(net.config_dir(), "updates"), self.dirty.set,
+                                       can_ask=not headless)
+        self.updates.quit = self._quit
 
     # ------------------------------------------------------------ run
     def run(self):
@@ -517,6 +535,7 @@ class App:
             loops.append(self._push_loop)
         for target in loops:
             threading.Thread(target=target, daemon=True, name=target.__name__.strip("_")).start()
+        self.updates.start(self._can_update_now)
         if not self.headless:
             autostart.refresh()                  # WinLink moved since the entry was made: follow it
             if self.settings["tray"]:
@@ -669,6 +688,14 @@ class App:
 
     def quit(self):
         self._quit()
+
+    def _can_update_now(self):
+        """Automatic updates: on, and nothing would be cut off by WinLink restarting."""
+        if not self.settings["auto_update"]:
+            return False
+        sending = self.sender is not None and self.sender.running
+        moving = any(b.state == "active" for b in list(self.node.batches.values()))
+        return not (sending or self.receiving or moving)
 
     def with_peer(self, pid, fn):
         peer = self.node.peers.get(pid)
@@ -858,6 +885,7 @@ class App:
                        "status": self.sendto_menu.status},
             "debug_log": bool(self.settings["debug_log"]),
             "kvm": self.kvm.state(node.connected()),
+            "update": self.updates.view(self.settings["auto_update"]),
             "about": {"version": net.VERSION, "id": node.id, "port": net.PORT,
                       "paired": sorted(self.settings["trusted"].values(), key=str.lower)},
             "startup": {"login": autostart.enabled(), "login_error": self.login_error,

@@ -13,6 +13,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import Native from "./modules/winlink-native";
 import * as Clipboard from "expo-clipboard";
 import { AutoClipView, ClipItem, controller, DeviceView, RemoteView, Snapshot, TransferView } from "./src/controller";
+import { UpdateView } from "./src/updates";
 
 // ---------------------------------------------------------------- look
 const LIGHT = { bg: "#F4F4F2", card: "#FFFFFF", raised: "#EFEFEC", text: "#1C1C1E", text2: "#6C6C70", text3: "#9A9AA0",
@@ -197,6 +198,7 @@ function Devices({ c, st, snap }: PageProps) {
     <View>
       <Text style={st.h1}>Devices</Text>
       <Text style={st.lead}>Your Macs and PCs running WinLink. On the same Wi‑Fi they show up by themselves.</Text>
+      {snap.update && (snap.update.available || snap.update.state === "downloading") ? <UpdateCard c={c} st={st} u={snap.update} /> : null}
       {pairing.map((d) => (
         <View key={d.id} style={[st.card, st.ask]}>
           <Text style={st.name}>Pairing with {d.name}</Text>
@@ -766,6 +768,34 @@ function Sound({ c, st, snap }: PageProps) {
 }
 
 // ---------------------------------------------------------------- settings
+// ---------------------------------------------------------------- new versions (src/updates.ts)
+function UpdateCard({ c, st, u }: { c: Colors; st: PageProps["st"]; u: UpdateView }) {
+  const busy = u.state === "downloading" || u.state === "installing";
+  const text = u.state === "downloading" ? `Downloading WinLink ${u.latest}… ${Math.round(u.progress * 100)}%`
+    : u.state === "installing" ? "Android asks you to confirm the update."
+    : u.available ? (u.canInstall ? `WinLink ${u.latest} is out. This is ${u.current}.` : `WinLink ${u.latest} is out. Get it from the release page.`)
+    : u.state === "checking" ? "Checking for a new version…"
+    : u.state === "failed" ? u.error
+    : u.latest ? `Up to date (${u.current}).` : `This is WinLink ${u.current}.`;
+  return (
+    <View style={st.card}>
+      <Text style={st.name}>{u.available ? "A new version of WinLink" : "New versions"}</Text>
+      <Text style={[st.sub, u.state === "failed" && { color: c.bad }]}>{text}</Text>
+      {u.state === "downloading" ? <View style={st.bar}><View style={[st.barFill, { width: `${Math.max(2, u.progress * 100)}%` }]} /></View> : null}
+      {!busy ? (
+        <View style={{ marginTop: 10, flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+          {u.available && u.canInstall ? <Button st={st} title="Update now" kind="primary" onPress={() => void controller.updates.install()} /> : null}
+          {u.available ? <Button st={st} title={u.canInstall ? "What's new" : "Release page"} kind="quiet" onPress={() => void Linking.openURL(u.url)} />
+            : <Button st={st} title="Check now" disabled={u.state === "checking"} onPress={() => void controller.updates.check()} />}
+        </View>
+      ) : null}
+      {u.available && u.canInstall && !busy ? (
+        <Text style={[st.hint, { marginTop: 8 }]}>The first time, Android asks you to let WinLink install apps: tap Settings, turn on Allow, then go back.</Text>
+      ) : null}
+    </View>
+  );
+}
+
 function Settings({ c, st, snap }: PageProps) {
   const [name, setName] = useState(snap.me.name);
   const [showLog, setShowLog] = useState(false);
@@ -819,6 +849,7 @@ function Settings({ c, st, snap }: PageProps) {
           </View>
         </Section>
       )}
+      {snap.update ? <Section st={st} title="Updates"><UpdateCard c={c} st={st} u={snap.update} /></Section> : null}
       <Section st={st} title="Privacy">
         <View style={st.card}>
           <Text style={st.sub}>Devices pair with a 4-digit code, prove they're paired on every connection, and encrypt everything between them. Pairing keys are kept in the phone's secure storage.</Text>

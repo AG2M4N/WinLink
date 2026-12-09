@@ -16,6 +16,9 @@
        over ADB (adb shell pm grant … READ_LOGS) and in Settings (display over other apps). See ClipWatcher. -->
   <uses-permission android:name="android.permission.READ_LOGS" tools:ignore="ProtectedPermissions" />
   <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+  <!-- To hand a new version of WinLink, downloaded from its GitHub releases, to Android's installer
+       (the person confirms each install). See Updates. -->
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
   <!-- To see whether the Tailscale app is installed (Android 11+ hides other apps otherwise). -->
   <queries>

@@ -7,6 +7,7 @@ import Native from "../modules/winlink-native";
 import { Anywhere, AnywhereView } from "./anywhere";
 import { Batch, Node, NodeEvent, Peer, PORT, SoundSender } from "./core/node";
 import { setOnScreen } from "./core/wire";
+import { PhoneUpdates, UpdateView } from "./updates";
 import { runDue } from "./bgtimers";
 import { AppSettings, ReceivedFile, fileSource, loadSettings, logLines, platform, saveSettings, soundStats } from "./platform";
 
@@ -59,6 +60,7 @@ export interface Snapshot {
   tailscale: TailscaleView;
   anywhere: AnywhereView | null;
   notice: { text: string; at: number } | null;
+  update: UpdateView | null;                                         // Android release builds
 }
 
 /** A computer's mouse and keyboard on this phone (WinLink's accessibility service). */
@@ -111,6 +113,7 @@ class Controller {
   private soundSharing = false;
   private playingInfo = "";
   private notice: Snapshot["notice"] = null;
+  readonly updates = new PhoneUpdates(() => this.changed());
   private bonjourNames = new Map<string, string>();    // service name -> device id
   private dirtyTimer: ReturnType<typeof setTimeout> | null = null;
   private keepAliveOn = false;
@@ -315,6 +318,7 @@ class Controller {
     this.startBonjour();
     this.anywhere = new Anywhere(this.node, () => this.changed(), (url) => void Linking.openURL(url));
     this.node.tailnet = this.anywhere;
+    this.updates.start();
     if (this.settings.anywhere && this.anywhere.available) setTimeout(() => this.anywhere?.setOn(true), 500);   // after the port is open
     this.checkTailscale();
     setInterval(() => this.checkTailscale(), 4000);
@@ -652,7 +656,7 @@ class Controller {
       return { ready: false, me: { name: "", os: platform.os }, devices: [], transfers: [], received: [],
         clipboard: { enabled: true, history: [] }, sound: { canShare: false, sharing: false, shareText: "", shareTone: "muted",
           target: null, playingFrom: null, playingInfo: "", latency: "auto", volume: 1 }, keepAlive: true,
-        background: null, autoClip: null, trackpad: null, remote: null, tailscale: this.tailscale, anywhere: null, notice: null };
+        background: null, autoClip: null, trackpad: null, remote: null, tailscale: this.tailscale, anywhere: null, notice: null, update: null };
     }
     const devices: DeviceView[] = [...node.peers.values()].map((p) => ({
       id: p.id,
@@ -702,6 +706,7 @@ class Controller {
       tailscale: this.tailscale,
       anywhere: this.anywhere?.view() ?? null,
       notice: this.notice,
+      update: this.updates.view(),
     };
   }
 

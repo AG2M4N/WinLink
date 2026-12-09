@@ -2,4 +2,6 @@
 <!-- Pictures from a computer, put on the clipboard as a link (ClipImages.write). -->
 <paths>
   <cache-path name="clip" path="winlink-clip/" />
+  <!-- New versions of WinLink, handed to Android's installer (Updates.install). -->
+  <cache-path name="update" path="winlink-update/" />
 </paths>

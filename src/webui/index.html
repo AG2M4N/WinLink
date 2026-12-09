@@ -312,6 +312,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px;
   <main id="main">
     <section class="page" data-page="devices">
       <div class="head"><div class="grow"><h1>Devices</h1><p>Your computers and phones running WinLink.</p></div></div>
+      <div id="update-banner"></div>
       <div id="requests"></div>
       <div id="devices"></div>
       <h2>Different networks</h2>
@@ -374,6 +375,8 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px;
       <div class="card" id="startup"></div>
       <h2>Folders</h2>
       <div class="card" id="folders"></div>
+      <h2>Updates</h2>
+      <div class="card" id="update"></div>
       <h2>About</h2>
       <div class="card facts" id="about"></div>
     </section>
@@ -458,7 +461,7 @@ function render(s) {
   const active = s.files.batches.filter((b) => b.state === "active").length;
   badges = {devices: s.devices.some((d) => d.state === "ask") ? true : 0, files: active || 0};
   paintNav();
-  for (const part of [renderDevices, renderFiles, renderClipboard, renderSound, renderSettings]) {
+  for (const part of [renderDevices, renderFiles, renderClipboard, renderSound, renderSettings, renderUpdate]) {
     try { part(s); } catch (e) { console.error(part.name, e); }   // one broken section never blanks the rest
   }
 }
@@ -751,6 +754,42 @@ function renderSound(s) {
   if (document.activeElement?.id !== "volume") paint("sound", html);
 }
 
+// ---------------------------------------------------------------- new versions (updater.py)
+function updateText(u) {
+  if (u.state === "downloading") return `Downloading WinLink ${esc(u.latest)}… ${Math.round(u.progress * 100)}%`;
+  if (u.state === "installing") return `Installing WinLink ${esc(u.latest)}. WinLink restarts by itself in a moment.`;
+  if (u.available) return u.can_install ? `WinLink ${esc(u.latest)} is out. This is ${esc(u.current)}.`
+    : `WinLink ${esc(u.latest)} is out. This is ${esc(u.current)}. Download it from the release page.`;
+  if (u.state === "checking") return "Checking for a new version…";
+  if (u.state === "failed") return esc(u.error);
+  return u.latest ? `Up to date (${esc(u.current)}).` : `This is WinLink ${esc(u.current)}.`;
+}
+function updateButtons(u, primary) {
+  const busy = u.state === "downloading" || u.state === "installing";
+  if (busy) return "";
+  if (u.available && u.can_install) return `<button class="btn ${primary ? "primary" : ""}" data-act="install_update">${I.down}Update now</button>
+    <button class="btn quiet" data-act="update_page">What's new</button>`;
+  if (u.available) return `<button class="btn ${primary ? "primary" : ""}" data-act="update_page">Release page</button>`;
+  return `<button class="btn" data-act="check_update" ${u.state === "checking" ? "disabled" : ""}>Check now</button>`;
+}
+function renderUpdate(s) {
+  const u = s.update;
+  if (!u) return;
+  const busy = u.state === "downloading" || u.state === "installing";
+  const bar = u.state === "downloading" ? `<div class="bar"><i style="width:${(u.progress * 100).toFixed(1)}%"></i></div>` : "";
+  const bad = u.state === "failed" ? "bad" : u.available ? "strong" : "";
+  paint("update", `<div class="row"><div class="icon ${u.available ? "on" : ""}">${I.down}</div>
+      <div class="grow"><div class="name">New versions</div><div class="sub ${bad}">${updateText(u)}</div>${bar}</div>
+      <div class="actions">${updateButtons(u, true)}</div></div>
+    <div class="row"><div class="icon ${u.auto ? "on" : ""}">${I.activity}</div>
+      <div class="grow"><div class="name">Install updates automatically</div><div class="sub">When a new version is out, WinLink installs it and restarts by itself, but only while no sound is playing and no files are moving.</div></div>
+      ${sw("set_auto_update", u.auto)}</div>`);
+  $("update-banner").classList.toggle("hidden", !(u.available || busy));
+  paint("update-banner", u.available || busy ? `<div class="card" style="margin-bottom:14px"><div class="row">
+      <div class="icon on">${I.down}</div><div class="grow"><div class="name">A new version of WinLink</div>
+      <div class="sub">${updateText(u)}</div>${bar}</div><div class="actions">${updateButtons(u, true)}</div></div></div>` : "");
+}
+
 function renderSettings(s) {
   $("mac-only").classList.toggle("hidden", !s.notch.available);
   paint("notch", `<div class="row"><div class="icon ${s.notch.enabled ? "on" : ""}">${I.notch}</div>
@@ -932,6 +971,8 @@ function showSample() {
       computers: [{id: "1", name: "Msi", os: "windows", pos: [1, 0], text: "Connected", on: true, reachable: true},
                   {id: "2", name: "Studio PC", os: "windows", pos: [2, 0], text: "Connected", on: true, reachable: true},
                   {id: "6", name: "Office iMac", os: "mac", pos: [0, 1], text: "Connected", on: true, reachable: true}]},
+    update: {current: "2026.11.16", latest: "2026.12.1", available: true, can_install: true, state: "idle", progress: 0,
+             error: "", checked_at: now, auto: false, url: ""},
     about: {version: "2026.11.16", id: "3f9c2e1d7b8a4c605e1f2a9d8c7b6e54", port: 50555, paired: ["Msi", "Pixel 9", "Studio PC"]},
     startup: {login: true, login_error: "", tray: true, tray_ok: true, tray_kind: "menubar", tray_note: ""},
   });

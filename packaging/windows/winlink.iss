@@ -49,6 +49,8 @@ Name: "{autodesktop}\WinLink"; Filename: "{app}\WinLink.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\WinLink.exe"; Description: "Open WinLink"; Flags: nowait postinstall skipifsilent
+; an update WinLink installed by itself (silently): start the new WinLink straight away
+Filename: "{app}\WinLink.exe"; Flags: nowait; Check: WizardSilent
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/f /im WinLink.exe"; Flags: runhidden; RunOnceId: "StopWinLink"

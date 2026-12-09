@@ -13,6 +13,8 @@ type Events = {
   onWake(e: Record<string, never>): void;
   /** Android: the mouse-and-keyboard service was turned on or off, or the screen turned. */
   onRemoteStatus(e: Record<string, never>): void;
+  /** Android: how much of a new version's APK has downloaded (0..1). */
+  onUpdateProgress(e: { frac: number }): void;
 };
 
 declare class WinlinkNativeModule extends NativeModule<Events> {
@@ -25,6 +27,12 @@ declare class WinlinkNativeModule extends NativeModule<Events> {
   playerStatus(): { written: number; errors: number; lastError: string; lowLatency: boolean; delayMs?: number; targetMs?: number };
   /** Auto (adapts to the network, never below floorMs) or a fixed delay. */
   playerTune(adaptive: boolean, floorMs: number): void;
+  /** Android only: which APK this is ("Basic" or "Full"). */
+  updateInfo(): { flavor: "Basic" | "Full" };
+  /** Android only: download a release APK; rejects if its SHA-256 isn't sha256. Resolves to its path. */
+  downloadUpdate(url: string, name: string, sha256: string): Promise<string>;
+  /** Android only: open Android's installer with a downloaded APK (it asks the person to confirm). */
+  installUpdate(path: string): void;
   /** Android: left out of battery optimisation? Is the background service running? */
   backgroundStatus(): { unrestricted: boolean; serviceRunning: boolean };
   /** Android: ask to run unrestricted in the background (the system's own prompt). */

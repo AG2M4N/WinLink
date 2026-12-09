@@ -53,7 +53,7 @@ class WinlinkNativeModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("WinlinkNative")
-    Events("onPcm", "onCapture", "onClipboardShare", "onNetwork", "onTick", "onScreen", "onAutoClip", "onWake", "onRemoteStatus")
+    Events("onPcm", "onCapture", "onClipboardShare", "onNetwork", "onTick", "onScreen", "onAutoClip", "onWake", "onRemoteStatus", "onUpdateProgress")
 
     OnCreate {
       Bridge.module = this@WinlinkNativeModule
@@ -275,6 +275,22 @@ class WinlinkNativeModule : Module() {
       ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
+
+    // ---- new versions of WinLink (Updates; the JS side finds them, src/updates.ts)
+    Function("updateInfo") { mapOf("flavor" to Updates.flavor(context)) }
+    AsyncFunction("downloadUpdate") { url: String, name: String, sha256: String, promise: Promise ->
+      val ctx = context
+      Thread({
+        try {
+          promise.resolve(Updates.download(ctx, url, name, sha256) { f ->
+            try { sendEvent("onUpdateProgress", mapOf("frac" to f)) } catch (e: Throwable) {}
+          })
+        } catch (e: Throwable) {
+          promise.reject("ERR_UPDATE", e.message ?: "the download failed", e)
+        }
+      }, "winlink update").start()
+    }
+    Function("installUpdate") { path: String -> Updates.install(context, path) }
 
     // ---- received files
     AsyncFunction("saveToDownloads") { path: String, name: String, sub: String ->
