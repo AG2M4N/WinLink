@@ -3,8 +3,6 @@ package expo.modules.winlinknative
 import android.Manifest
 import android.app.ActivityManager
 import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.ClipboardManager
 import android.content.Context
@@ -209,14 +207,11 @@ object ClipWatcher {
   /** The "paused" notification (tap: open WinLink, which starts the watcher again); null removes it. */
   private fun note(ctx: Context, text: String?) {
     try {
-      val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      val nm = Notifications.manager(ctx)
       if (text == null) { nm.cancel(NOTE_ID); return }
-      if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Sending copies automatically", NotificationManager.IMPORTANCE_LOW))
-      }
       val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
       val pi = PendingIntent.getActivity(ctx, 2, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-      val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(ctx, CHANNEL) else Notification.Builder(ctx)
+      val b = Notifications.builder(ctx, CHANNEL, "Sending copies automatically")
       nm.notify(NOTE_ID, b.setContentTitle("Sending copies automatically is paused")
         .setContentText(text)
         .setStyle(Notification.BigTextStyle().bigText(text))

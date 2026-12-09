@@ -1,9 +1,6 @@
 package expo.modules.winlinknative
 
 import android.app.Activity
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -36,11 +33,7 @@ class CaptureService : Service() {
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
-      nm.createNotificationChannel(NotificationChannel(CHANNEL, "Sharing sound", NotificationManager.IMPORTANCE_LOW))
-    }
-    val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
+    val b = Notifications.builder(this, CHANNEL, "Sharing sound")
     val n = b.setContentTitle("WinLink").setContentText("Sharing this phone's sound")
       .setSmallIcon(android.R.drawable.ic_lock_silent_mode_off).setOngoing(true).build()
     if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)

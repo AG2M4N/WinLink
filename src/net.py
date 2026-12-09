@@ -185,6 +185,15 @@ def unique_path(path):
     return f"{stem} ({n}){ext}"
 
 
+def human(n):
+    """A size in bytes, for people: "512 B", "3.4 MB"."""
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+        n /= 1024
+    return ""
+
+
 def addr_rank(addr):
     """Lower is better: real IPv4, then global IPv6, then link-local, then odd ones."""
     if ":" not in addr:

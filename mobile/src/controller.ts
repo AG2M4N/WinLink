@@ -52,10 +52,10 @@ export interface Snapshot {
     volume: number;
   };
   keepAlive: boolean;
-  background: { unrestricted: boolean; running: boolean } | null;    // Android, newer builds
-  autoClip: AutoClipView | null;                                      // Android, newer builds
+  background: { unrestricted: boolean; running: boolean } | null;    // Android only
+  autoClip: AutoClipView | null;                                      // Android only
   trackpad: { id: string; name: string; on: boolean } | null;         // the computer the trackpad drives
-  remote: RemoteView | null;                                          // Android, newer builds
+  remote: RemoteView | null;                                          // Android only
   tailscale: TailscaleView;
   anywhere: AnywhereView | null;
   notice: { text: string; at: number } | null;
@@ -78,7 +78,7 @@ export interface AutoClipView {
   running: boolean;
   paused: boolean;      // Android ended the log reader: waiting for WinLink to be opened
   refused: boolean;     // Android's "read the device logs?" prompt wasn't allowed
-  mode: "auto" | "bubble" | null;   // send every copy, or show a "Send to PC" button; null: an older build
+  mode: "auto" | "bubble" | null;   // send every copy, or show a "Send to PC" button; null: iPhone
   pkg: string;
 }
 
@@ -123,12 +123,8 @@ class Controller {
 
   private background(): Snapshot["background"] {
     if (RN.OS !== "android") return null;
-    try {
-      const b = Native.backgroundStatus();
-      return { unrestricted: b.unrestricted, running: b.serviceRunning };
-    } catch {
-      return null;                       // an older build
-    }
+    const b = Native.backgroundStatus();
+    return { unrestricted: b.unrestricted, running: b.serviceRunning };
   }
 
   private autoClipCache: AutoClipView | null = null;
@@ -144,7 +140,7 @@ class Controller {
       this.autoClipCache = { on: a.on, logs: a.logs, overlay: a.overlay, running: a.running,
         paused: !!a.paused, refused: !!a.refused, mode: a.mode ?? null, pkg: a.package };
     } catch {
-      this.autoClipCache = null;          // an older build
+      this.autoClipCache = null;          // not on iPhone
     }
     return this.autoClipCache;
   }
@@ -183,7 +179,7 @@ class Controller {
     try {
       Native.markOwnClip();
     } catch {
-      /* an older build */
+      /* not on iPhone */
     }
   }
 
@@ -256,7 +252,7 @@ class Controller {
     try {
       Native.setBusy(busy);
     } catch {
-      /* an older build */
+      /* not on iPhone */
     }
   }
 
@@ -276,7 +272,7 @@ class Controller {
     try {
       Native.setTicking(on);
     } catch {
-      /* an older build */
+      /* not on iPhone */
     }
   }
 
@@ -288,7 +284,7 @@ class Controller {
     }
   }
 
-  /** " · 45 ms behind": how far the speaker is behind the computer right now (newer builds). */
+  /** " · 45 ms behind": how far the speaker is behind the computer right now. */
   private delayText(): string {
     if (!this.node?.playingFrom) return "";
     try {
@@ -312,7 +308,7 @@ class Controller {
     this.node.latencyMs = LATENCY_MS[this.settings.latency];
     Native.playerVolume(this.settings.volume);
     if (platform.soundIn) {
-      this.sender = new SoundSender(this.node, platform.soundIn, () => "auto");
+      this.sender = new SoundSender(this.node, platform.soundIn);
       this.node.soundSending = this.sender;
     }
     this.node.start(PORT);
@@ -338,7 +334,7 @@ class Controller {
         try {
           Native.remoteInput(msg);
         } catch {
-          /* an older build */
+          /* not on iPhone */
         }
       };
       Native.addListener("onRemoteStatus", () => {
@@ -428,7 +424,7 @@ class Controller {
     }
     try {
       Native.openTailscale();             // opens the app, or its Play Store page
-    } catch {                             // an older build without it
+    } catch {                             // couldn't open it: the store page instead
       void Linking.openURL("https://play.google.com/store/apps/details?id=com.tailscale.ipn");
     }
   }
@@ -481,7 +477,7 @@ class Controller {
             try {
               await Native.setClipImage(data, kind);
             } catch {
-              if (kind === "png") await Clipboard.setImageAsync(data);       // an older build
+              if (kind === "png") await Clipboard.setImageAsync(data);       // not on iPhone
               else throw new Error("this build can't put photos on the clipboard");
             }
           };
@@ -515,12 +511,7 @@ class Controller {
             + `${e.info.bufferMs} ms buffer${e.info.remote ? ", via Tailscale" : ""}`);
           const report = () => {
             const secs = (Date.now() - soundStats.startedAt) / 1000;
-            let level = -1;
-            try {
-              level = Native.playerLevel();
-            } catch {
-              /* older build */
-            }
+            const level = Native.playerLevel();
             const msg = `speaker: ${Math.round(soundStats.bytes / 1024)} KB played in ${secs.toFixed(0)} s as `
               + `${soundStats.playFormat}, loudness ${level.toFixed(2)}${soundStats.errors ? `, ${soundStats.errors} errors (${soundStats.lastError})` : ""}`;
             let native = "";
@@ -596,7 +587,7 @@ class Controller {
     try {
       Native.setClipTargets(can);
     } catch {
-      /* an older build */
+      /* not on iPhone */
     }
   }
 
@@ -622,7 +613,7 @@ class Controller {
       try {
         Native.setWaiting(waiting);
       } catch {
-        /* an older build */
+        /* not on iPhone */
       }
     }
     if (want) {
@@ -725,7 +716,7 @@ class Controller {
     try {
       st = Native.remoteStatus();
     } catch {
-      return;                               // an older build
+      return;                               // not on iPhone
     }
     if (!st.on) this.remoteFrom = null;
     const available = st.available !== false;
@@ -741,7 +732,7 @@ class Controller {
     try {
       Native.openAccessibilitySettings();
     } catch {
-      /* older build */
+      /* not on iPhone */
     }
   }
 
@@ -749,7 +740,7 @@ class Controller {
     try {
       Native.openAppDetails();
     } catch {
-      /* older build */
+      /* not on iPhone */
     }
   }
 
@@ -844,7 +835,7 @@ class Controller {
       try {
         pic = Native.readClipImage();            // a photo as it was taken (JPEG), not a huge PNG
       } catch {
-        pic = undefined;                         // an older build
+        pic = undefined;                         // not on iPhone
       }
       if (pic && (pic.png || pic.jpeg)) {
         this.shareClip(pic);

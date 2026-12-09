@@ -3,13 +3,10 @@ package expo.modules.winlinknative
 import android.app.Activity
 import android.content.ClipboardManager
 import android.content.Context
-import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.util.Base64
 import android.widget.Toast
-import java.io.ByteArrayOutputStream
 
 /** Android only lets the app in front read the clipboard, so the tile and the notification
  * button open this invisible screen for a moment: it reads the clipboard and hands it to WinLink.

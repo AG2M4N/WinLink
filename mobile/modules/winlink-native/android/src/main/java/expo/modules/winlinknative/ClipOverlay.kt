@@ -2,7 +2,6 @@ package expo.modules.winlinknative
 
 import android.content.Context
 import android.graphics.PixelFormat
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -23,10 +22,10 @@ object ClipOverlay {
   private const val WAIT_MS = 1500L
   private val main = Handler(Looper.getMainLooper())
 
-  /** Starts a read; false if it can't (no overlay permission, Android before 8): use ClipboardActivity then.
+  /** Starts a read; false if it can't (no overlay permission): use ClipboardActivity then.
    * onResult runs on the main thread with what was read (null: empty) and whether the window got the focus. */
   fun read(ctx: Context, onResult: (Map<String, Any?>?, Boolean) -> Unit): Boolean {
-    if (Build.VERSION.SDK_INT < 26 || !Settings.canDrawOverlays(ctx)) return false
+    if (!Settings.canDrawOverlays(ctx)) return false
     val app = ctx.applicationContext
     main.post { show(app, onResult) }
     return true

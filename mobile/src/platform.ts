@@ -191,11 +191,7 @@ const soundOut: SoundOut = {
     Object.assign(soundStats, { format, playFormat: play, rate, channels, bytes: 0, writes: 0, errors: 0,
       lastError: "", startedAt: Date.now() });
     Native.playerStart(rate, channels, play, bufferMs);
-    try {
-      Native.playerTune(adaptive, floorMs);
-    } catch {
-      /* an older build: it plays at a fixed delay */
-    }
+    Native.playerTune(adaptive, floorMs);
   },
   write: (pcm) => {
     try {

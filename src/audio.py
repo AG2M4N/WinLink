@@ -101,7 +101,6 @@ class Player:
         self.latency_ms = None   # the person's choice; None = Auto (adapts to the network)
         self.adaptive = True
         self.floor_ms = FLOOR_MS
-        self.underruns = 0
         self._changed_at = 0.0   # last time Auto moved the target
         self._excess_since = None
         self._fade_in = False    # the next sound played fades in (after a dropout or at the start)
@@ -112,8 +111,7 @@ class Player:
         self._level = None       # buffer level, smoothed (frames)
         self._reset_jitter()
         self.sock = None
-        self.source = None       # name of the device playing here
-        self.source_id = None
+        self.source_id = None    # the device playing here
 
     def start(self, rate, target_ms=TARGET_MS, floor_ms=FLOOR_MS):
         self.stop()
@@ -121,7 +119,6 @@ class Player:
         self.target_ms = target_ms
         self.floor_ms = floor_ms
         self.adaptive = self.latency_ms is None
-        self.underruns = 0
         self._changed_at = time.monotonic()
         self._excess_since = None
         n = max(2, rate * XFADE_MS // 1000)
@@ -274,7 +271,6 @@ class Player:
                     dry = True
                     self.buffering = True
                     self._fade_in = True
-                    self.underruns += 1
                     if self.adaptive:            # Auto: this network needs a bit more
                         self.target_ms = min(CEILING_MS, self.target_ms + 15)
                         self._changed_at = now
@@ -371,7 +367,7 @@ class Player:
             self.gen += 1
             gen = self.gen
             old, self.sock = self.sock, sock
-            self.source, self.source_id = peer_name, peer_id
+            self.source_id = peer_id
         if old is not None:
             if moving:
                 _tell_stop(old, "moved to a faster connection", moved=True)
@@ -420,7 +416,7 @@ class Player:
                 current = self.gen == gen
                 if current:
                     self.sock = None
-                    self.source = self.source_id = None
+                    self.source_id = None
             if current:                                  # still the current stream
                 self.stop()
                 on_state(None)

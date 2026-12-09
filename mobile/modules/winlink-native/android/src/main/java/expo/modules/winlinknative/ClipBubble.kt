@@ -4,14 +4,12 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
 
@@ -35,7 +33,7 @@ object ClipBubble {
   /** Shows the button (or restarts its timer if it's already up); false if it can't be drawn.
    * True without showing anything when there's nowhere to send (the copy is simply not offered). */
   fun show(ctx: Context): Boolean {
-    if (Build.VERSION.SDK_INT < 26 || !Settings.canDrawOverlays(ctx)) return false
+    if (!Settings.canDrawOverlays(ctx)) return false
     if (!hasTargets || Bridge.module == null) return true
     val app = ctx.applicationContext
     main.post { add(app) }

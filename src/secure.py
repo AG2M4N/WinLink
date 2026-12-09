@@ -320,9 +320,6 @@ class Guard:
             return f"too many failed attempts from this device; try again in {int(left) + 1} s"
         return "busy; try again in a moment"
 
-    def is_blocked(self, ip):
-        return self.blocked.get(self.key(ip), 0) > time.time()
-
     def take_prompt(self, device_id):
         with self.lock:
             if self.prompts >= self.MAX_PROMPTS or self.declined.get(device_id, 0) > time.time():

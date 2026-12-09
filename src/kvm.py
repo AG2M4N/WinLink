@@ -31,7 +31,6 @@ log = logging.getLogger("winlink")
 IS_WIN = os.name == "nt"
 IS_MAC = sys.platform == "darwin"
 PORT = int(os.environ.get("LINK_KVM_PORT", 24810))   # not Deskflow's usual 24800: yours isn't disturbed
-SIDES = ("left", "right", "up", "down")
 STEP = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
 GRID_LIMIT = 6          # positions -6..6 on each axis: plenty of desk
 
@@ -416,18 +415,6 @@ def summarise(line):
     if "address already in use" in low or "cannot listen" in low:
         return ("port", "")
     return None
-
-
-def wait_listening(port=PORT, timeout=8.0):
-    import socket
-    end = time.time() + timeout
-    while time.time() < end:
-        try:
-            with socket.create_connection(("127.0.0.1", port), timeout=0.5):
-                return True
-        except OSError:
-            time.sleep(0.2)
-    return False
 
 
 # ---------------------------------------------------------------- WinLink's side

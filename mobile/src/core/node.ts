@@ -1134,7 +1134,7 @@ export class SoundSender {
   running = false;
   private stopRequested = false;
   private conn: Conn | null = null;
-  constructor(private node: Node, private input: SoundIn, private quality: () => "cd" | "lossless" | "saver" | "auto") {}
+  constructor(private node: Node, private input: SoundIn) {}
 
   start(peer: Peer) {
     if (this.running) return;

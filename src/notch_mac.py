@@ -69,7 +69,6 @@ CARD = (30, 30, 33)
 CARD_ON = (58, 98, 148)             # WinLink's blue, lit: the device a drop will go to
 LIT_EDGE = (150, 190, 238)
 LIT_GLOW = (80, 135, 205)
-EDGE = (255, 255, 255)
 TEXT = (238, 238, 240)
 TEXT_2 = (146, 146, 152)
 GOOD = (128, 186, 150)

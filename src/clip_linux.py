@@ -144,6 +144,22 @@ class _Base:
             png = _bmp_to_png(item["bmp"])
         return png
 
+    def write(self, item):
+        if item["kind"] == "files":          # files from another computer: Linux can't wait for the paste
+            return self.seq()                # (WinLink's Clipboard page saves them instead)
+        if item["kind"] == "text":
+            _put(self._copy(self.TEXT), item["text"].encode())
+        else:
+            png = self._image(item)
+            if png:
+                _put(self._copy("image/png"), png)
+        time.sleep(0.05)              # let the owner-change event arrive, so it isn't mistaken for a new copy
+        return self.seq()
+
+    def _copy(self, mime):
+        """The command that puts data of this type on the clipboard."""
+        raise NotImplementedError
+
 
 class X11Clipboard(_Base):
     def __init__(self):
@@ -195,17 +211,10 @@ class X11Clipboard(_Base):
             return None
         return self._item(set(raw.decode("utf-8", "replace").split()), self._get)
 
-    def write(self, item):
-        if item["kind"] == "files":          # files from another computer: Linux can't wait for the paste
-            return self.seq()                # (WinLink's Clipboard page saves them instead)
-        if item["kind"] == "text":
-            _put(["xclip", "-selection", "clipboard", "-i", "-t", "UTF8_STRING"], item["text"].encode())
-        else:
-            png = self._image(item)
-            if png:
-                _put(["xclip", "-selection", "clipboard", "-i", "-t", "image/png"], png)
-        time.sleep(0.05)              # let the owner-change event arrive, so it isn't mistaken for a new copy
-        return self.seq()
+    TEXT = "UTF8_STRING"
+
+    def _copy(self, mime):
+        return ["xclip", "-selection", "clipboard", "-i", "-t", mime]
 
 
 class WaylandClipboard(_Base):
@@ -235,14 +244,7 @@ class WaylandClipboard(_Base):
             return None
         return self._item(set(raw.decode("utf-8", "replace").split("\n")), self._get)
 
-    def write(self, item):
-        if item["kind"] == "files":          # files from another computer: Linux can't wait for the paste
-            return self.seq()                # (WinLink's Clipboard page saves them instead)
-        if item["kind"] == "text":
-            _put(["wl-copy", "--type", "text/plain;charset=utf-8"], item["text"].encode())
-        else:
-            png = self._image(item)
-            if png:
-                _put(["wl-copy", "--type", "image/png"], png)
-        time.sleep(0.05)
-        return self.seq()
+    TEXT = "text/plain;charset=utf-8"
+
+    def _copy(self, mime):
+        return ["wl-copy", "--type", mime]

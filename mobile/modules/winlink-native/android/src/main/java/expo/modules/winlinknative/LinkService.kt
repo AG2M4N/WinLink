@@ -2,7 +2,6 @@ package expo.modules.winlinknative
 
 import android.app.AlarmManager
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
@@ -54,17 +53,12 @@ class LinkService : Service() {
       instance?.let { s -> android.os.Handler(android.os.Looper.getMainLooper()).post { s.schedule() } }
     }
     fun notification(ctx: Context, text: String): Notification {
-      val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-      if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Connected computers", NotificationManager.IMPORTANCE_LOW))
-      }
       val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
       val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
       val openPi = PendingIntent.getActivity(ctx, 0, open, flags)
       val clip = Intent(ctx, ClipboardActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       val clipPi = PendingIntent.getActivity(ctx, 1, clip, flags)
-      val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(ctx, CHANNEL) else Notification.Builder(ctx)
-      return b.setContentTitle("WinLink")
+      return Notifications.builder(ctx, CHANNEL, "Connected computers").setContentTitle("WinLink")
         .setContentText(text)
         .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
         .setOngoing(true)

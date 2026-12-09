@@ -46,11 +46,9 @@ class SoundPlayer {
 
   private fun applyCap() {
     val t = track ?: return
-    if (android.os.Build.VERSION.SDK_INT >= 24) {
-      try {
-        t.bufferSizeInFrames = frames(targetMs + max(10, targetMs / 2))
-      } catch (e: Throwable) {}
-    }
+    try {
+      t.bufferSizeInFrames = frames(targetMs + max(10, targetMs / 2))
+    } catch (e: Throwable) {}
   }
 
   /** Milliseconds of sound queued in the speaker right now (our share of the delay). */
@@ -132,7 +130,7 @@ class SoundPlayer {
       written += wrote
       framesWritten += wrote / bytesPerFrame
     }
-    if (started && android.os.Build.VERSION.SDK_INT >= 24) {
+    if (started) {
       val now = SystemClock.elapsedRealtime()
       val u = t.underrunCount
       if (u > lastUnderruns) {                       // the speaker ran dry: this network needs more

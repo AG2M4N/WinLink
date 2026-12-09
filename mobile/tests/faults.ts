@@ -137,7 +137,7 @@ const fakeMic = {
   async start(onPcm: (b: Uint8Array) => void) { pcmTimer = setInterval(() => onPcm(new Uint8Array(1920 * 2)), 10); return { rate: 48000, channels: 2 }; },
   stop() { if (pcmTimer) clearInterval(pcmTimer); pcmTimer = null; },
 };
-const phoneSender = new SoundSender(phone, fakeMic, () => "cd");
+const phoneSender = new SoundSender(phone, fakeMic);
 phone.soundSending = phoneSender;
 
 const sha = (p: string) => createHash("sha256").update(fs.readFileSync(p)).digest("hex");

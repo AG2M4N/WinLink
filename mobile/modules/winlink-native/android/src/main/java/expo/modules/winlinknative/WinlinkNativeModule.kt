@@ -119,7 +119,7 @@ class WinlinkNativeModule : Module() {
       val ctx = context
       val intent = Intent(ctx, CaptureService::class.java)
         .putExtra("code", payload.resultCode).putExtra("data", payload.data)
-      if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(intent) else ctx.startService(intent)
+      ctx.startForegroundService(intent)
       promise.resolve(mapOf("rate" to CaptureService.RATE, "channels" to 2))
     }
     Function("stopCapture") {
@@ -138,7 +138,7 @@ class WinlinkNativeModule : Module() {
       }
       val intent = Intent(ctx, LinkService::class.java).putExtra("text", text)
       try {
-        if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(intent) else ctx.startService(intent)
+        ctx.startForegroundService(intent)
         true
       } catch (e: Throwable) {
         false              // Android refuses while the app is in the background: try again when it's open

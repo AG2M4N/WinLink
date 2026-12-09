@@ -34,6 +34,7 @@ import autostart
 import kvm
 import pointer
 import net
+from net import human
 import sendto
 from cleanup import Cleanup, move_to_trash
 
@@ -64,14 +65,6 @@ def icon_path():
         if os.path.exists(path):
             return path
     return None
-
-
-def human(n):
-    for unit in ("B", "KB", "MB", "GB"):
-        if n < 1024 or unit == "GB":
-            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
-        n /= 1024
-    return ""
 
 
 def item_hash(item):

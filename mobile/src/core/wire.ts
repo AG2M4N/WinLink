@@ -80,7 +80,6 @@ export class Conn {
   error: Error | null = null;
   sealer: Sealer | null = null;
   route = "wifi";
-  private timer: ReturnType<typeof setTimeout> | null = null;
   private timeoutMs = 0;
 
   constructor(public sock: RawSocket, public addr = "") {

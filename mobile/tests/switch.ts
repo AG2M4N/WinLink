@@ -106,7 +106,7 @@ async function pair(phone: Node, d: ReturnType<typeof desk>, deskId: string, add
     const sender = new SoundSender(phone, {
       async start(onPcm) { const t = setInterval(() => onPcm(new Uint8Array(1920 * 2)), 10); (this as any).t = t; return { rate: 48000, channels: 2 }; },
       stop() { clearInterval((this as any).t); },
-    }, () => "cd");
+    });
     phone.soundSending = sender;
     sender.start(peer);
     check("phone's sound starts over Tailscale", !!(await until(() => sound.find((s) => s.state === "playing" && /Tailscale/.test(s.text)), 10000)));

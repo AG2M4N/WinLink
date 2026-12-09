@@ -23,9 +23,9 @@ declare class WinlinkNativeModule extends NativeModule<Events> {
   playerLevel(): number;
   /** Android: what the speaker accepted, and why it refused anything. */
   playerStatus(): { written: number; errors: number; lastError: string; lowLatency: boolean; delayMs?: number; targetMs?: number };
-  /** Auto (adapts to the network, never below floorMs) or a fixed delay. Newer builds only. */
+  /** Auto (adapts to the network, never below floorMs) or a fixed delay. */
   playerTune(adaptive: boolean, floorMs: number): void;
-  /** Android: left out of battery optimisation? Is the background service running? Newer builds only. */
+  /** Android: left out of battery optimisation? Is the background service running? */
   backgroundStatus(): { unrestricted: boolean; serviceRunning: boolean };
   /** Android: ask to run unrestricted in the background (the system's own prompt). */
   allowBackground(): void;
@@ -46,11 +46,11 @@ declare class WinlinkNativeModule extends NativeModule<Events> {
   /** Stop it and delete its stored state (after signing out). */
   tsWipe(): void;
   takePendingClip(): { kind: "text"; text: string } | { kind: "image"; png?: string; jpeg?: string } | null;
-  /** Android, newer builds: the picture on the clipboard (a photo is sent as it was taken), or null. */
+  /** Android only: the picture on the clipboard (a photo is sent as it was taken), or null. */
   readClipImage(): { kind: "image"; png?: string; jpeg?: string } | null;
-  /** Android, newer builds: put a picture on the clipboard (kind: "jpeg" or "png"). */
+  /** Android only: put a picture on the clipboard (kind: "jpeg" or "png"). */
   setClipImage(data: string, kind: "jpeg" | "png"): Promise<void>;
-  /** Android, newer builds: "Send copies automatically" and the two permissions it needs. */
+  /** Android only: "Send copies automatically" and the two permissions it needs. */
   autoClipStatus(): { on: boolean; logs: boolean; overlay: boolean; running: boolean; paused?: boolean; refused?: boolean; mode?: "auto" | "bubble"; package: string };
   setAutoClip(on: boolean): void;
   /** "auto": send every copy; "bubble": show a "Send to PC" button after each copy, send if tapped. */
@@ -60,13 +60,13 @@ declare class WinlinkNativeModule extends NativeModule<Events> {
   /** WinLink is about to set the clipboard itself (from a computer): don't send it back. */
   markOwnClip(): void;
   openOverlaySettings(): void;
-  /** Android, newer builds: tick every 200 ms (onTick), for JS timers while in the background. */
+  /** Android only: tick every 200 ms (onTick), for JS timers while in the background. */
   setTicking(on: boolean): void;
-  /** Android, newer builds: something's under way (sound, a transfer): stay awake with the screen off. */
+  /** Android only: something's under way (sound, a transfer): stay awake with the screen off. */
   setBusy(on: boolean): void;
-  /** Android, newer builds: no computer connected: asleep, wake now and then to look for them. */
+  /** Android only: no computer connected: asleep, wake now and then to look for them. */
   setWaiting(on: boolean): void;
-  /** Android, newer builds: the computer's mouse and keyboard on this phone (an accessibility service).
+  /** Android only: the computer's mouse and keyboard on this phone (an accessibility service).
    * on: running now; enabled: turned on in Settings; w, h: the size the pointer moves in. */
   remoteStatus(): { available?: boolean; on: boolean; enabled: boolean; w: number; h: number; keyboard: boolean };
   remoteInput(msg: Record<string, unknown>): void;

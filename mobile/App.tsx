@@ -840,7 +840,7 @@ function Settings({ c, st, snap }: PageProps) {
 }
 
 // ---------------------------------------------------------------- "Share > WinLink"
-function ShareSheet({ c, st, snap }: PageProps) {
+function ShareSheet({ st, snap }: PageProps) {
   const { shareIntent, resetShareIntent } = useShareIntentContext();
   const opts = targetOptions(snap);
   const [target, setTarget] = useState<string | null>(null);

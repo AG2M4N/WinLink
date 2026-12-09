@@ -125,7 +125,7 @@ const phone = new Node(settings, plat, (e) => phoneEvents.push(e));
     // sound phone -> desktop
     let fakeTimer: any;
     const input = { start: async (onPcm: (b: Uint8Array) => void) => { fakeTimer = setInterval(() => onPcm(new Uint8Array(1920)), 10); return { rate: 48000, channels: 2 }; }, stop: () => clearInterval(fakeTimer) };
-    const snd = new SoundSender(phone, input, () => "auto");
+    const snd = new SoundSender(phone, input);
     phone.soundSending = snd;
     snd.start(peer);
     const sin = await until(() => events.find((e) => e.ev === "sound_in"), 8000);

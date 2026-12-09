@@ -129,11 +129,7 @@ export class Anywhere implements TailnetRoute {
     this.st = { state: "Off" };
     this.signingIn = false;
     this.probing.clear();
-    try {
-      Native.tsStop();
-    } catch {
-      /* older build */
-    }
+    Native.tsStop();
     this.node.closeTailnet();
     for (const p of this.node.peers.values()) {
       if (p.control?.route === "tailscale") p.control.close();    // they reconnect on Wi-Fi if they can

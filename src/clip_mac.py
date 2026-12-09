@@ -65,13 +65,6 @@ class Clipboard:
                 return {"kind": "image", "png": bytes(rep.representationUsingType_properties_(PNG, {}))}
         return None
 
-    def remote_id(self):
-        """The offer id of another computer's files on the clipboard, or None."""
-        if REMOTE not in list(self.pb.types() or []):
-            return None
-        value = self.pb.stringForType_(REMOTE)
-        return str(value) if value else None
-
     def write(self, item):
         """Put an item on the clipboard; returns the new change count."""
         if item["kind"] == "text":

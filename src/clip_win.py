@@ -133,9 +133,6 @@ class Clipboard:
             return 0
         return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
 
-    def remote_id(self):
-        return self.promise
-
     def seq(self):
         return user32.GetClipboardSequenceNumber()
 

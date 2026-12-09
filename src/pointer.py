@@ -39,6 +39,16 @@ def _num(v, limit=MAX_STEP):
     return max(-limit, min(limit, float(v)))
 
 
+def _whole(p, dx, dy):
+    """Whole pixels to move now; the fractions are kept for next time, so slow moves still move."""
+    p.rx += dx
+    p.ry += dy
+    ix, iy = int(p.rx), int(p.ry)
+    p.rx -= ix
+    p.ry -= iy
+    return ix, iy
+
+
 class _Windows:
     MOVE, LDOWN, LUP, RDOWN, RUP, WHEEL, HWHEEL = 0x1, 0x2, 0x4, 0x8, 0x10, 0x800, 0x1000
 
@@ -48,11 +58,7 @@ class _Windows:
         self.rx = self.ry = 0.0
 
     def move(self, dx, dy):
-        self.rx += dx
-        self.ry += dy
-        ix, iy = int(self.rx), int(self.ry)          # keep the fractions for next time: slow moves still move
-        self.rx -= ix
-        self.ry -= iy
+        ix, iy = _whole(self, dx, dy)
         if ix or iy:
             self.u.mouse_event(self.MOVE, ix, iy, 0, 0)
 
@@ -104,7 +110,6 @@ class _Mac:
         cg.CGDisplayBounds.restype, cg.CGDisplayBounds.argtypes = _CGRect, [u32]
         cf.CFRelease.argtypes = [vp]
         self.held = None                 # "left" while dragging
-        self.last_click = (0.0, 0)
         self.ax = ctypes.cdll.LoadLibrary("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices")
         self.ax.AXIsProcessTrusted.restype = ctypes.c_bool
 
@@ -235,11 +240,7 @@ class _Uinput:
             pass
 
     def move(self, dx, dy):
-        self.rx += dx
-        self.ry += dy
-        ix, iy = int(self.rx), int(self.ry)
-        self.rx -= ix
-        self.ry -= iy
+        ix, iy = _whole(self, dx, dy)
         ev = []
         if ix:
             ev.append((self.EV_REL, self.REL_X, ix))
@@ -315,11 +316,7 @@ class _X11:
         return True
 
     def move(self, dx, dy):
-        self.rx += dx
-        self.ry += dy
-        ix, iy = int(self.rx), int(self.ry)
-        self.rx -= ix
-        self.ry -= iy
+        ix, iy = _whole(self, dx, dy)
         if ix or iy:
             self.xt.XTestFakeRelativeMotionEvent(self.d, ix, iy, 0)
             self.x11.XFlush(self.d)
