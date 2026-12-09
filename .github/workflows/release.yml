@@ -323,6 +323,54 @@ jobs:
           python3 packaging/android/basic.py
           cd mobile/android && ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,x86_64
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/apk/basic.apk"
+      # Google Play: WinLink Basic as an app bundle. Play updates it (Play doesn't allow apps to update
+      # themselves), so the in-app updater is off and its "install apps" permission is taken out.
+      - name: Build for Google Play (app bundle)
+        working-directory: mobile
+        env:
+          RUN: ${{ github.run_number }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const app = JSON.parse(fs.readFileSync("app.json", "utf8"));
+            const a = app.expo.android, drop = "android.permission.REQUEST_INSTALL_PACKAGES";
+            a.permissions = a.permissions.filter((p) => p !== drop);
+            a.blockedPermissions = [drop];
+            app.expo.extra = { ...app.expo.extra, store: "play" };
+            a.versionCode += Number(process.env.RUN) % 100;      // every upload needs a new number
+            fs.writeFileSync("app.json", JSON.stringify(app, null, 2));
+            console.log("Play version code", a.versionCode);'
+          npx expo prebuild -p android --clean
+          cd android && ./gradlew bundleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,x86_64
+          cp app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/apk/play.aab"
+      - name: Check the app bundle
+        run: |
+          curl -sSL -o "$RUNNER_TEMP/bundletool.jar" https://github.com/google/bundletool/releases/download/1.18.1/bundletool-all-1.18.1.jar
+          java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest --bundle "$RUNNER_TEMP/apk/play.aab" > "$RUNNER_TEMP/play-manifest.xml"
+          m="$RUNNER_TEMP/play-manifest.xml"
+          grep -q 'targetSdkVersion="36"' "$m" || { echo "::error::the bundle doesn't target API 36"; exit 1; }
+          if grep -q "REQUEST_INSTALL_PACKAGES\|RemoteInputService\|BIND_ACCESSIBILITY_SERVICE" "$m"; then
+            echo "::error::the Play bundle has the updater's permission or the accessibility service"; exit 1
+          fi
+          grep -o 'versionCode="[0-9]*"\|versionName="[^"]*"' "$m"
+          python3 - "$RUNNER_TEMP/apk/play.aab" <<'PY'
+          import struct, sys, zipfile
+          bad = []
+          with zipfile.ZipFile(sys.argv[1]) as z:      # every native library: 16 KB pages (Android 15+, Play)
+              for n in z.namelist():
+                  if "/lib/" in n and n.endswith(".so"):
+                      d = z.read(n)
+                      if d[:4] != b"\x7fELF" or d[4] != 2:
+                          continue
+                      phoff, = struct.unpack_from("<Q", d, 0x20); size, count = struct.unpack_from("<HH", d, 0x36)
+                      for i in range(count):
+                          kind, = struct.unpack_from("<I", d, phoff + i * size)
+                          align, = struct.unpack_from("<Q", d, phoff + i * size + 48)
+                          if kind == 1 and align % 0x4000:
+                              bad.append(f"{n} ({hex(align)})"); break
+          print("native libraries not 16 KB aligned:", bad or "none")
+          sys.exit(1 if bad else 0)
+          PY
       - name: Check them
         run: |
           aapt=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt
@@ -351,9 +399,19 @@ jobs:
               --key-pass env:KEYSTORE_PASSWORD --out "release/WinLink-$v.apk" "$RUNNER_TEMP/apk/$low.apk"
             "$signer" verify --print-certs "release/WinLink-$v.apk" | head -3
           done
+          # Google Play: the bundle signed with the same key, used as Play's upload key
+          mkdir -p play
+          cp "$RUNNER_TEMP/apk/play.aab" play/WinLink-Play.aab
+          zip -q -d play/WinLink-Play.aab 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.DSA' 'META-INF/*.EC' 'META-INF/MANIFEST.MF' || true
+          jarsigner -keystore "$RUNNER_TEMP/winlink.jks" -storepass:env KEYSTORE_PASSWORD -keypass:env KEYSTORE_PASSWORD \
+            -sigalg SHA256withRSA -digestalg SHA-256 play/WinLink-Play.aab winlink
+          jarsigner -verify play/WinLink-Play.aab | tail -1
           rm -f "$RUNNER_TEMP/winlink.jks"
       - uses: actions/upload-artifact@v6
         with: {name: winlink-android, path: release/WinLink-*.apk, retention-days: 14, if-no-files-found: ignore}
+      # (not named winlink-*: the bundle is for the Play Console, not the GitHub release)
+      - uses: actions/upload-artifact@v6
+        with: {name: google-play, path: play/WinLink-Play.aab, retention-days: 30, if-no-files-found: ignore}
 
   # ---------------------------------------------------------------- the release (tags only)
   release:

@@ -9,6 +9,7 @@ out=../mobile/modules/winlink-native/android/src/main/jniLibs
 for target in android:arm64:arm64-v8a linux:amd64:x86_64; do
   goos=${target%%:*}; rest=${target#*:}; arch=${rest%%:*}; abi=${rest#*:}
   mkdir -p "$out/$abi"
-  CGO_ENABLED=0 GOOS=$goos GOARCH=$arch go build -trimpath -ldflags="-s -w" -o "$out/$abi/liblinkts.so" .
+  # 16 KB segment alignment, which Android 15+ devices and Google Play require (arm64 already has 64 KB)
+  CGO_ENABLED=0 GOOS=$goos GOARCH=$arch go build -trimpath -ldflags="-s -w -R 0x4000" -o "$out/$abi/liblinkts.so" .
   echo "built $out/$abi/liblinkts.so"
 done

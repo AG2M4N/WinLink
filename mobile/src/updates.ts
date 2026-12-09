@@ -1,7 +1,8 @@
-// New versions of WinLink for this phone, from its GitHub releases (Android only; the desktop
-// app does the same in src/updater.py). Checks now and then; when a newer release is out, the app
-// offers it. "Update now" downloads the APK this phone uses (Basic or Full), the native side checks
-// it against the SHA-256 the release publishes and opens Android's installer, which asks to confirm.
+// New versions of WinLink for this phone, from its GitHub releases (the APKs from GitHub; the Google
+// Play build is updated by Play itself; the desktop app does the same in src/updater.py). Checks now
+// and then; when a newer release is out, the app offers it. "Update now" downloads the APK this phone
+// uses (Basic or Full), the native side checks it against the SHA-256 the release publishes and opens
+// Android's installer, which asks to confirm.
 import Constants from "expo-constants";
 import { Platform as RN } from "react-native";
 import Native from "../modules/winlink-native";
@@ -52,8 +53,10 @@ export class PhoneUpdates {
 
   constructor(private changed: () => void) {
     // Release builds carry WinLink's version (2026.11.16); a development build says 1.0.0: no updates.
+    // The Google Play build updates through Play only (Play doesn't allow apps to update themselves).
     const v = Constants.expoConfig?.version ?? "";
-    this.current = (parse(v)?.[0] ?? 0) >= 2000 ? v : "";
+    const fromPlay = (Constants.expoConfig?.extra as { store?: string } | undefined)?.store === "play";
+    this.current = !fromPlay && (parse(v)?.[0] ?? 0) >= 2000 ? v : "";
   }
 
   get supported() {
