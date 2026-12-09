@@ -19,7 +19,19 @@ const MAX_FILE = 2 ** 40;
 const SPACE_MARGIN = 256 * 2 ** 20;
 const FILE_ATTEMPTS = 5;
 const RETRY_DELAYS = [2, 5, 15, 30];
-const FILE_PATIENCE = 20 * 60 * 1000;
+const FILE_PATIENCE = 20 * 60 * 1000;     // give up on a file after this long without progress (while reachable)
+const LINK_PATIENCE = 30 * 60 * 1000;     // paused: the computer can't be reached (Wi-Fi gone); retried every LINK_RETRY s
+const LINK_RETRY = 5;
+const SPACE_PATIENCE = 2 * 3600 * 1000;   // paused: the computer is out of space; retried every SPACE_RETRY s
+const SPACE_RETRY = 15;
+
+function human(n: number): string {
+  for (const unit of ["B", "KB", "MB", "GB"]) {
+    if (n < 1024 || unit === "GB") return unit === "B" ? `${Math.round(n)} B` : `${n.toFixed(1)} ${unit}`;
+    n /= 1024;
+  }
+  return "";
+}
 const REPLY_WAIT = 5000;
 const ID_RE = /^[0-9a-f]{16,64}$/;
 export const OS_NAMES = ["mac", "windows", "linux", "android", "ios"] as const;
@@ -162,6 +174,7 @@ export class Batch {
   error: string | null = null;
   cancelled = false;
   conn: Conn | null = null;
+  spaceWarned = false;      // incoming: the person was told to free up space
   done = 0;                 // bytes
   saved: string[] = [];     // incoming: where finished files went
   partials = new Set<string>();
@@ -205,6 +218,10 @@ class Declined extends AuthError {}
 class Paused extends AuthError {}
 class MoveToWifi extends Error {}
 class Refused extends Error {}
+/** The other side is out of space: pause, and try again now and then (space may get freed). */
+class NoSpace extends Error {}
+/** The other side can't be reached (Wi-Fi gone, asleep): pause, and keep trying for a while. */
+class Unreachable extends Error {}
 class Cancelled extends Error {}
 
 // ---------------------------------------------------------------- the node
@@ -819,10 +836,12 @@ export class Node {
     let moving = false;
     for (const src of sources) {
       if (batch.cancelled) break;
-      const began = Date.now();
+      let began = Date.now();
       let attempt = 0;
       let state: "done" | "failed" = "failed";
       let progress = 0;
+      let pausedSince = 0;                  // out of space, or can't reach it: since when
+      let pausedFor: "space" | "link" | null = null;
       for (;;) {
         const before = progress;
         try {
@@ -850,6 +869,28 @@ export class Node {
             else batch.error = err.message;
             break;
           }
+          if (err instanceof NoSpace || err instanceof Unreachable) {
+            // Paused, not failed: it continues by itself once there's room / it's back, from where it stopped.
+            const kind = err instanceof NoSpace ? "space" : "link";
+            if (progress > before || !pausedSince || pausedFor !== kind) {
+              pausedSince = Date.now();
+              pausedFor = kind;
+              this.log("info", `sending ${src.name} to ${peer.name} paused: ${err.message}`);
+            }
+            if (progress > before) began = Date.now();
+            if (Date.now() - pausedSince > (kind === "space" ? SPACE_PATIENCE : LINK_PATIENCE)) {
+              batch.error = err.message;
+              break;
+            }
+            batch.error = kind === "space" ? `paused: ${err.message}. It continues once there's room`
+              : `paused: waiting for ${peer.name} to come back`;
+            this.emitBatch(batch, true);
+            const wait = kind === "space" ? SPACE_RETRY : LINK_RETRY;
+            for (let i = 0; i < wait * 10 && !batch.cancelled; i++) await delay(100);
+            continue;
+          }
+          pausedSince = 0;
+          if (progress > before) began = Date.now();          // patience counts from the last progress
           attempt = progress > before ? 0 : attempt + 1;
           this.log("warn", `sending ${src.name} to ${peer.name} stopped (${err.message}); attempt ${attempt}`);
           if (attempt >= FILE_ATTEMPTS || Date.now() - began > FILE_PATIENCE) {
@@ -905,7 +946,12 @@ export class Node {
     let stage = "connecting";
     let conn: Conn | null = null;
     try {
-      conn = await this.dial(peer, "file");
+      try {
+        conn = await this.dial(peer, "file");
+      } catch (e) {
+        if (batch.cancelled) throw new Cancelled();
+        throw new Unreachable(`couldn't reach ${peer.name}: ${why(e as Error)}`);
+      }
       if (batch.cancelled) throw new Cancelled();
       if (moving) {
         if (conn.route === "tailscale") peer.lanFailedAt = Date.now();     // Wi-Fi didn't answer
@@ -917,7 +963,10 @@ export class Node {
       await conn.sendJson({ rel: src.name, size: src.size, resume: resumeKey(this.id, src), batch: batch.id,
         batch_name: batch.name, batch_files: batch.filesTotal, batch_size: batch.size });
       const reply = await conn.recvJson();
-      if (!reply.ok) throw new Refused(String(reply.error || "refused").slice(0, 200));
+      if (!reply.ok) {
+        const msg = String(reply.error || "refused").slice(0, 200);
+        throw reply.full || /not enough space/.test(msg) ? new NoSpace(msg) : new Refused(msg);   // (older: no "full")
+      }
       let offset = Number.isInteger(reply.offset) && reply.offset >= 0 && reply.offset <= src.size ? reply.offset : 0;
       stage = "sending";
       onProgress(offset);
@@ -942,14 +991,33 @@ export class Node {
       stage = `waiting for ${peer.name} to save it`;
       conn.setTimeout(120000);
       const saved = await conn.recvJson();
-      if (!saved.saved) throw new Error(String(saved.error || "not saved on the other side").slice(0, 200));
+      if (!saved.saved) {
+        const msg = String(saved.error || "not saved on the other side").slice(0, 200);
+        throw saved.full ? new NoSpace(msg) : new Error(msg);
+      }
     } catch (e) {
-      if (e instanceof Refused || e instanceof Cancelled || e instanceof MoveToWifi) throw e;
+      if (e instanceof Refused || e instanceof Cancelled || e instanceof MoveToWifi
+        || e instanceof NoSpace || e instanceof Unreachable) throw e;
       if (batch.cancelled) throw new Cancelled();
+      if (stage === "sending" && !peer.control) throw new Unreachable(`${peer.name} went away: ${why(e as Error)}`);
       throw new Error(`${stage}: ${why(e as Error)}`);
     } finally {
       conn?.close();
     }
+  }
+
+  /** Tell the sender we're out of space (it pauses, and continues once there's room), and the
+   * person here, once per batch, what to free up. */
+  private async outOfSpace(peer: Peer, batch: Batch, conn: Conn, short: number, free: number, saved: boolean) {
+    const amount = human(Math.max(short, 2 ** 20));
+    await conn.sendJson({ ...(saved ? { saved: false } : {}), error: `${this.name} needs ${amount} more free space`, full: true, free })
+      .catch(() => undefined);
+    batch.error = `paused: free up ${amount} to receive the rest`;
+    if (!batch.spaceWarned) {
+      batch.spaceWarned = true;
+      this.emit({ kind: "notice", text: `Free up ${amount} on this phone to receive ${batch.name} from ${peer.name}. It continues by itself once there's room.` });
+    }
+    this.emitBatch(batch, true);
   }
 
   cancel(key: string): boolean {
@@ -1004,11 +1072,6 @@ export class Node {
       await conn.sendJson({ error: "cancelled" });
       return;
     }
-    if (size + SPACE_MARGIN > this.p.saver.freeSpace()) {
-      await conn.sendJson({ error: `not enough space on ${this.name}` });
-      this.emit({ kind: "notice", text: `${peer.name} tried to send a ${Math.round(size / 2 ** 20)} MB file, but this phone is low on space.` });
-      return;
-    }
     const batch = this.incomingBatch(peer, meta);
     if (batch.cancelled) {
       await conn.sendJson({ error: "cancelled" });
@@ -1025,6 +1088,15 @@ export class Node {
       }
     } catch (e) {
       await conn.sendJson({ error: `${this.name} couldn't save the file: ${why(e as Error)}` });
+      return;
+    }
+    // Room for the rest of this file, and for the rest of its batch (not just one file at a time)
+    const need = Math.max(size - part.offset, batch.size - batch.done - part.offset);
+    const free = this.p.saver.freeSpace();
+    if (need + SPACE_MARGIN > free) {
+      await part.close().catch(() => undefined);
+      if (!resume) await this.p.saver.discard(key).catch(() => undefined);
+      await this.outOfSpace(peer, batch, conn, need + SPACE_MARGIN - free, free, false);
       return;
     }
     batch.partials.add(key);
@@ -1061,6 +1133,14 @@ export class Node {
       if (batch.cancelled) {
         await this.p.saver.discard(key).catch(() => undefined);
         batch.partials.delete(key);
+      } else if (stage === "receiving" && /ENOSPC|no space left|not enough space|disk full/i.test((e as Error).message)) {
+        // The phone filled up while receiving: keep what arrived; the sender pauses until there's room.
+        this.log("warn", `receiving ${rel} from ${peer.name} paused: this phone is out of space`);
+        await this.outOfSpace(peer, batch, conn, size - got, 0, true);
+        if (!resume) {
+          await this.p.saver.discard(key).catch(() => undefined);
+          batch.partials.delete(key);
+        }
       } else {
         this.log("warn", `receiving ${rel} from ${peer.name} failed while ${stage}: ${(e as Error).message}`);
         batch.error = `waiting for ${peer.name} to continue`;

@@ -29,6 +29,18 @@ jobs:
       - run: python mobile/tests/harness/desktop_clipfiles.py "$RUNNER_TEMP/clip"
       - run: python mobile/tests/harness/desktop_devices.py "$RUNNER_TEMP/devices"   # printers, controllers
 
+  transfer-faults:
+    name: File transfers through a dropped network and a full disk
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: pip install cryptography zeroconf
+      - run: |                  # the receiver's downloads go on a small disk that can fill up
+          sudo mkdir -p /mnt/small && sudo mount -t tmpfs -o size=90m tmpfs /mnt/small && sudo chmod 777 /mnt/small
+      - run: python mobile/tests/harness/desktop_transfer_faults.py "$RUNNER_TEMP/xfer" /mnt/small
+
   phone-screen:
     name: A phone as a keyboard-and-mouse screen
     runs-on: ubuntu-24.04

@@ -54,6 +54,8 @@ for line in sys.stdin:
     c = cmd["cmd"]
     if c == "clip": node.send_clip({"kind": "text", "text": cmd["text"]})
     elif c == "send": out(ev="sending", n=node.send_paths(peer, cmd["paths"]))
+    elif c == "margin": net.SPACE_MARGIN = int(cmd["bytes"])      # pretend this disk is (or isn't) full
+    elif c == "retry_soon": net.LINK_RETRY = net.SPACE_RETRY = 2
     elif c == "sound": sender.start(peer)
     elif c == "sound_stop": sender.stop()
     elif c == "cancel_all":

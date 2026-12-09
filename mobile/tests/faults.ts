@@ -102,6 +102,7 @@ const send = (o: any) => desk.stdin.write(JSON.stringify(o) + "\n");
 const since = (t: number, f: (e: any) => boolean) => events.find((e) => e.at >= t && f(e));
 
 // ---------------------------------------------------------------- the phone
+let phoneFree = 50 * 2 ** 30;            // what the phone says it has free (the space tests lower it)
 const HOME = fs.mkdtempSync(path.join(os.tmpdir(), "wlphone"));
 const partials = path.join(HOME, "partials"); fs.mkdirSync(partials);
 const received: { path: string; at: number }[] = [];
@@ -111,7 +112,7 @@ const plat: Platform = {
   os: "android",
   saveSettings: () => undefined,
   saver: {
-    freeSpace: () => 50 * 2 ** 30,
+    freeSpace: () => phoneFree,
     async openPartial(key, resume) {
       const p = path.join(partials, key);
       if (!resume && fs.existsSync(p)) fs.unlinkSync(p);
@@ -203,7 +204,7 @@ function source(p: string): FileSource {
         if (how === "cut") toDesk.cut();
         else {
           toDesk.stall();
-          noticed = (await until(() => batch.error?.startsWith("retrying") && secs(t), 50000)) || "";
+          noticed = (await until(() => /^(retrying|paused)/.test(batch.error ?? "") && secs(t), 50000)) || "";
           toDesk.restore();
         }
         const got = await until(() => since(t, (e) => e.ev === "received" && e.path.endsWith(path.basename(p))), 120000);
@@ -212,6 +213,39 @@ function source(p: string): FileSource {
         if (how === "stall") check("file phone → desktop: silent link noticed", !!noticed, noticed);
         check(`file phone → desktop survives a ${how}`, ok && batch.state === "done", `${secs(t)}, state ${batch.state}${batch.error ? `, ${batch.error}` : ""}`);
       }
+    }
+
+    if (run("space")) {
+      // phone → desktop, the desktop out of room: the phone pauses, and continues once there's space
+      send({ cmd: "retry_soon" });
+      await until(() => peer.control, 30000);
+      peer.port = toDesk.port;
+      send({ cmd: "margin", bytes: 2 ** 50 });                  // "full"
+      let p = bigFile("phone-space.bin", 8);
+      let t = Date.now();
+      const batch = phone.sendFiles(peer, [source(p)])!;
+      const paused = await until(() => /room/.test(batch.error ?? "") && batch.error, 20000);
+      check("file phone → desktop: desktop full, the phone pauses", !!paused && batch.state === "active", paused || batch.error || "");
+      await delay(3000);
+      send({ cmd: "margin", bytes: 2 ** 20 });                  // space freed
+      let got = await until(() => since(t, (e) => e.ev === "received" && e.path.endsWith(path.basename(p))), 60000);
+      await until(() => batch.state !== "active", 10000);
+      check("file phone → desktop: continues once there's room", !!got && sha(got.path) === sha(p) && batch.state === "done", `${secs(t)}, ${batch.state}`);
+
+      // desktop → phone, the phone out of room: the desktop pauses, the phone says what to free up
+      phoneFree = 2 ** 20;
+      p = bigFile("desk-space.bin", 8);
+      t = Date.now();
+      const notices0 = phoneEvents.filter((e) => e.kind === "notice" && /Free up/.test(e.text)).length;
+      send({ cmd: "send", peer: phoneId, paths: [p] });
+      const pausedIn = await until(() => since(t, (e) => e.ev === "batch" && /room/.test(e.error ?? "")), 20000);
+      check("file desktop → phone: phone full, the desktop pauses", !!pausedIn, pausedIn?.error ?? "");
+      await delay(5000);
+      const told = phoneEvents.filter((e) => e.kind === "notice" && /Free up/.test(e.text)).length - notices0;
+      check("the phone says what to free up, once", told === 1, `${told} notices`);
+      phoneFree = 50 * 2 ** 30;
+      const gotIn = await until(() => received.find((r) => r.at >= t && r.path.endsWith(path.basename(p))), 60000);
+      check("file desktop → phone: continues once there's room", !!gotIn && sha(gotIn.path) === sha(p), secs(t));
     }
 
     if (run("file-in")) {
@@ -225,7 +259,7 @@ function source(p: string): FileSource {
         if (how === "cut") toPhone.cut();
         else {
           toPhone.stall();
-          noticed = (await until(() => since(t, (e) => e.ev === "batch" && /retrying/.test(e.error ?? "")) && secs(t), 50000)) || "";
+          noticed = (await until(() => since(t, (e) => e.ev === "batch" && /retrying|paused/.test(e.error ?? "")) && secs(t), 50000)) || "";
           toPhone.restore();
         }
         const got = await until(() => received.find((r) => r.at >= t && r.path.endsWith(path.basename(p))), 120000);

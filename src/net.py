@@ -19,6 +19,7 @@ connection that just asks "are you WinLink, and who are you?".
 """
 
 import base64
+import errno
 import hashlib
 import hmac
 import json
@@ -63,7 +64,11 @@ MAX_STRANGERS = 24            # unpaired devices shown at once (stops junk filli
 MAX_FILE = 1 << 40            # 1 TB
 SPACE_MARGIN = 256 << 20      # keep this much disk free when receiving
 FILE_ATTEMPTS, RETRY_DELAYS = 5, (2, 5, 15, 30)   # failed attempts in a row (without progress) per file
-FILE_PATIENCE = 20 * 60       # keep resuming a file that's making progress for up to 20 minutes
+FILE_PATIENCE = 20 * 60       # give up on a file after this long without any progress (while reachable)
+LINK_PATIENCE = 30 * 60       # paused: the other device can't be reached (Wi-Fi gone); retried every LINK_RETRY s
+LINK_RETRY = 5
+SPACE_PATIENCE = 2 * 3600     # paused: the other device is out of space; retried every SPACE_RETRY s
+SPACE_RETRY = 15
 CLIP_OFFERS = 8               # copied files the other computers can still ask for (newest)
 CLIP_FILES_SHOWN = 20         # names listed in a "files copied" message
 PARTIAL_DIR = ".winlink-partial"   # unfinished downloads, kept so a transfer can resume
@@ -1453,6 +1458,7 @@ class Node:
                 break
             full = t.full
             began, attempt, retries = time.time(), 0, 0
+            paused_since = None                       # out of space, or can't reach them: since when
             while True:
                 before = t.done
                 try:
@@ -1478,10 +1484,36 @@ class Node:
                 except FileNotFoundError:
                     t.state, t.error = "failed", "the file was moved or deleted"
                     break
+                except (NoSpace, Unreachable) as e:
+                    # Paused, not failed: it continues by itself once there's room / they're back,
+                    # from where it stopped (the receiver keeps what arrived).
+                    if batch.cancelled:
+                        break
+                    space = isinstance(e, NoSpace)
+                    if t.done > before or paused_since is None or getattr(t, "_paused_for", None) != space:
+                        paused_since, t._paused_for = time.time(), space
+                        log.info("sending %s to %s paused at %d%%: %s", t.name, peer.name,
+                                 100 * t.done // max(t.size, 1), e)
+                    if time.time() - paused_since > (SPACE_PATIENCE if space else LINK_PATIENCE):
+                        t.state, t.error = "failed", str(e)
+                        break
+                    if t.done > before:
+                        began = time.time()
+                    batch.error = (f"paused: {e}. It continues once there's room" if space
+                                   else f"paused: waiting for {peer.name} to come back")
+                    self._emit_batch(batch, force=True)
+                    for _ in range((SPACE_RETRY if space else LINK_RETRY) * 10):
+                        if batch.cancelled:
+                            break
+                        time.sleep(0.1)
+                    continue
                 except (OSError, ValueError, ConnectionError) as e:
                     if batch.cancelled:
                         break
+                    paused_since = None
                     progressed = t.done > before or getattr(t, "resumed_at", 0) > before
+                    if progressed:
+                        began = time.time()               # patience counts from the last progress
                     attempt = 0 if progressed else attempt + 1     # a flaky link that still moves data: keep going
                     retries += 1
                     log.warning("sending %s to %s stopped at %d%% (%s); %s", t.name, peer.name,
@@ -1527,7 +1559,12 @@ class Node:
         stage = "connecting"
         chan = None
         try:
-            chan = self.dial(peer, "file")
+            try:
+                chan = self.dial(peer, "file")
+            except (OSError, ValueError, ConnectionError) as e:
+                if batch.cancelled:
+                    raise Cancelled() from e
+                raise Unreachable(f"couldn't reach {peer.name}: {_why(e)}") from e
             if batch.cancelled:
                 raise Cancelled()
             if getattr(t, "moving", False):
@@ -1546,7 +1583,10 @@ class Node:
                             "batch_size": batch.size, **({"clip": batch.clip} if batch.clip else {})})
             reply = chan.recv_json()
             if not reply.get("ok"):
-                raise Refused(str(reply.get("error") or "refused")[:200])
+                why = str(reply.get("error") or "refused")[:200]
+                if reply.get("full") or "not enough space" in why:          # (older versions: no "full")
+                    raise NoSpace(why)
+                raise Refused(why)
             offset = reply.get("offset", 0)
             if not isinstance(offset, int) or not 0 <= offset <= t.size:
                 offset = 0
@@ -1572,13 +1612,16 @@ class Node:
             chan.settimeout(120)
             reply = chan.recv_json()
             if not reply.get("saved"):
-                raise ConnectionError(str(reply.get("error") or "not saved on the other side")[:200])
+                why = str(reply.get("error") or "not saved on the other side")[:200]
+                raise NoSpace(why) if reply.get("full") else ConnectionError(why)
             return route
-        except (Refused, FileNotFoundError, Cancelled, MoveToWifi):
+        except (Refused, FileNotFoundError, Cancelled, MoveToWifi, NoSpace, Unreachable):
             raise
         except (OSError, ValueError, ConnectionError) as e:
             if batch.cancelled:
                 raise Cancelled() from e
+            if stage == "sending" and peer.control is None:     # the link dropped mid-file (Wi-Fi gone)
+                raise Unreachable(f"{peer.name} went away: {_why(e)}") from e
             raise ConnectionError(f"{stage}: {_why(e)}") from e
         finally:
             if chan is not None:
@@ -1617,14 +1660,6 @@ class Node:
             chan.send_json({"error": "not wanted any more"})
             return
         root = fetch.folder if fetch is not None else self.downloads
-        try:
-            free = shutil.disk_usage(root).free
-        except OSError:
-            free = size + SPACE_MARGIN
-        if size + SPACE_MARGIN > free:
-            chan.send_json({"error": f"not enough space on {self.name}"})
-            self.emit("notice", f"{peer.name} tried to send a {size >> 20} MB file, but this computer is low on space.")
-            return
         batch = self._incoming_batch(peer, meta)
         if batch.cancelled:
             chan.send_json({"error": "cancelled"})
@@ -1658,6 +1693,16 @@ class Node:
             offset = os.path.getsize(part)
             if offset > size:
                 offset = 0
+        # Room for the rest of this file, and for the rest of its batch (not just one file at a time)
+        others = sum(x.done for r, x in (batch.files or {}).items() if r != rel)
+        need = max(size - offset, batch.size - others - offset)
+        try:
+            free = shutil.disk_usage(root).free
+        except OSError:
+            free = need + SPACE_MARGIN
+        if need + SPACE_MARGIN > free:
+            self._out_of_space(peer, batch, chan, need + SPACE_MARGIN - free, free)
+            return
         t = Transfer("in", os.path.basename(dest), size, peer.name, batch)
         t.path = dest
         t.created_dirs = created
@@ -1711,6 +1756,19 @@ class Node:
             if batch.cancelled:                      # cancelled just as it finished: still clean up
                 self._discard_incoming(batch)
         except (OSError, ValueError, ConnectionError) as e:
+            if isinstance(e, OSError) and e.errno == errno.ENOSPC and not batch.cancelled:
+                # The disk filled up while receiving (something else used the space): keep what
+                # arrived; the sender pauses until there's room, then resumes from here.
+                t.state, t.error = "failed", "out of space"
+                log.warning("receiving %s from %s paused: this computer is out of space", rel, peer.name)
+                self._out_of_space(peer, batch, chan, size - t.done, 0, saved=True)
+                if not resume:
+                    try:
+                        os.remove(part)
+                    except OSError:
+                        pass
+                    batch.partials.discard(part)
+                return
             t.state, t.error = "failed", f"{stage}: {_why(e)}"
             if batch.cancelled:
                 try:
@@ -1734,6 +1792,21 @@ class Node:
         finally:
             batch.chan = None
             self._emit_batch(batch, force=True)
+
+    def _out_of_space(self, peer, batch, chan, short, free, saved=False):
+        """Tell the sender we're out of space (it pauses, and continues once there's room), and the
+        person here, once per batch, what to free up."""
+        msg = f"{self.name} needs {human(max(short, 1 << 20))} more free space"
+        try:
+            chan.send_json({**({"saved": False} if saved else {}), "error": msg, "full": True, "free": free})
+        except (OSError, ValueError, ConnectionError):
+            pass
+        batch.error = f"paused: free up {human(max(short, 1 << 20))} to receive the rest"
+        if not getattr(batch, "space_warned", False):
+            batch.space_warned = True
+            self.emit("notice", f"Free up {human(max(short, 1 << 20))} on this computer to receive {batch.name} "
+                                f"from {peer.name}. It continues by itself once there's room.")
+        self._emit_batch(batch, force=True)
 
     def prune_partials(self):
         """Forget unfinished downloads nobody resumed for two days."""
@@ -1890,7 +1963,15 @@ class MoveToWifi(Exception):
 
 
 class Refused(ConnectionError):
-    """The other side won't take this file (no space, bad details...)."""
+    """The other side won't take this file (bad details, cancelled...)."""
+
+
+class NoSpace(ConnectionError):
+    """The other side is out of space: pause, and try again now and then (it may get freed)."""
+
+
+class Unreachable(ConnectionError):
+    """The other side can't be reached (Wi-Fi gone, asleep): pause, and keep trying for a while."""
 
 
 _ID = re.compile(r"^[0-9a-f]{16,64}$")
