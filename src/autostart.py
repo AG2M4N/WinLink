@@ -16,7 +16,8 @@ import sys
 log = logging.getLogger("winlink")
 IS_WIN = os.name == "nt"
 IS_MAC = sys.platform == "darwin"
-LABEL = "local.akshat.winlink"
+LABEL = "local.winlink"
+OLD_LABEL = "local.akshat.winlink"                     # before 2026.12.9: moved over on launch
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
 
@@ -82,6 +83,14 @@ def set_enabled(on, quiet=False):
 
 def refresh():
     """WinLink moved or was rebuilt somewhere else: point the entry at this copy."""
+    old = os.path.expanduser(f"~/Library/LaunchAgents/{OLD_LABEL}.plist")
+    if IS_MAC and os.path.exists(old):
+        try:
+            os.remove(old)
+            set_enabled(True, quiet=True)
+        except OSError as e:
+            log.warning("open at login: %s", e)
+        return
     if enabled():
         set_enabled(True, quiet=True)
 

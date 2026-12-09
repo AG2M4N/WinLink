@@ -22,7 +22,7 @@ else
 fi
 # (PyInstaller reads relative paths from --specpath, so every path here is absolute)
 .venv/bin/python -m PyInstaller --noconfirm --clean --windowed --name WinLink --icon "$L/assets/WinLink.icns" \
-  --osx-bundle-identifier local.akshat.winlink --paths "$L/src" --add-data "$L/src/webui:webui" --collect-all webview \
+  --osx-bundle-identifier local.winlink --paths "$L/src" --add-data "$L/src/webui:webui" --collect-all webview \
   --collect-submodules zeroconf --hidden-import ScreenCaptureKit --hidden-import CoreMedia --hidden-import dispatch \
   --add-data "$L/assets/WinLink.png:." --add-binary "$L/bin/linkts-mac-$ARCH:." "$@" \
   --distpath "$L/build/dist" --workpath "$L/build/work" --specpath "$L/build" "$L/src/link.py"
