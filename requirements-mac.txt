@@ -7,3 +7,4 @@ zeroconf
 pyobjc-framework-ScreenCaptureKit
 pyobjc-framework-CoreMedia
 pyobjc-framework-libdispatch
+pyobjc-framework-GameController

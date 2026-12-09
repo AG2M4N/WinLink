@@ -7,6 +7,10 @@ header line saying what it is:
   {"type": "control", ...}  long-lived: pairing, clipboard, keep-alive
   {"type": "file", ...}     one file, raw bytes follow, receiver replies "ok"
   {"type": "audio", ...}    sound stream, raw PCM or Opus (see audio.py)
+  {"type": "print", ...}    a document for one of this computer's printers (printing.py)
+  {"type": "pad", ...}      one of this computer's game controllers, used on the other device (gamepad.py)
+Each computer tells its paired devices what it shares on the control channel:
+  {"type": "shared", "printers": [{"name", "default"}], "pads": [{"id", "name"}]}
 
 Devices announce themselves every 1.5 s with UDP broadcast (IPv4) and link-local
 multicast (IPv6, so IPv6-only Wi-Fi and phone hotspots work too). Devices on
@@ -277,6 +281,7 @@ class Peer:
         self.fails = 0                  # failed connection attempts in a row
         self.retry_at = 0.0             # don't auto-connect before this time
         self.lan_failed_at = 0.0        # last time "same Wi-Fi again" turned out unreachable
+        self.shared = {"printers": [], "pads": []}   # what it shares with us (its printers, controllers)
 
     def _fresh(self, addr, now):
         limit = TS_SEEN_TIMEOUT if tailnet.is_tailscale(addr) else SEEN_TIMEOUT
@@ -382,6 +387,9 @@ class Node:
         self.on_audio = None   # callable(peer, header, chan) on devices that can play sound
         self.on_kvm = None     # callable(peer, chan): Deskflow's connection carried over our link (kvm.py)
         self.on_pointer = None  # callable(peer, msg): a phone used as a trackpad (pointer.py), on the link's thread
+        self.on_print = None   # callable(peer, header, chan): a document for one of our printers (printing.py)
+        self.on_pad = None     # callable(peer, header, chan): someone wants one of our controllers (gamepad.py)
+        self.shared_now = {"printers": [], "pads": []}   # what we share (set_shared), sent to each device
         self.downloads = downloads_dir()
         self.tailscale = "missing"   # the Tailscale app: missing | stopped | on
         # Built-in Tailscale ("Connect from anywhere"):
@@ -443,6 +451,18 @@ class Node:
     def connected(self):
         with self.lock:
             return [p for p in self.peers.values() if p.control is not None]
+
+    def set_shared(self, printers, pads):
+        """What this computer shares now; told to every connected device when it changes."""
+        now = {"printers": list(printers), "pads": list(pads)}
+        if now == self.shared_now:
+            return
+        self.shared_now = now
+        for p in self.connected():
+            try:
+                p.control.send({"type": "shared", **now})
+            except (OSError, ValueError, AttributeError):
+                pass
 
     # ---- discovery
     def _beacon(self):
@@ -1080,7 +1100,7 @@ class Node:
                 secure.send_json(sock, {"app": "link", "id": self.id, "name": self.name,
                                         "os": OS_NAME, "port": PORT})
                 return
-            if kind not in ("control", "file", "audio", "kvm"):
+            if kind not in ("control", "file", "audio", "kvm", "print", "pad"):
                 raise ValueError("unknown request")
             hello = clean_hello(hello)
             peer = self._peer_for(hello, addr)
@@ -1100,6 +1120,14 @@ class Node:
                 self.on_audio(peer, params, chan)
             elif kind == "kvm" and self.on_kvm is not None:
                 self.on_kvm(peer, chan)
+            elif kind in ("print", "pad"):
+                handler = self.on_print if kind == "print" else self.on_pad
+                chan.settimeout(10)
+                params = chan.recv_json()
+                if handler is None:
+                    chan.send_json({"ok": False, "error": f"{self.name} doesn't share that"})
+                else:
+                    handler(peer, params, chan)
         except (OSError, ValueError, ConnectionError, KeyError, TypeError) as e:
             log.debug("connection from %s ended: %s", ip, e)
         except Exception:  # noqa: BLE001
@@ -1217,6 +1245,7 @@ class Node:
         self.emit("peers")
         try:     # so phones can reach this computer from other networks later (computers ignore it)
             chan.send_json({"type": "info", "ts_addrs": self.my_tailnet_addrs()})
+            chan.send_json({"type": "shared", **self.shared_now})
         except (OSError, ValueError):
             pass
         try:
@@ -1251,6 +1280,9 @@ class Node:
                     self.emit("kvm_msg", peer, msg)
                 elif kind == "pointer" and self.on_pointer is not None:   # right here: no queue, no delay
                     self.on_pointer(peer, msg)
+                elif kind == "shared":
+                    peer.shared = clean_shared(msg)
+                    self.emit("peers")
                 elif kind == "bye":
                     peer.remote_paused = True
                     break
@@ -1260,6 +1292,7 @@ class Node:
             ctrl.close()
             if peer.control is ctrl:
                 peer.control = None
+                peer.shared = {"printers": [], "pads": []}
             self.emit("peers")
 
     # ---- clipboard
@@ -1981,6 +2014,19 @@ def png_to_bmp(png):
     except Exception as e:  # noqa: BLE001
         log.debug("clipboard: couldn't turn a PNG into BMP: %s", e)
         return None
+
+
+def clean_shared(msg):
+    """A device's "shared" message, checked: its printers and game controllers."""
+    out = {"printers": [], "pads": []}
+    for p in (msg.get("printers") or [])[:32]:
+        if isinstance(p, dict) and isinstance(p.get("name"), str) and 0 < len(p["name"]) <= 200:
+            out["printers"].append({"name": p["name"], "default": bool(p.get("default"))})
+    for p in (msg.get("pads") or [])[:8]:
+        if isinstance(p, dict) and isinstance(p.get("id"), str) and isinstance(p.get("name"), str) \
+                and re.fullmatch(r"[A-Za-z0-9_.:-]{1,64}", p["id"]):
+            out["pads"].append({"id": p["id"], "name": p["name"][:80]})
+    return out
 
 
 def clean_clip(msg):

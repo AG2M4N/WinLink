@@ -319,6 +319,10 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px;
       <div class="card" id="anywhere"></div>
       <h2>Keyboard and mouse</h2>
       <div class="card" id="kvm"></div>
+      <h2>Printers</h2>
+      <div class="card" id="printers"></div>
+      <h2>Game controllers</h2>
+      <div class="card" id="pads"></div>
     </section>
 
     <section class="page" data-page="files">
@@ -396,6 +400,8 @@ const I = {
   windows: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1.6"/><path d="M9 20h6M12 16v4"/></svg>',
   android: '<svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg>',
   ios: '<svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg>',
+  printer: '<svg viewBox="0 0 24 24"><path d="M7 9V3.5h10V9M7 17H5a1.5 1.5 0 0 1-1.5-1.5v-5A1.5 1.5 0 0 1 5 9h14a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 19 17h-2"/><rect x="7" y="14" width="10" height="6.5" rx="1"/></svg>',
+  gamepad: '<svg viewBox="0 0 24 24"><path d="M7.5 7h9a5 5 0 0 1 4.9 6l-.8 4a2.4 2.4 0 0 1-4.2 1L14.6 16H9.4l-1.8 2a2.4 2.4 0 0 1-4.2-1l-.8-4A5 5 0 0 1 7.5 7z"/><path d="M8 10.5v3M6.5 12h3M15.5 11h.01M17.5 13h.01"/></svg>',
   keyboard: '<svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M6.5 14h11"/></svg>',
   globe: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.6 3.5 5.4 3.5 8.5s-1.1 5.9-3.5 8.5c-2.4-2.6-3.5-5.4-3.5-8.5s1.1-5.9 3.5-8.5z"/></svg>',
   up: '<svg viewBox="0 0 24 24"><path d="M12 19V5m0 0-6 6m6-6 6 6"/></svg>',
@@ -461,7 +467,7 @@ function render(s) {
   const active = s.files.batches.filter((b) => b.state === "active").length;
   badges = {devices: s.devices.some((d) => d.state === "ask") ? true : 0, files: active || 0};
   paintNav();
-  for (const part of [renderDevices, renderFiles, renderClipboard, renderSound, renderSettings, renderUpdate]) {
+  for (const part of [renderDevices, renderFiles, renderClipboard, renderSound, renderSettings, renderUpdate, renderShared]) {
     try { part(s); } catch (e) { console.error(part.name, e); }   // one broken section never blanks the rest
   }
 }
@@ -754,6 +760,48 @@ function renderSound(s) {
   if (document.activeElement?.id !== "volume") paint("sound", html);
 }
 
+// ---------------------------------------------------------------- printers and game controllers (printing.py, gamepad.py)
+function renderShared(s) {
+  const d = s.shared;
+  if (!d) return;
+  const here = d.here;
+  // printers
+  let h = "";
+  if (d.print_pending) h += `<div class="row"><div class="icon on">${I.printer}</div><div class="grow"><div class="name">Print ${esc(d.print_pending)}</div>
+      <div class="sub strong">Pick a printer below.</div></div><button class="btn quiet" data-act="print_cancel">Cancel</button></div>`;
+  for (const p of d.printers) {
+    h += `<div class="row"><div class="icon">${I.printer}</div><div class="grow"><div class="name">${esc(p.name)}</div>
+      <div class="sub">On ${esc(p.peer_name)}${p.default ? " · its default printer" : ""}</div></div>
+      <button class="btn ${d.print_pending ? "primary" : ""}" data-act="print_choose" data-id="${attr(p.peer)}" data-v="${attr(p.name)}" ${d.print_status ? "disabled" : ""}>${d.print_pending ? "Print here" : "Print a file…"}</button></div>`;
+  }
+  if (!d.printers.length) h += `<div class="row"><div class="icon">${I.printer}</div><div class="grow"><div class="name">No printers from other computers</div>
+      <div class="sub">A computer with a printer shares it here once it's connected.${s.me.kind === "mac" ? " Then print from any app: in the print dialog, PDF › Print with WinLink." : " Print PDFs and pictures to it from here."}</div></div></div>`;
+  if (d.print_status) h += `<div class="row"><div class="grow"><div class="sub">${esc(d.print_status)}</div></div></div>`;
+  h += `<div class="row"><div class="icon ${d.share_printers && here.printers.length ? "on" : ""}">${I.printer}</div><div class="grow"><div class="name">Share this computer's printers</div>
+      <div class="sub">${here.printers.length ? esc(here.printers.map((p) => p.name).join(", ")) + ". Your other computers and phones can print to " + (here.printers.length > 1 ? "them" : "it") + "."
+        : "This computer has no printers."}</div></div>${sw("set_share_printers", d.share_printers)}</div>`;
+  paint("printers", h);
+  // controllers
+  h = "";
+  for (const p of d.pads) {
+    const btn = p.using ? `<button class="btn" data-act="pad_stop" data-id="${attr(p.key)}">Stop</button>`
+      : p.driver ? `<button class="btn primary" data-act="pad_driver">Install driver</button><button class="btn quiet" data-act="pad_use" data-id="${attr(p.peer)}" data-v="${attr(p.id)}">Use here</button>`
+      : d.can_use_pads ? `<button class="btn primary" data-act="pad_use" data-id="${attr(p.peer)}" data-v="${attr(p.id)}">Use here</button>` : "";
+    const sub = p.using ? esc(p.status) : p.error ? `<span class="bad">${esc(p.error)}</span>` : `On ${esc(p.peer_name)}`;
+    h += `<div class="row"><div class="icon ${p.using ? "on" : ""}">${I.gamepad}</div><div class="grow"><div class="name">${esc(p.name)}</div>
+      <div class="sub">${sub}</div></div><div class="actions">${btn}</div></div>`;
+  }
+  if (d.pads.length && !d.can_use_pads) h += `<div class="row"><div class="grow"><div class="sub">${esc(d.pads_why_not)}</div></div></div>`;
+  if (!d.pads.length) h += `<div class="row"><div class="icon">${I.gamepad}</div><div class="grow"><div class="name">No controllers from other computers</div>
+      <div class="sub">Plug a controller into one computer and use it on another: games here see an Xbox controller.${d.can_use_pads ? "" : " " + esc(d.pads_why_not)}</div></div></div>`;
+  const used = here.pads.filter((p) => p.used_by);
+  h += `<div class="row"><div class="icon ${d.share_pads && here.pads.length ? "on" : ""}">${I.gamepad}</div><div class="grow"><div class="name">Share this computer's controllers</div>
+      <div class="sub">${!here.can_read_pads ? "This computer can't read controllers."
+        : here.pads.length ? esc(here.pads.map((p) => p.name + (p.used_by ? ` (in use on ${p.used_by})` : "")).join(", ")) + "."
+        : "No controller connected to this computer."}</div></div>${sw("set_share_pads", d.share_pads)}</div>`;
+  paint("pads", h);
+}
+
 // ---------------------------------------------------------------- new versions (updater.py)
 function updateText(u) {
   if (u.state === "downloading") return `Downloading WinLink ${esc(u.latest)}… ${Math.round(u.progress * 100)}%`;
@@ -887,7 +935,7 @@ document.addEventListener("click", (e) => {
   const act = el.dataset.act;
   if (act === "answer") api(act, el.dataset.id, el.dataset.v === "1");
   else if (act === "days_step") { const i = $("days"), v = Math.max(1, Math.min(365, (+i.value || 7) + +el.dataset.v)); i.value = v; api("set_cleanup_days", v); }
-  else if (act === "kvm_side") api(act, el.dataset.id, el.dataset.v);
+  else if (act === "kvm_side" || act === "print_choose" || act === "pad_use") api(act, el.dataset.id, el.dataset.v);
   else if (el.dataset.v !== undefined) api(act, el.dataset.v);
   else if (el.dataset.path) api(act, el.dataset.path);
   else if (el.dataset.id) api(act, el.dataset.id);
@@ -915,7 +963,7 @@ const applyTheme = () => {
 media.addEventListener("change", applyTheme); applyTheme();
 paintNav(); go(page);
 
-window.winlink = { render, level, toast, logs: addLogs };
+window.winlink = { render, level, toast, logs: addLogs, go };
 let sampleTimer = null;
 window.addEventListener("pywebviewready", () => { clearInterval(sampleTimer); api("ready"); });
 setTimeout(() => {               // opened in a browser: show sample data (#page=sound opens a page)
@@ -971,6 +1019,10 @@ function showSample() {
       computers: [{id: "1", name: "Msi", os: "windows", pos: [1, 0], text: "Connected", on: true, reachable: true},
                   {id: "2", name: "Studio PC", os: "windows", pos: [2, 0], text: "Connected", on: true, reachable: true},
                   {id: "6", name: "Office iMac", os: "mac", pos: [0, 1], text: "Connected", on: true, reachable: true}]},
+    shared: {printers: [{peer: "1", peer_name: "Msi", name: "HP LaserJet M110w", default: true}], print_pending: null, print_status: "",
+             pads: [{peer: "2", peer_name: "Studio PC", id: "x0", name: "Xbox controller", key: "2/x0", using: true, status: "In use here, from Studio PC", error: "", driver: false}],
+             can_use_pads: true, pads_why_not: "", share_printers: true, share_pads: true,
+             here: {printers: [{name: "Brother HL-L2350DW", default: true}], pads: [], can_read_pads: true}},
     update: {current: "2026.11.16", latest: "2026.12.1", available: true, can_install: true, state: "idle", progress: 0,
              error: "", checked_at: now, auto: false, url: ""},
     about: {version: "2026.11.16", id: "3f9c2e1d7b8a4c605e1f2a9d8c7b6e54", port: 50555, paired: ["Msi", "Pixel 9", "Studio PC"]},

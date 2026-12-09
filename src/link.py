@@ -68,6 +68,15 @@ def main():
         return daemon(args[1:])
     if args and not args[0].startswith("-"):
         sys.exit(f"winlink: unknown command '{args[0]}' (see: winlink help)")
+    if "--print" in args:                    # "Print with WinLink" in a Mac print dialog: --print <pdf>
+        i = args.index("--print")
+        path = os.path.abspath(args[i + 1]) if i + 1 < len(args) else ""
+        result = sendto.hand_off(net.config_dir(), {"print": path})
+        if result is None:
+            sendto.message_box("Open WinLink first, then print again.")
+        elif not result[0]:
+            sendto.message_box(result[1] or "Couldn't print.")
+        return
     if "--send" in args:                     # from a "Send to" shortcut: --send <device id> <paths...>
         i = args.index("--send")
         target, paths = (args[i + 1] if i + 1 < len(args) else ""), args[i + 2:]

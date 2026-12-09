@@ -1,0 +1,564 @@
+"""
+Game controllers shared between computers.
+
+A controller plugged into (or paired with) one computer can be used on another: the other
+computer gets a virtual Xbox controller that games see as a real one, driven by the first.
+
+Reading controllers (the computer they're connected to):
+  Windows  XInput (Xbox controllers and anything that acts like one)
+  Mac      Apple's GameController framework (Xbox, PlayStation, Switch Pro, MFi)
+  Linux    the kernel's input devices (any gamepad; logged-in users may read them)
+
+Making the virtual controller (the computer the game runs on):
+  Windows  ViGEmBus, a signed driver installed once (WinLink offers its installer)
+  Linux    /dev/uinput, as for the phone trackpad (WinLink's package allows it)
+  Mac      not possible: macOS only lets apps signed by Apple's developer program make one
+
+The state travels as XInput's layout, whatever the controller ("pad" connection, see net.py):
+  user  -> {"pad": id}
+  owner -> {"ok": true, "name": "..."} or {"ok": false, "error": "why"}
+  owner -> {"b": buttons, "a": [lx, ly, rx, ry], "t": [lt, rt]} on every change (and every
+           second), buttons as XInput's bits, sticks -32768..32767 (up is +), triggers 0..255
+"""
+
+import ctypes
+import glob
+import json
+import logging
+import os
+import struct
+import sys
+import threading
+import time
+
+log = logging.getLogger("winlink")
+
+RATE = 250                  # state checks per second while a controller is in use
+KEEPALIVE = 1.0
+NAME = "WinLink controller"  # our virtual controllers (never offered back)
+
+# XInput's button bits
+UP, DOWN, LEFT, RIGHT = 0x0001, 0x0002, 0x0004, 0x0008
+START, BACK, LTHUMB, RTHUMB = 0x0010, 0x0020, 0x0040, 0x0080
+LB, RB, GUIDE = 0x0100, 0x0200, 0x0400
+A, B, X, Y = 0x1000, 0x2000, 0x4000, 0x8000
+
+NEUTRAL = {"b": 0, "a": [0, 0, 0, 0], "t": [0, 0]}
+
+
+def _clamp16(v):
+    return max(-32768, min(32767, int(v)))
+
+
+# ================================================================ reading this computer's controllers
+class _Windows:
+    """XInput: four slots."""
+
+    class GAMEPAD(ctypes.Structure):
+        _fields_ = [("wButtons", ctypes.c_ushort), ("bLeftTrigger", ctypes.c_ubyte), ("bRightTrigger", ctypes.c_ubyte),
+                    ("sThumbLX", ctypes.c_short), ("sThumbLY", ctypes.c_short),
+                    ("sThumbRX", ctypes.c_short), ("sThumbRY", ctypes.c_short)]
+
+    class STATE(ctypes.Structure):
+        pass
+
+    STATE._fields_ = [("dwPacketNumber", ctypes.c_ulong), ("Gamepad", GAMEPAD)]
+
+    def __init__(self):
+        for dll in ("xinput1_4", "xinput1_3", "xinput9_1_0"):
+            try:
+                self.x = ctypes.WinDLL(dll)
+                break
+            except OSError:
+                continue
+        else:
+            raise OSError("XInput isn't available")
+
+    def list(self):
+        out = []
+        for i in range(4):
+            s = self.STATE()
+            if self.x.XInputGetState(i, ctypes.byref(s)) == 0:
+                out.append({"id": f"x{i}", "name": f"Xbox controller {i + 1}" if i else "Xbox controller"})
+        return out
+
+    def read(self, pid):
+        s = self.STATE()
+        if self.x.XInputGetState(int(pid[1:]), ctypes.byref(s)) != 0:
+            return None
+        g = s.Gamepad
+        return {"b": g.wButtons, "a": [g.sThumbLX, g.sThumbLY, g.sThumbRX, g.sThumbRY],
+                "t": [g.bLeftTrigger, g.bRightTrigger]}
+
+    def acquire(self, pid):
+        pass
+
+    def release(self, pid):
+        pass
+
+
+class _Mac:
+    """GameController framework. Watching in the background must be asked for (macOS 11.3+)."""
+
+    def __init__(self):
+        import GameController
+        self.GC = GameController
+        try:
+            GameController.GCController.setShouldMonitorBackgroundEvents_(True)
+        except AttributeError:
+            pass
+
+    def _pads(self):
+        return [c for c in (self.GC.GCController.controllers() or []) if c.extendedGamepad() is not None]
+
+    def list(self):
+        out = []
+        for i, c in enumerate(self._pads()):
+            name = str(c.vendorName() or "Controller")
+            out.append({"id": f"m{i}", "name": name})
+        return out
+
+    def read(self, pid):
+        pads = self._pads()
+        i = int(pid[1:])
+        if i >= len(pads):
+            return None
+        g = pads[i].extendedGamepad()
+        b = 0
+        for bit, el in ((A, g.buttonA()), (B, g.buttonB()), (X, g.buttonX()), (Y, g.buttonY()),
+                        (LB, g.leftShoulder()), (RB, g.rightShoulder()), (START, g.buttonMenu()),
+                        (BACK, g.buttonOptions()), (GUIDE, g.buttonHome()),
+                        (LTHUMB, g.leftThumbstickButton()), (RTHUMB, g.rightThumbstickButton()),
+                        (UP, g.dpad().up()), (DOWN, g.dpad().down()), (LEFT, g.dpad().left()), (RIGHT, g.dpad().right())):
+            if el is not None and el.isPressed():
+                b |= bit
+        ls, rs = g.leftThumbstick(), g.rightThumbstick()
+        return {"b": b,
+                "a": [_clamp16(ls.xAxis().value() * 32767), _clamp16(ls.yAxis().value() * 32767),
+                      _clamp16(rs.xAxis().value() * 32767), _clamp16(rs.yAxis().value() * 32767)],
+                "t": [int(g.leftTrigger().value() * 255), int(g.rightTrigger().value() * 255)]}
+
+    def acquire(self, pid):
+        pass
+
+    def release(self, pid):
+        pass
+
+
+def _ioc(direction, nr, size, kind=ord("E")):
+    return (direction << 30) | (size << 16) | (kind << 8) | nr
+
+
+class _Linux:
+    """evdev: /dev/input/event* devices with gamepad buttons. A thread per controller in use keeps
+    its state from the kernel's events."""
+    EV_KEY, EV_ABS = 1, 3
+    BTN_GAMEPAD = 0x130
+    KEYS = {0x130: A, 0x131: B, 0x133: Y, 0x134: X, 0x136: LB, 0x137: RB, 0x13A: BACK, 0x13B: START,
+            0x13C: GUIDE, 0x13D: LTHUMB, 0x13E: RTHUMB, 0x220: UP, 0x221: DOWN, 0x222: LEFT, 0x223: RIGHT}
+    STICKS = {0: (0, 1), 1: (1, -1), 3: (2, 1), 4: (3, -1)}     # ABS code -> (axis, sign): Y is down on Linux
+    TRIGGERS = {2: 0, 5: 1, 0x0A: 0, 0x09: 1}                   # ABS_Z/RZ, or ABS_BRAKE/GAS
+    EVENT = struct.Struct("llHHi")
+
+    def __init__(self):
+        self.users = {}            # path -> reader thread state
+
+    @staticmethod
+    def _bits(fd, ev, size):
+        import fcntl
+        buf = bytearray(size)
+        fcntl.ioctl(fd, _ioc(2, 0x20 + ev, size), buf)
+        return buf
+
+    def _describe(self, path):
+        import fcntl
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        except OSError:
+            return None
+        try:
+            keys = self._bits(fd, self.EV_KEY, 96)
+            if not keys[self.BTN_GAMEPAD // 8] & (1 << (self.BTN_GAMEPAD % 8)):
+                return None
+            name = bytearray(256)
+            fcntl.ioctl(fd, _ioc(2, 0x06, 256), name)
+            name = name.split(b"\0", 1)[0].decode("utf-8", "replace") or "Controller"
+            return None if name.startswith(NAME) else name
+        except OSError:
+            return None
+        finally:
+            os.close(fd)
+
+    def list(self):
+        out = []
+        for path in sorted(glob.glob("/dev/input/event*"), key=lambda p: int(p.rsplit("event", 1)[1])):
+            name = self._describe(path)
+            if name:
+                out.append({"id": "e" + path.rsplit("event", 1)[1], "name": name})
+        return out
+
+    def _ranges(self, fd):
+        import fcntl
+        out = {}
+        for code in list(self.STICKS) + list(self.TRIGGERS) + [0x10, 0x11]:
+            info = bytearray(24)
+            try:
+                fcntl.ioctl(fd, _ioc(2, 0x40 + code, 24), info)
+            except OSError:
+                continue
+            _, lo, hi, _, _, _ = struct.unpack("6i", info)
+            if hi > lo:
+                out[code] = (lo, hi)
+        return out
+
+    def acquire(self, pid):
+        path = "/dev/input/event" + pid[1:]
+        u = self.users.get(path)
+        if u is None:
+            u = self.users[path] = {"state": {"b": 0, "a": [0, 0, 0, 0], "t": [0, 0]}, "alive": True, "count": 0}
+            threading.Thread(target=self._pump, args=(path, u), daemon=True, name="controller").start()
+        u["count"] += 1
+
+    def read(self, pid):
+        u = self.users.get("/dev/input/event" + pid[1:])
+        if u is None or not u["alive"]:
+            return None
+        st = u["state"]
+        return {"b": st["b"], "a": list(st["a"]), "t": list(st["t"])}
+
+    def _pump(self, path, u):
+        try:
+            fd = os.open(path, os.O_RDONLY)
+        except OSError as e:
+            log.info("controller %s: %s", path, e)
+            u["alive"] = False
+            return
+        try:
+            ranges = self._ranges(fd)
+            st = u["state"]
+            hat = [0, 0]
+            while u["alive"]:
+                data = os.read(fd, self.EVENT.size * 64)
+                for i in range(0, len(data) - self.EVENT.size + 1, self.EVENT.size):
+                    _, _, typ, code, value = self.EVENT.unpack_from(data, i)
+                    if typ == self.EV_KEY and code in self.KEYS:
+                        bit = self.KEYS[code]
+                        st["b"] = (st["b"] | bit) if value else (st["b"] & ~bit)
+                    elif typ == self.EV_ABS:
+                        lo, hi = ranges.get(code, (-32768, 32767))
+                        frac = (value - lo) / (hi - lo) if hi > lo else 0.5
+                        if code in self.STICKS:
+                            axis, sign = self.STICKS[code]
+                            st["a"][axis] = _clamp16((frac * 2 - 1) * 32767 * sign)
+                        elif code in self.TRIGGERS:
+                            st["t"][self.TRIGGERS[code]] = max(0, min(255, int(frac * 255)))
+                        elif code in (0x10, 0x11):                       # d-pad as a hat
+                            hat[code - 0x10] = (value > 0) - (value < 0)
+                            st["b"] &= ~(UP | DOWN | LEFT | RIGHT)
+                            st["b"] |= (LEFT if hat[0] < 0 else RIGHT if hat[0] > 0 else 0)
+                            st["b"] |= (UP if hat[1] < 0 else DOWN if hat[1] > 0 else 0)
+        except OSError:
+            pass
+        finally:
+            u["alive"] = False
+            os.close(fd)
+            self.users.pop(path, None)
+
+    def release(self, pid):
+        u = self.users.get("/dev/input/event" + pid[1:])
+        if u is not None:
+            u["count"] -= 1
+            if u["count"] <= 0:
+                u["alive"] = False             # the reader ends on its next event
+
+
+def reader():
+    """This computer's controllers, or None if it can't read them."""
+    try:
+        if sys.platform == "win32":
+            return _Windows()
+        if sys.platform == "darwin":
+            return _Mac()
+        return _Linux()
+    except Exception as e:  # noqa: BLE001
+        log.info("controllers: can't read them here: %s", e)
+        return None
+
+
+# ================================================================ virtual controllers (the game's computer)
+class _ViGEm:
+    """Windows: a virtual Xbox 360 controller through ViGEmBus (ViGEmClient.dll, bundled)."""
+
+    class REPORT(ctypes.Structure):
+        _fields_ = [("wButtons", ctypes.c_ushort), ("bLeftTrigger", ctypes.c_ubyte), ("bRightTrigger", ctypes.c_ubyte),
+                    ("sThumbLX", ctypes.c_short), ("sThumbLY", ctypes.c_short),
+                    ("sThumbRX", ctypes.c_short), ("sThumbRY", ctypes.c_short)]
+
+    _client = None
+    _lock = threading.Lock()
+
+    @classmethod
+    def _dll(cls):
+        lib = ctypes.CDLL(vigem_file("client"))
+        for name, res, args in (("vigem_alloc", ctypes.c_void_p, []),
+                                ("vigem_connect", ctypes.c_uint, [ctypes.c_void_p]),
+                                ("vigem_target_x360_alloc", ctypes.c_void_p, []),
+                                ("vigem_target_add", ctypes.c_uint, [ctypes.c_void_p, ctypes.c_void_p]),
+                                ("vigem_target_x360_update", ctypes.c_uint, [ctypes.c_void_p, ctypes.c_void_p, cls.REPORT]),
+                                ("vigem_target_remove", ctypes.c_uint, [ctypes.c_void_p, ctypes.c_void_p]),
+                                ("vigem_target_free", None, [ctypes.c_void_p])):
+            fn = getattr(lib, name)
+            fn.restype, fn.argtypes = res, args
+        return lib
+
+    def __init__(self):
+        with self._lock:
+            if _ViGEm._client is None:
+                lib = self._dll()
+                client = lib.vigem_alloc()
+                err = lib.vigem_connect(client)
+                if err != 0x20000000:                          # VIGEM_ERROR_NONE
+                    raise NeedsDriver("the controller driver (ViGEmBus) isn't installed")
+                _ViGEm._client = (lib, client)
+        self.lib, self.client = _ViGEm._client
+        self.target = self.lib.vigem_target_x360_alloc()
+        if self.lib.vigem_target_add(self.client, self.target) != 0x20000000:
+            self.lib.vigem_target_free(self.target)
+            raise OSError("ViGEmBus couldn't add a controller")
+
+    def update(self, s):
+        a, t = s["a"], s["t"]
+        self.lib.vigem_target_x360_update(self.client, self.target, self.REPORT(
+            s["b"] & 0xFFFF, t[0], t[1], a[0], a[1], a[2], a[3]))
+
+    def close(self):
+        self.lib.vigem_target_remove(self.client, self.target)
+        self.lib.vigem_target_free(self.target)
+
+
+class _UinputPad:
+    """Linux: a virtual Xbox 360 controller through /dev/uinput."""
+    EV_SYN, EV_KEY, EV_ABS = 0, 1, 3
+    UI_SET_EVBIT, UI_SET_KEYBIT, UI_SET_ABSBIT = 0x40045564, 0x40045565, 0x40045567
+    UI_DEV_SETUP, UI_DEV_CREATE, UI_DEV_DESTROY, UI_ABS_SETUP = 0x405C5503, 0x5501, 0x5502, 0x401C5504
+    KEYS = {A: 0x130, B: 0x131, X: 0x133, Y: 0x134, LB: 0x136, RB: 0x137, BACK: 0x13A, START: 0x13B,
+            GUIDE: 0x13C, LTHUMB: 0x13D, RTHUMB: 0x13E}
+
+    def __init__(self):
+        import fcntl
+        try:
+            self.fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
+        except FileNotFoundError:
+            raise OSError("the uinput module isn't loaded (sudo modprobe uinput)") from None
+        except PermissionError:
+            raise OSError("WinLink can't use /dev/uinput yet: log out and back in once after installing "
+                          "WinLink, or see 'winlink --check'") from None
+        io = fcntl.ioctl
+        try:
+            io(self.fd, self.UI_SET_EVBIT, self.EV_KEY)
+            for code in self.KEYS.values():
+                io(self.fd, self.UI_SET_KEYBIT, code)
+            io(self.fd, self.UI_SET_EVBIT, self.EV_ABS)
+            for code, lo, hi, fuzz, flat in ((0, -32768, 32767, 16, 128), (1, -32768, 32767, 16, 128),
+                                             (3, -32768, 32767, 16, 128), (4, -32768, 32767, 16, 128),
+                                             (2, 0, 255, 0, 0), (5, 0, 255, 0, 0), (0x10, -1, 1, 0, 0), (0x11, -1, 1, 0, 0)):
+                io(self.fd, self.UI_SET_ABSBIT, code)
+                io(self.fd, self.UI_ABS_SETUP, struct.pack("<H2x6i", code, 0, lo, hi, fuzz, flat, 0))
+            # Microsoft's Xbox 360 controller ids: games and SDL know its layout
+            io(self.fd, self.UI_DEV_SETUP, struct.pack("<4H80sI", 0x03, 0x045E, 0x028E, 0x110, NAME.encode(), 0))
+            io(self.fd, self.UI_DEV_CREATE)
+        except OSError:
+            os.close(self.fd)
+            raise
+
+    def update(self, s):
+        ev = [(self.EV_KEY, code, 1 if s["b"] & bit else 0) for bit, code in self.KEYS.items()]   # the kernel drops repeats
+        for i, code in enumerate((0, 1, 3, 4)):
+            v = s["a"][i] if code in (0, 3) else -s["a"][i] - (1 if s["a"][i] == -32768 else 0)   # Y is down here
+            ev.append((self.EV_ABS, code, max(-32768, min(32767, v))))
+        ev.append((self.EV_ABS, 2, s["t"][0]))
+        ev.append((self.EV_ABS, 5, s["t"][1]))
+        b = s["b"]
+        ev.append((self.EV_ABS, 0x10, -1 if b & LEFT else 1 if b & RIGHT else 0))
+        ev.append((self.EV_ABS, 0x11, -1 if b & UP else 1 if b & DOWN else 0))
+        data = b"".join(struct.pack("@llHHi", 0, 0, t, c, v) for t, c, v in ev)
+        data += struct.pack("@llHHi", 0, 0, self.EV_SYN, 0, 0)
+        try:
+            os.write(self.fd, data)
+        except BlockingIOError:
+            pass
+
+    def close(self):
+        import fcntl
+        try:
+            fcntl.ioctl(self.fd, self.UI_DEV_DESTROY)
+        except OSError:
+            pass
+        os.close(self.fd)
+
+
+class NeedsDriver(OSError):
+    """Windows: ViGEmBus isn't installed (install_driver() runs its installer)."""
+
+
+def can_receive():
+    """(possible here, why not)."""
+    if sys.platform == "darwin":
+        return False, "A Mac can't use a controller from another computer: macOS only lets apps from Apple's developer program make one."
+    if sys.platform == "win32":
+        try:
+            vigem_file("client")
+        except OSError:
+            return False, "This copy of WinLink doesn't include the controller driver."
+    return True, ""
+
+
+def virtual_pad():
+    if sys.platform == "win32":
+        return _ViGEm()
+    if sys.platform.startswith("linux"):
+        return _UinputPad()
+    raise OSError(can_receive()[1])
+
+
+def vigem_file(kind):
+    """Windows: ViGEm's client library ("client") or the driver's installer ("installer"), bundled."""
+    import importlib.util
+    arch = "x64" if struct.calcsize("P") == 8 else "x86"
+    roots = [os.path.join(getattr(sys, "_MEIPASS", ""), "vgamepad")]
+    spec = importlib.util.find_spec("vgamepad")      # found, not imported (importing it needs the driver)
+    if spec and spec.origin:
+        roots.append(os.path.dirname(spec.origin))
+    rel = (os.path.join("win", "vigem", "client", arch, "ViGEmClient.dll") if kind == "client"
+           else os.path.join("win", "vigem", "install", arch, f"ViGEmBusSetup_{arch}.msi"))
+    for root in roots:
+        path = os.path.join(root, rel)
+        if os.path.exists(path):
+            return path
+    raise OSError("ViGEm's files aren't included")
+
+
+def install_driver():
+    """Windows: run ViGEmBus's installer (it asks for administrator permission)."""
+    import subprocess
+    subprocess.Popen(["msiexec", "/i", vigem_file("installer")])
+
+
+# ================================================================ the owner's side: streaming a controller
+def serve(peer, hdr, chan, pads, enabled, on_change):
+    """One "pad" connection: stream one of this computer's controllers to the device that asked."""
+    pid = str(hdr.get("pad") or "")
+    if not enabled or pads is None:
+        chan.send_json({"ok": False, "error": "this computer doesn't share its controllers"})
+        return
+    known = {p["id"]: p["name"] for p in pads.list()}
+    if pid not in known:
+        chan.send_json({"ok": False, "error": "that controller isn't connected any more"})
+        return
+    chan.send_json({"ok": True, "name": known[pid]})
+    pads.acquire(pid)
+    log.info("controller %s now used on %s", known[pid], peer.name)
+    on_change(pid, peer.name)
+    chan.settimeout(5)
+    last, sent_at = None, 0.0
+    try:
+        while True:
+            s = pads.read(pid)
+            if s is None:
+                chan.send_json({"type": "gone"})
+                break
+            now = time.monotonic()
+            if s != last or now - sent_at > KEEPALIVE:
+                chan.send_json(s)
+                last, sent_at = s, now
+            time.sleep(1 / RATE)
+    except (OSError, ValueError, ConnectionError):
+        pass
+    finally:
+        pads.release(pid)
+        on_change(pid, None)
+        log.info("controller %s no longer used on %s", known[pid], peer.name)
+
+
+# ================================================================ the user's side: a controller from another computer
+class Use:
+    """Use another computer's controller here, through a virtual one, until stop()."""
+
+    def __init__(self, node, peer, pid, name, on_state):
+        self.node, self.peer, self.pid, self.name = node, peer, pid, name
+        self.on_state = on_state            # on_state(self) when the status changes
+        self.status = "Connecting…"
+        self.error = ""
+        self.running = True
+        self.chan = None
+        threading.Thread(target=self._run, daemon=True, name="controller in").start()
+
+    @property
+    def key(self):
+        return f"{self.peer.id}/{self.pid}"
+
+    def stop(self):
+        self.running = False
+        if self.chan is not None:
+            try:
+                self.chan.close()
+            except OSError:
+                pass
+
+    def _set(self, status, error=""):
+        self.status, self.error = status, error
+        self.on_state(self)
+
+    def _run(self):
+        pad = None
+        try:
+            pad = virtual_pad()
+            chan = self.chan = self.node.dial(self.peer, "pad")
+            chan.settimeout(10)
+            chan.send_json({"pad": self.pid})
+            reply = chan.recv_json()
+            if not reply.get("ok"):
+                raise OSError(str(reply.get("error") or "it said no")[:200])
+            self._set(f"In use here, from {self.peer.name}")
+            chan.settimeout(5)                      # the owner sends at least every second
+            while self.running:
+                line = chan.readline(4096)
+                if not line:
+                    raise ConnectionError(f"{self.peer.name} stopped sending")
+                msg = json.loads(line)
+                if msg.get("type") == "gone":
+                    raise OSError(f"it was unplugged from {self.peer.name}")
+                s = _clean_state(msg)
+                if s is not None:
+                    pad.update(s)
+            self._set("Stopped")
+        except NeedsDriver as e:
+            self._set("Needs the controller driver", str(e))
+        except Exception as e:  # noqa: BLE001
+            if self.running:
+                log.info("controller from %s: %s", self.peer.name, e)
+                self._set("Stopped", str(e))
+            else:
+                self._set("Stopped")
+        finally:
+            self.running = False
+            if pad is not None:
+                try:
+                    pad.update(NEUTRAL)             # let go of everything before it disappears
+                    pad.close()
+                except Exception:  # noqa: BLE001
+                    pass
+            if self.chan is not None:
+                try:
+                    self.chan.close()
+                except OSError:
+                    pass
+
+
+def _clean_state(msg):
+    try:
+        a, t = msg["a"], msg["t"]
+        return {"b": int(msg["b"]) & 0xFFFF, "a": [_clamp16(v) for v in a[:4]],
+                "t": [max(0, min(255, int(v))) for v in t[:2]]} if len(a) == 4 and len(t) == 2 else None
+    except (KeyError, TypeError, ValueError):
+        return None

@@ -12,7 +12,7 @@ import {
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import Native from "./modules/winlink-native";
 import * as Clipboard from "expo-clipboard";
-import { AutoClipView, ClipItem, controller, DeviceView, RemoteView, Snapshot, TransferView } from "./src/controller";
+import { AutoClipView, ClipItem, controller, DeviceView, PrinterView, RemoteView, Snapshot, TransferView } from "./src/controller";
 import { UpdateView } from "./src/updates";
 
 // ---------------------------------------------------------------- look
@@ -214,6 +214,7 @@ function Devices({ c, st, snap }: PageProps) {
         </View>
       ) : null}
       {snap.devices.filter((d) => d.state !== "pairing").map((d) => <DeviceRow key={d.id} c={c} st={st} d={d} />)}
+      <PrintersCard c={c} st={st} printers={snap.printers} />
       <Section st={st} title="Away from home">
         {snap.anywhere?.available ? <AnywhereCard c={c} st={st} snap={snap} /> : <TailscaleCard c={c} st={st} snap={snap} />}
         <View style={st.card}>
@@ -768,6 +769,46 @@ function Sound({ c, st, snap }: PageProps) {
 }
 
 // ---------------------------------------------------------------- settings
+// ---------------------------------------------------------------- printers on your computers
+function PrintersCard({ c, st, printers }: { c: Colors; st: PageProps["st"]; printers: PrinterView[] }) {
+  const pick = async (p: PrinterView) => {
+    let res: DocumentPicker.DocumentPickerResult;
+    try {
+      res = await DocumentPicker.getDocumentAsync({ type: ["application/pdf", "image/jpeg", "image/png"], copyToCacheDirectory: true });
+    } catch (e) {
+      Alert.alert("Couldn't open the file picker", (e as Error).message);
+      return;
+    }
+    if (res.canceled || !res.assets.length) return;
+    const a = res.assets[0];
+    void controller.printFile(p.peer, p.name, a.uri, a.name, a.size);
+  };
+  if (!printers.length) return null;
+  return (
+    <Section st={st} title="Printers">
+      <View style={st.card}>
+        {printers.map((p) => (
+          <View key={`${p.peer}/${p.name}`} style={[st.row, { marginBottom: 8 }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={st.name}>{p.name}</Text>
+              <Text style={st.sub}>On {p.peerName}{p.default ? " · its default printer" : ""}</Text>
+            </View>
+            <Button st={st} title="Print a file" onPress={() => void pick(p)} />
+          </View>
+        ))}
+        {Platform.OS === "android" ? (
+          <>
+            <Text style={[st.hint, { color: c.text2 }]}>To print from any app, turn on WinLink in Android's printing settings. Then choose these printers in the app's Print screen.</Text>
+            <View style={{ marginTop: 8, alignItems: "flex-start" }}>
+              <Button st={st} title="Printing settings" kind="quiet" onPress={() => controller.openPrintSettings()} />
+            </View>
+          </>
+        ) : null}
+      </View>
+    </Section>
+  );
+}
+
 // ---------------------------------------------------------------- new versions (src/updates.ts)
 function UpdateCard({ c, st, u }: { c: Colors; st: PageProps["st"]; u: UpdateView }) {
   const busy = u.state === "downloading" || u.state === "installing";

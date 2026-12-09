@@ -134,6 +134,19 @@ const phone = new Node(settings, plat, (e) => phoneEvents.push(e));
     const send_end = await until(() => events.find((e) => e.ev === "sound_end"), 8000);
     check("sound phone -> desktop", !!sin && (send_end?.bytes ?? 0) > 50000, `${JSON.stringify(sin?.hdr)} ${send_end?.bytes}`);
 
+    // printing: the desktop shares a printer; the phone sees it and prints a PDF on it
+    send({ cmd: "share_printer" });
+    await until(() => peer.printers.length, 5000);
+    check("phone sees the desktop's printer", peer.printers[0]?.name === "Office Laser" && peer.printers[0]?.default, JSON.stringify(peer.printers));
+    const pdf = new Uint8Array([...new TextEncoder().encode("%PDF-1.4\n"), ...nodeRandom(300_000), ...new TextEncoder().encode("\n%%EOF\n")]);
+    const pdfSrc: FileSource = { name: "boarding pass.pdf", size: pdf.length, key: "pdf", read: async (o, n) => pdf.subarray(o, o + n) };
+    const msg = await phone.print(peer, "Office Laser", pdfSrc, 2).catch((e) => `error: ${e.message}`);
+    const printed = await until(() => events.find((e) => e.ev === "printed"), 8000);
+    check("phone prints on the desktop's printer", msg === "Printing on Office Laser" && printed?.size === pdf.length
+      && printed?.copies === 2 && printed?.title === "boarding pass.pdf", `${msg} ${JSON.stringify(printed)}`);
+    const bad = await phone.print(peer, "Nope", pdfSrc).catch((e) => `error: ${e.message}`);
+    check("an unknown printer is refused", bad.startsWith("error: there's no printer"), bad);
+
     // disconnect from the phone: desktop sees it gone, no auto-reconnect
     phone.disconnect(peer);
     await delay(1500);

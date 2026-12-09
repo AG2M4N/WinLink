@@ -1,7 +1,7 @@
 # Desktop node for the phone integration test. Prints JSON events; commands on stdin (JSON lines).
 import os, sys, json, threading, time, math
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "src"))
-import net, audio
+import net, audio, printing
 def out(**k): print(json.dumps(k), flush=True)
 node = None
 def emit(kind, *a):
@@ -31,6 +31,10 @@ def on_audio(peer, hdr, chan):
     player.receive(hdr, chan, peer.name, lambda info: None)
     out(ev="sound_end", bytes=getattr(player, "bytes", 0))
 node.on_audio = on_audio
+def fake_print(printer, path, title, copies=1):          # stands in for the real printer
+    out(ev="printed", printer=printer, size=os.path.getsize(path), title=title, copies=copies)
+printing.print_file = fake_print
+node.on_print = lambda peer, hdr, chan: printing.serve(peer, hdr, chan, ["Office Laser"], True, lambda t: None)
 class Sine:
     def __init__(self): self.ev = threading.Event()
     def start(self, on_pcm):
@@ -54,6 +58,7 @@ for line in sys.stdin:
         out(ev="photo", kind=sorted(pic) if pic else None)
         if pic: node.send_clip(pic, only=[p for p in node.connected() if p.os in ("android", "ios")])
     elif c == "send": out(ev="sending", n=node.send_paths(peer, cmd["paths"]))
+    elif c == "share_printer": node.set_shared([{"name": "Office Laser", "default": True}], [])
     elif c == "sound": sender.start(peer)
     elif c == "sound_stop": sender.stop()
     elif c == "cancel_all":

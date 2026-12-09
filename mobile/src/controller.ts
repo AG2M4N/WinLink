@@ -61,6 +61,7 @@ export interface Snapshot {
   anywhere: AnywhereView | null;
   notice: { text: string; at: number } | null;
   update: UpdateView | null;                                         // Android release builds
+  printers: PrinterView[];                                           // computers' printers
 }
 
 /** A computer's mouse and keyboard on this phone (WinLink's accessibility service). */
@@ -82,6 +83,13 @@ export interface AutoClipView {
   refused: boolean;     // Android's "read the device logs?" prompt wasn't allowed
   mode: "auto" | "bubble" | null;   // send every copy, or show a "Send to PC" button; null: iPhone
   pkg: string;
+}
+
+export interface PrinterView {
+  peer: string;
+  peerName: string;
+  name: string;
+  default: boolean;
 }
 
 export interface TailscaleView {
@@ -156,6 +164,67 @@ class Controller {
     }
     this.autoClipAt = 0;
     this.changed();
+  }
+
+  // ---- printing on a computer's printer
+  private printersShown = "";
+  /** Android: the computers' printers, for every app's Print screen. */
+  private syncPrinters() {
+    if (RN.OS !== "android" || !this.node) return;
+    const list = this.printerList().map((p) => ({ id: `${p.peer}\n${p.name}`, name: `${p.name} (${p.peerName})` }));
+    const key = JSON.stringify(list);
+    if (key === this.printersShown) return;
+    this.printersShown = key;
+    try {
+      Native.setPrinters(list);
+    } catch {
+      /* not on iPhone */
+    }
+  }
+
+  printerList(): PrinterView[] {
+    return (this.node?.connected() ?? []).flatMap((p) =>
+      p.printers.map((pr) => ({ peer: p.id, peerName: p.name, name: pr.name, default: pr.default })));
+  }
+
+  /** Print a PDF or picture on a computer's printer. */
+  async printFile(peerId: string, printer: string, uri: string, name: string, size?: number | null) {
+    const peer = this.node?.peers.get(peerId);
+    if (!peer?.control) {
+      this.setNotice("That computer isn't connected.");
+      return;
+    }
+    try {
+      const msg = await this.node!.print(peer, printer, fileSource(uri, name, size));
+      this.setNotice(`${msg} (${peer.name}).`);
+    } catch (e) {
+      this.setNotice(`Couldn't print: ${(e as Error).message}`);
+    }
+  }
+
+  private async onPrintJob(e: { id: string; computer: string; printer: string; path: string; name: string; copies: number }) {
+    const peer = this.node?.peers.get(e.computer);
+    let error: string | null = null;
+    try {
+      if (!peer?.control) throw new Error(`${peer?.name ?? "That computer"} isn't connected`);
+      await this.node!.print(peer, e.printer, fileSource(e.path, e.name), Math.max(1, Math.min(99, e.copies || 1)));
+    } catch (err) {
+      error = (err as Error).message;
+      platform.log("warn", `printing ${e.name} on ${e.printer} failed: ${error}`);
+    }
+    try {
+      Native.printJobDone(e.id, error === null, error);
+    } catch {
+      /* not on iPhone */
+    }
+  }
+
+  openPrintSettings() {
+    try {
+      Native.openPrintSettings();
+    } catch {
+      /* not on iPhone */
+    }
   }
 
   setAutoClipMode(mode: "auto" | "bubble") {
@@ -326,6 +395,7 @@ class Controller {
     this.setTicking(AppState.currentState !== "active");
     AppState.addEventListener("change", (s) => this.onAppState(s));
     Native.addListener("onClipboardShare", (clip) => this.shareClip(clip));
+    if (RN.OS === "android") Native.addListener("onPrintJob", (e) => void this.onPrintJob(e));
     Native.addListener("onNetwork", (e) => this.onNetwork(e.up, e.wifi));
     Native.addListener("onTick", () => runDue());
     Native.addListener("onAutoClip", () => {
@@ -563,6 +633,7 @@ class Controller {
         if (this.remote) this.remote = { ...this.remote, from: this.remoteFrom };
         break;
       case "peers":
+        this.syncPrinters();
         this.updateKeepAlive();
         if (this.soundSharing) this.maybeShareSound();
         break;
@@ -656,7 +727,7 @@ class Controller {
       return { ready: false, me: { name: "", os: platform.os }, devices: [], transfers: [], received: [],
         clipboard: { enabled: true, history: [] }, sound: { canShare: false, sharing: false, shareText: "", shareTone: "muted",
           target: null, playingFrom: null, playingInfo: "", latency: "auto", volume: 1 }, keepAlive: true,
-        background: null, autoClip: null, trackpad: null, remote: null, tailscale: this.tailscale, anywhere: null, notice: null, update: null };
+        background: null, autoClip: null, trackpad: null, remote: null, tailscale: this.tailscale, anywhere: null, notice: null, update: null, printers: [] };
     }
     const devices: DeviceView[] = [...node.peers.values()].map((p) => ({
       id: p.id,
@@ -707,6 +778,7 @@ class Controller {
       anywhere: this.anywhere?.view() ?? null,
       notice: this.notice,
       update: this.updates.view(),
+      printers: this.printerList(),
     };
   }
 

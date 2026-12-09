@@ -27,6 +27,7 @@ jobs:
         with: {python-version: "3.12"}
       - run: pip install cryptography zeroconf
       - run: python mobile/tests/harness/desktop_clipfiles.py "$RUNNER_TEMP/clip"
+      - run: python mobile/tests/harness/desktop_devices.py "$RUNNER_TEMP/devices"   # printers, controllers
 
   phone-screen:
     name: A phone as a keyboard-and-mouse screen

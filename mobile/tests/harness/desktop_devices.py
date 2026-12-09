@@ -1,0 +1,124 @@
+"""Printers and game controllers between two WinLink desktop nodes on this computer: A shares a
+(stand-in) printer and controller; B sees them, prints to A, and uses A's controller through a
+(stand-in) virtual controller. No real printer or controller is touched."""
+import importlib, os, sys, threading, time
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "src"))
+T = sys.argv[1]
+os.environ["LINK_NO_BEACON"] = "1"
+import net, printing, gamepad
+results = []
+def check(name, ok, info=""):
+    results.append(ok); print(("PASS " if ok else "FAIL ") + name, info, flush=True)
+
+def make(home, port, probe, name):
+    os.environ.update(LINK_HOME=home, LINK_PORT=str(port), LINK_PROBE_PORT=str(probe), LINK_NAME=name,
+                      LINK_DOWNLOADS=os.path.join(home, "Downloads"))
+    mod = importlib.reload(net)
+    events = []
+    n = mod.Node(mod.Settings(), lambda kind, *a: events.append((kind, a)))
+    n.start()
+    time.sleep(0.8)
+    return n, events
+
+A, ea = make(T + "/A", 51995, 51996, "ZZ Dev A 7731")
+B, eb = make(T + "/B", 51996, 51995, "ZZ Dev B 7731")
+time.sleep(0.5)
+info = A._probe("127.0.0.1", 51996); A._seen(info, "127.0.0.1")
+pB = A.peers[info["id"]]; pB.port = 51996
+A.connect(pB, manual=True)
+for _ in range(100):
+    q = B.peers.get(A.id)
+    if q and q.incoming: B.answer(q, True); break
+    time.sleep(0.05)
+for _ in range(100):
+    if pB.control and B.peers[A.id].control: break
+    time.sleep(0.05)
+pA = B.peers[A.id]; pA.port = 51995
+check("paired", pB.control is not None and pA.control is not None)
+
+def until(f, timeout=5):
+    end = time.time() + timeout
+    while time.time() < end:
+        if f(): return True
+        time.sleep(0.05)
+    return False
+
+# ---- A tells B what it shares
+A.set_shared([{"name": "Office Laser", "default": True}], [{"id": "x0", "name": "Xbox controller"}])
+check("B sees A's printer and controller", until(lambda: pA.shared["printers"] and pA.shared["pads"]), pA.shared)
+B.set_shared([{"name": "bad\x00" * 100, "default": 1}], [{"id": "../etc", "name": "x"}])
+check("odd names and ids are dropped", until(lambda: pB.shared != {"printers": [], "pads": []}) is False
+      or (pB.shared["printers"] == [] and pB.shared["pads"] == []), pB.shared)
+
+# ---- printing: B prints on A's printer
+printed = []
+printing.print_file = lambda printer, path, title, copies=1: printed.append((printer, open(path, "rb").read(), title, copies))
+toasts = []
+A.on_print = lambda peer, hdr, chan: printing.serve(peer, hdr, chan, ["Office Laser"], True, toasts.append)
+doc = os.path.join(T, "letter.pdf")
+body = b"%PDF-1.4\n" + os.urandom(2_000_000) + b"\n%%EOF\n"
+open(doc, "wb").write(body)
+msg = printing.send(B, pA, "Office Laser", doc, copies=2)
+check("the document prints on A's printer", printed and printed[-1][0] == "Office Laser" and printed[-1][1] == body
+      and printed[-1][3] == 2 and printed[-1][2] == "letter.pdf", (msg, [(p, len(b), t, c) for p, b, t, c in printed]))
+check("A says so", toasts and "letter.pdf" in toasts[-1] and B.name in toasts[-1], toasts)
+try:
+    printing.send(B, pA, "No Such Printer", doc); bad = None
+except OSError as e:
+    bad = str(e)
+check("an unknown printer is refused", bad and "no printer called" in bad, bad)
+txt = os.path.join(T, "notes.txt"); open(txt, "w").write("hello")
+try:
+    printing.send(B, pA, "Office Laser", txt); bad = None
+except OSError as e:
+    bad = str(e)
+check("only PDFs and pictures", bad and "PDF" in bad, bad)
+A.on_print = lambda peer, hdr, chan: printing.serve(peer, hdr, chan, ["Office Laser"], False, toasts.append)
+try:
+    printing.send(B, pA, "Office Laser", doc); bad = None
+except OSError as e:
+    bad = str(e)
+check("not shared: refused", bad and "doesn't share" in bad, bad)
+
+# ---- a controller: A's (stand-in) is used on B through a (stand-in) virtual controller
+class FakePads:
+    def __init__(self):
+        self.state = {"b": 0, "a": [0, 0, 0, 0], "t": [0, 0]}; self.held = 0; self.gone = False
+    def list(self): return [] if self.gone else [{"id": "x0", "name": "Xbox controller"}]
+    def acquire(self, pid): self.held += 1
+    def release(self, pid): self.held -= 1
+    def read(self, pid): return None if self.gone else {"b": self.state["b"], "a": list(self.state["a"]), "t": list(self.state["t"])}
+pads = FakePads()
+users = []
+A.on_pad = lambda peer, hdr, chan: gamepad.serve(peer, hdr, chan, pads, True, lambda pid, who: users.append((pid, who)))
+class FakeVirtual:
+    made = []
+    def __init__(self): self.got = []; self.closed = False; FakeVirtual.made.append(self)
+    def update(self, s): self.got.append(s)
+    def close(self): self.closed = True
+gamepad.virtual_pad = FakeVirtual
+states = []
+use = gamepad.Use(B, pA, "x0", "Xbox controller", lambda u: states.append(u.status))
+check("B uses it", until(lambda: "In use here" in use.status), use.status)
+check("A knows who's using it", until(lambda: ("x0", B.name) in users and pads.held == 1), users)
+pads.state = {"b": gamepad.A | gamepad.LB, "a": [12000, -32768, 0, 32767], "t": [255, 10]}
+v = FakeVirtual.made[-1]
+check("presses and sticks arrive", until(lambda: v.got and v.got[-1] == pads.state), v.got[-1:] if v.got else None)
+t0 = time.time(); n0 = len(v.got)
+for i in range(50):
+    pads.state = {"b": 0, "a": [i * 100, 0, 0, 0], "t": [0, 0]}; time.sleep(0.004)
+until(lambda: v.got[-1]["a"][0] == 4900)
+check("quick changes keep up", v.got[-1]["a"][0] == 4900 and len(v.got) - n0 >= 25, len(v.got) - n0)
+time.sleep(2.2)
+check("stays connected while idle (keep-alive)", use.running and "In use here" in use.status, use.status)
+use.stop()
+check("Stop lets go and removes it", until(lambda: v.closed) and v.got[-1] == gamepad.NEUTRAL, v.got[-1])
+check("A sees it's free again", until(lambda: users and users[-1] == ("x0", None) and pads.held == 0), users[-3:])
+use = gamepad.Use(B, pA, "x0", "Xbox controller", lambda u: None)
+until(lambda: "In use here" in use.status)
+pads.gone = True
+check("unplugged on A: B stops and says why", until(lambda: not use.running) and "unplugged" in use.error, use.error)
+
+A.stop() if hasattr(A, "stop") else None
+print(f"\n{sum(results)}/{len(results)} passed")
+sys.exit(0 if all(results) else 1)

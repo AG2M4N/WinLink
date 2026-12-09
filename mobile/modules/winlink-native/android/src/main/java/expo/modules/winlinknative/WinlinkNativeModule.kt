@@ -53,7 +53,7 @@ class WinlinkNativeModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("WinlinkNative")
-    Events("onPcm", "onCapture", "onClipboardShare", "onNetwork", "onTick", "onScreen", "onAutoClip", "onWake", "onRemoteStatus", "onUpdateProgress")
+    Events("onPcm", "onCapture", "onClipboardShare", "onNetwork", "onTick", "onScreen", "onAutoClip", "onWake", "onRemoteStatus", "onUpdateProgress", "onPrintJob")
 
     OnCreate {
       Bridge.module = this@WinlinkNativeModule
@@ -291,6 +291,15 @@ class WinlinkNativeModule : Module() {
       }, "winlink update").start()
     }
     Function("installUpdate") { path: String -> Updates.install(context, path) }
+
+    // ---- printing on a computer's printer from any app (PrintToComputer)
+    Function("setPrinters") { list: List<Map<String, String>> ->
+      PrintToComputer.setPrinters(list.mapNotNull { p -> p["id"]?.let { id -> id to (p["name"] ?: id) } })
+    }
+    Function("printJobDone") { id: String, ok: Boolean, error: String? -> PrintToComputer.finished(id, ok, error) }
+    Function("openPrintSettings") {
+      context.startActivity(Intent(android.provider.Settings.ACTION_PRINT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
 
     // ---- received files
     AsyncFunction("saveToDownloads") { path: String, name: String, sub: String ->

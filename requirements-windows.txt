@@ -7,3 +7,6 @@ numpy
 zeroconf
 pystray
 pillow
+pypdfium2
+# virtual Xbox controllers (ViGEmBus); set VGAMEPAD_SKIP_VIGEMBUS_INSTALL=true first, or pip runs its driver installer
+vgamepad

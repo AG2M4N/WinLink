@@ -15,6 +15,8 @@ type Events = {
   onRemoteStatus(e: Record<string, never>): void;
   /** Android: how much of a new version's APK has downloaded (0..1). */
   onUpdateProgress(e: { frac: number }): void;
+  /** Android: an app printed to one of a computer's printers (PrintToComputer); answer with printJobDone. */
+  onPrintJob(e: { id: string; computer: string; printer: string; path: string; name: string; copies: number }): void;
 };
 
 declare class WinlinkNativeModule extends NativeModule<Events> {
@@ -33,6 +35,12 @@ declare class WinlinkNativeModule extends NativeModule<Events> {
   downloadUpdate(url: string, name: string, sha256: string): Promise<string>;
   /** Android only: open Android's installer with a downloaded APK (it asks the person to confirm). */
   installUpdate(path: string): void;
+  /** Android only: the computers' printers, for every app's Print screen (id: "computer id\nprinter"). */
+  setPrinters(list: { id: string; name: string }[]): void;
+  /** Android only: how a print job from onPrintJob went. */
+  printJobDone(id: string, ok: boolean, error: string | null): void;
+  /** Android only: Settings › Printing, where WinLink's print service is turned on. */
+  openPrintSettings(): void;
   /** Android: left out of battery optimisation? Is the background service running? */
   backgroundStatus(): { unrestricted: boolean; serviceRunning: boolean };
   /** Android: ask to run unrestricted in the background (the system's own prompt). */

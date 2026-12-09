@@ -51,6 +51,13 @@
       <meta-data android:name="android.accessibilityservice" android:resource="@xml/winlink_remote_input" />
     </service>
     <!-- full:end -->
+    <!-- Print from any app on a printer your computer shares (Settings › Connected devices › Printing). -->
+    <service android:name="expo.modules.winlinknative.PrintToComputer" android:exported="true"
+      android:label="WinLink" android:permission="android.permission.BIND_PRINT_SERVICE">
+      <intent-filter>
+        <action android:name="android.printservice.PrintService" />
+      </intent-filter>
+    </service>
     <!-- Pictures from a computer on the clipboard (ClipImages). -->
     <provider android:name="expo.modules.winlinknative.ClipImageProvider"
       android:authorities="${applicationId}.winlinkclip" android:exported="false" android:grantUriPermissions="true">

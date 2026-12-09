@@ -37,6 +37,8 @@ import net
 from net import human
 import sendto
 import updater
+import gamepad
+import printing
 from cleanup import Cleanup, move_to_trash
 
 IS_MAC, IS_WIN = net.IS_MAC, net.IS_WIN
@@ -400,6 +402,43 @@ class Api(metaclass=_SafeMethods):
     def open_log_folder(self):
         open_path(net.config_dir())
 
+    # printers and game controllers
+    def print_choose(self, pid, printer):
+        """Pick a PDF or picture and print it on another computer's printer (or the one waiting)."""
+        path = self._app.print_pending
+        if not path:
+            paths = self._app.window.create_file_dialog(
+                webview.FileDialog.OPEN, file_types=("Documents (*.pdf;*.jpg;*.jpeg;*.png)", "All files (*.*)"))
+            if not paths:
+                return
+            path = paths[0]
+        self._app.print_on(str(pid), str(printer), path)
+
+    def print_cancel(self):
+        self._app.print_pending = None
+        self._app.dirty.set()
+
+    def pad_use(self, pid, pad_id):
+        self._app.pad_use(str(pid), str(pad_id))
+
+    def pad_stop(self, key):
+        self._app.pad_stop(str(key))
+
+    def pad_driver(self):
+        try:
+            gamepad.install_driver()
+            self._app.toast("Windows asks for permission to install the controller driver. Then press Use here again.", 8)
+        except OSError as e:
+            self._app.toast(f"Couldn't start the driver's installer: {e}")
+
+    def set_share_printers(self, on):
+        self._app.settings["share_printers"] = bool(on)
+        self._app.dirty.set()
+
+    def set_share_pads(self, on):
+        self._app.settings["share_pads"] = bool(on)
+        self._app.dirty.set()
+
     # updates
     def check_update(self):
         self._app.updates.check_now()
@@ -428,7 +467,8 @@ class App:
         self.headless = headless                 # Linux servers: no window at all (see cli.py)
         self.settings = net.Settings()
         for key, value in (("notch", False), ("audio_quality", "auto"), ("audio_latency", "auto"),
-                           ("debug_log", False), ("sendto_menu", True), ("tray", True), ("auto_update", False)):
+                           ("debug_log", False), ("sendto_menu", True), ("tray", True), ("auto_update", False),
+                           ("share_printers", True), ("share_pads", True)):
             self.settings.data.setdefault(key, value)
         net.setup_logging()                      # log file first, then the live feed for the window
         self.log_feed = LogFeed()
@@ -493,6 +533,16 @@ class App:
         self.updates = updater.Updater(net.VERSION, os.path.join(net.config_dir(), "updates"), self.dirty.set,
                                        can_ask=not headless)
         self.updates.quit = self._quit
+        # Printers and game controllers: this computer's, shared; and other computers', used here
+        self.printers_here = []            # [{"name", "default"}]
+        self.pads = gamepad.reader()       # this computer's controllers (None: can't read them here)
+        self.pads_here = []                # [{"id", "name"}]
+        self.pad_users = {}                # our controller id -> name of the device using it
+        self.pad_uses = {}                 # "peer id/pad id" -> gamepad.Use (another computer's, used here)
+        self.print_pending = None          # a document waiting for a printer to be picked ("Print with WinLink")
+        self.print_status = ""
+        self.node.on_print = self._print_in
+        self.node.on_pad = self._pad_in
 
     # ------------------------------------------------------------ run
     def run(self):
@@ -530,7 +580,7 @@ class App:
         self.node.start()
         if self.settings["anywhere"]:
             self.node.set_anywhere(True)
-        loops = [self._event_loop, self._clipboard_loop, self.cleanup.loop, self._awake_loop]
+        loops = [self._event_loop, self._clipboard_loop, self.cleanup.loop, self._awake_loop, self._devices_loop]
         if not self.headless:
             loops.append(self._push_loop)
         for target in loops:
@@ -688,6 +738,111 @@ class App:
 
     def quit(self):
         self._quit()
+
+    # ------------------------------------------------------------ printers and game controllers
+    def _devices_loop(self):
+        """Keep the lists of this computer's printers and controllers, and tell the other devices."""
+        printers_at = 0.0
+        pdf_service = False
+        while True:
+            now = time.time()
+            # Mac: "Print with WinLink" in print dialogs, once another computer shares a printer
+            if IS_MAC and not self.headless and not pdf_service and any(p.shared["printers"] for p in self.node.connected()):
+                pdf_service = True
+                exe = sys.executable if getattr(sys, "frozen", False) else \
+                    f'{sys.executable}" "{os.path.join(os.path.dirname(os.path.abspath(__file__)), "link.py")}'
+                printing.install_pdf_service(exe)
+            if now - printers_at > 30:
+                printers_at = now
+                self.printers_here = printing.list_printers()
+            pads = self.pads.list() if self.pads is not None else []
+            changed = pads != self.pads_here
+            self.pads_here = pads
+            self.node.set_shared(self.printers_here if self.settings["share_printers"] else [],
+                                 pads if self.settings["share_pads"] else [])
+            if changed:
+                self.dirty.set()
+            time.sleep(2)
+
+    def _print_in(self, peer, hdr, chan):
+        printing.serve(peer, hdr, chan, [p["name"] for p in self.printers_here],
+                       bool(self.settings["share_printers"]), self.toast)
+
+    def _pad_in(self, peer, hdr, chan):
+        def changed(pid, who):
+            if who:
+                self.pad_users[pid] = who
+            else:
+                self.pad_users.pop(pid, None)
+            self.dirty.set()
+        gamepad.serve(peer, hdr, chan, self.pads, bool(self.settings["share_pads"]), changed)
+
+    def print_on(self, pid, printer, path, copies=1):
+        """Print a file on another computer's printer (on a worker thread)."""
+        peer = self.node.peers.get(pid)
+        if peer is None or peer.control is None:
+            self.toast("That computer isn't connected.")
+            return
+        self.print_status = f"Sending {os.path.basename(path)} to {printer}…"
+        self.dirty.set()
+
+        def work():
+            try:
+                msg = printing.send(self.node, peer, printer, path, copies)
+                self.toast(f"{msg} ({peer.name}).")
+            except Exception as e:  # noqa: BLE001
+                self.toast(f"Couldn't print: {e}", 8)
+            finally:
+                self.print_status = ""
+                if self.print_pending == path:
+                    self.print_pending = None
+                self.dirty.set()
+        threading.Thread(target=work, daemon=True, name="print").start()
+
+    def pad_use(self, pid, pad_id):
+        peer = self.node.peers.get(pid)
+        pad = next((p for p in (peer.shared["pads"] if peer else []) if p["id"] == pad_id), None)
+        if peer is None or pad is None:
+            return
+        key = f"{pid}/{pad_id}"
+        old = self.pad_uses.get(key)
+        if old is not None and old.running:
+            return
+        self.pad_uses[key] = gamepad.Use(self.node, peer, pad_id, pad["name"], lambda _u: self.dirty.set())
+        self.dirty.set()
+
+    def pad_stop(self, key):
+        use = self.pad_uses.pop(key, None)
+        if use is not None:
+            use.stop()
+        self.dirty.set()
+
+    def _devices_state(self):
+        can_use, why_not = gamepad.can_receive()
+        printers, pads = [], []
+        for p in self.node.connected():
+            for pr in p.shared["printers"]:
+                printers.append({"peer": p.id, "peer_name": p.name, "name": pr["name"], "default": pr["default"]})
+            for pad in p.shared["pads"]:
+                key = f"{p.id}/{pad['id']}"
+                use = self.pad_uses.get(key)
+                pads.append({"peer": p.id, "peer_name": p.name, "id": pad["id"], "name": pad["name"], "key": key,
+                             "using": bool(use and use.running), "status": use.status if use else "",
+                             "error": use.error if use else "",
+                             "driver": bool(use and not use.running and use.status.startswith("Needs"))})
+        for key, use in list(self.pad_uses.items()):          # used, but its computer has gone
+            if not use.running and not any(x["key"] == key for x in pads):
+                self.pad_uses.pop(key, None)
+        return {
+            "printers": printers, "pads": pads,
+            "can_use_pads": can_use, "pads_why_not": why_not,
+            "here": {"printers": self.printers_here,
+                     "pads": [{**p, "used_by": self.pad_users.get(p["id"])} for p in self.pads_here],
+                     "can_read_pads": self.pads is not None},
+            "share_printers": bool(self.settings["share_printers"]), "share_pads": bool(self.settings["share_pads"]),
+            "print_pending": os.path.basename(self.print_pending) if self.print_pending else None,
+            "print_status": self.print_status,
+        }
 
     def _can_update_now(self):
         """Automatic updates: on, and nothing would be cut off by WinLink restarting."""
@@ -886,6 +1041,7 @@ class App:
             "debug_log": bool(self.settings["debug_log"]),
             "kvm": self.kvm.state(node.connected()),
             "update": self.updates.view(self.settings["auto_update"]),
+            "shared": self._devices_state(),
             "about": {"version": net.VERSION, "id": node.id, "port": net.PORT,
                       "paired": sorted(self.settings["trusted"].values(), key=str.lower)},
             "startup": {"login": autostart.enabled(), "login_error": self.login_error,
@@ -1404,6 +1560,14 @@ class App:
         if isinstance(req.get("cmd"), str):
             import commands
             return commands.run(self, req["cmd"], req.get("args") or [])
+        if isinstance(req.get("print"), str):           # "Print with WinLink" in a Mac print dialog
+            if not os.path.exists(req["print"]):
+                return False, "The document couldn't be found."
+            self.print_pending = printing.keep_copy(req["print"])     # macOS deletes its copy when we return
+            self._show_window()
+            self.js("winlink.go && winlink.go('devices')")
+            self.dirty.set()
+            return True, ""
         if req.get("send") is not None:
             paths = req.get("paths")
             if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):

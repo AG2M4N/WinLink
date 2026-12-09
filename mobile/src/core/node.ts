@@ -116,6 +116,7 @@ export class Peer {
   lastError = "";
   lanFailedAt = 0;           // last time "same Wi-Fi again" turned out unreachable
   movingToWifi = false;
+  printers: { name: string; default: boolean }[] = [];    // the computer's printers it shares with us
   constructor(public id: string, public name: string, public os: string, public port: number) {}
 
   /** Seen on this Wi-Fi (Bonjour) in the last minute: a direct route is likely, and much faster. */
@@ -464,7 +465,7 @@ export class Node {
 
   /** An encrypted connection to a paired peer (or a cleartext one, ready to pair). Tries the LAN
    * addresses at once (first to connect wins), then Tailscale ones one by one. */
-  async dial(peer: Peer, kind: "control" | "file" | "audio", manual = false, allowPair = false, lanOnly = false): Promise<Conn> {
+  async dial(peer: Peer, kind: "control" | "file" | "audio" | "print", manual = false, allowPair = false, lanOnly = false): Promise<Conn> {
     const paired = this.keyFor(peer.id) !== null;
     const addrs = this.addressesOf(peer);
     if (!addrs.length) throw new Error(`no address for ${peer.name}`);
@@ -657,6 +658,11 @@ export class Node {
         } else if (kind === "info" && Array.isArray(msg.ts_addrs)) {
           const ts = msg.ts_addrs.filter((a: unknown) => typeof a === "string" && a.length < 64).slice(0, 6);
           this.saveTrusted(peer, { tsAddrs: ts });
+        } else if (kind === "shared") {           // the computer's printers (and controllers, for computers)
+          peer.printers = (Array.isArray(msg.printers) ? msg.printers : []).slice(0, 32)
+            .filter((p: { name?: unknown }) => typeof p?.name === "string" && p.name.length > 0 && p.name.length <= 200)
+            .map((p: { name: string; default?: unknown }) => ({ name: p.name, default: !!p.default }));
+          this.emit({ kind: "peers" });
         } else if (kind === "remote") {           // the computer's mouse and keyboard, for this phone
           this.onRemote?.(msg);
         } else if (kind === "kvm" && msg.op === "screen") {
@@ -672,7 +678,10 @@ export class Node {
       this.log("debug", `control with ${peer.name} ended: ${(e as Error).message}`);
     } finally {
       ctrl.close();
-      if (peer.control === ctrl) peer.control = null;
+      if (peer.control === ctrl) {
+        peer.control = null;
+        peer.printers = [];
+      }
       this.emit({ kind: "peers" });
     }
   }
@@ -867,6 +876,29 @@ export class Node {
     if (batch.state === "active") batch.state = batch.cancelled ? "cancelled" : "done";
     batch.updated = Date.now();
     this.emit({ kind: "batch", batch });
+  }
+
+  /** Print a PDF or picture on one of a computer's printers (see printing.py). Returns its message. */
+  async print(peer: Peer, printer: string, src: FileSource, copies = 1): Promise<string> {
+    const conn = await this.dial(peer, "print");
+    try {
+      conn.setTimeout(15000);
+      await conn.sendJson({ printer, name: src.name, size: src.size, copies });
+      const reply = await conn.recvJson();
+      if (!reply.ok) throw new Error(String(reply.error || "it said no").slice(0, 200));
+      for (let offset = 0; offset < src.size;) {
+        const chunk = await src.read(offset, Math.min(CHUNK, src.size - offset));
+        if (!chunk.length) throw new Error("the document changed while it was being sent");
+        await conn.send(chunk);
+        offset += chunk.length;
+      }
+      conn.setTimeout(180000);              // a Windows computer draws each page first
+      const done = await conn.recvJson();
+      if (!done.ok) throw new Error(String(done.error || "it couldn't print it").slice(0, 200));
+      return String(done.msg || `Printing on ${printer}`);
+    } finally {
+      conn.close();
+    }
   }
 
   private async sendOne(peer: Peer, batch: Batch, src: FileSource, moving: boolean, onProgress: (n: number) => void) {
