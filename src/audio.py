@@ -19,7 +19,10 @@ The stream is an encrypted "audio" connection:
               then stops sharing instead of reconnecting.
 """
 
+import collections
 import queue
+import socket
+import sys
 import threading
 import time
 
@@ -46,6 +49,11 @@ QUALITY = {
 MAX_BACKLOG = 25     # 10 ms chunks waiting on the network before old ones are dropped (no growing delay)
 REPLY_WAIT = 5       # seconds to wait for the receiver's yes/no (older versions don't answer)
 SEND_STALL = 15      # a send stuck this long means the network is gone (Wi-Fi dropped without an error)
+ADJUST = 0.005       # playback runs up to 0.5% slow or fast to hold the buffer at its target (inaudible)
+XFADE_MS = 3         # cuts and dropouts are smoothed over this long (no clicks)
+JITTER_WINDOW = 10   # seconds of arrivals Auto looks at to size the buffer
+JITTER_MARGIN_MS = 15  # Auto keeps this much on top of the arrival spread it measured
+SEND_BUFFER = 32 * 1024     # audio sockets: how much the OS may hold unsent (older sound is dropped in our queue instead)
 
 
 class Refused(Exception):
@@ -96,6 +104,13 @@ class Player:
         self.underruns = 0
         self._changed_at = 0.0   # last time Auto moved the target
         self._excess_since = None
+        self._fade_in = False    # the next sound played fades in (after a dropout or at the start)
+        self._last = None        # the last frame played (a dropout fades out from it)
+        self._tail = 0           # frames of that fade-out still to play
+        self._ramp = None
+        self._carry = 0.0        # fraction of a frame owed by the speed adjustment
+        self._level = None       # buffer level, smoothed (frames)
+        self._reset_jitter()
         self.sock = None
         self.source = None       # name of the device playing here
         self.source_id = None
@@ -109,9 +124,15 @@ class Player:
         self.underruns = 0
         self._changed_at = time.monotonic()
         self._excess_since = None
+        n = max(2, rate * XFADE_MS // 1000)
+        self._ramp = self.np.linspace(0.0, 1.0, n, dtype=self.np.float32)[:, None]
         with self.lock:
             self.buf.clear()
             self.buffering = True
+            self._fade_in = True
+            self._last, self._tail = None, 0
+            self._carry, self._level = 0.0, None
+            self._reset_jitter()
         # 5 ms blocks: the speaker asks for sound often, so little has to wait in our buffer
         self.stream = self.sd.OutputStream(samplerate=rate, channels=2, dtype="float32", latency="low",
                                            blocksize=rate // 200, callback=self._callback)
@@ -147,18 +168,67 @@ class Player:
                 self.target_ms = ms
                 per_ms = self.rate * FRAME // 1000
                 if len(self.buf) > ms * per_ms:            # shorter buffer: catch up straight away
-                    del self.buf[:len(self.buf) - ms * per_ms]
+                    self._cut(len(self.buf) - ms * per_ms)
+
+    # -- smoothing: a cut or a dropout is blended over a few ms instead of jumping (which clicks)
+    def _cut(self, nbytes):
+        """Drop nbytes from the start of the buffer, crossfading the sound that was next into the
+        sound after the gap. Called with the lock held."""
+        nbytes -= nbytes % FRAME
+        if nbytes <= 0:
+            return
+        np = self.np
+        n = 0 if self._ramp is None else min(len(self._ramp), nbytes // FRAME, (len(self.buf) - nbytes) // FRAME)
+        if n >= 8:
+            size = n * FRAME
+            a = np.frombuffer(bytes(self.buf[:size]), dtype="<f4").reshape(-1, 2)
+            b = np.frombuffer(bytes(self.buf[nbytes:nbytes + size]), dtype="<f4").reshape(-1, 2)
+            w = self._ramp[:n] if n == len(self._ramp) else np.linspace(0.0, 1.0, n, dtype=np.float32)[:, None]
+            self.buf[nbytes:nbytes + size] = (a * (1 - w) + b * w).astype("<f4").tobytes()
+        del self.buf[:nbytes]
+
+    # -- Auto: how unevenly does sound arrive? (the buffer must cover that, and needn't be more)
+    def _reset_jitter(self):
+        self._arrivals = collections.deque()
+        self._media = 0.0            # seconds of sound received
+        self._t0 = None              # when the first of it arrived
+        self._jitter_at = 0.0
+        self.jitter_ms = None        # spread of arrival times (95th percentile), once measured
+        self._want_ms = 0            # what that spread calls for
+
+    def _note_arrival(self, nbytes, now):
+        """Called with the lock held, for each piece of sound that arrives."""
+        if self._t0 is None:
+            self._t0 = now
+        self._media += nbytes / FRAME / self.rate
+        if now - self._t0 < 2:       # the start comes in a rush (the sender's backlog): not a measure
+            return
+        # How late this piece is compared with a steady stream: the spread of that is the jitter.
+        self._arrivals.append((now, now - self._t0 - self._media))
+        while self._arrivals and now - self._arrivals[0][0] > JITTER_WINDOW:
+            self._arrivals.popleft()
+        if now - self._jitter_at < 1 or len(self._arrivals) < 50:
+            return
+        self._jitter_at = now
+        late = sorted(t for _, t in self._arrivals)
+        spread = late[int(0.95 * (len(late) - 1))] - late[0]
+        self.jitter_ms = int(spread * 1000)
+        self._want_ms = min(CEILING_MS, self.jitter_ms + JITTER_MARGIN_MS)
+        if self.adaptive and self._want_ms > self.target_ms:     # bumpier than the buffer: grow now,
+            self.target_ms = max(self.floor_ms, self._want_ms)    # before it runs dry
+            self._changed_at = now
 
     def feed(self, pcm):
         per_ms = self.rate * FRAME // 1000
+        now = time.monotonic()
         with self.lock:
             self.buf += pcm
+            self._note_arrival(len(pcm), now)
             # A big burst (the network stalled, then delivered everything at once): skip straight
             # back to the target instead of playing it all late.
             limit = (self.target_ms + max(100, self.target_ms)) * per_ms
             if len(self.buf) > limit:
-                cut = len(self.buf) - self.target_ms * per_ms
-                del self.buf[:cut - cut % FRAME]
+                self._cut(len(self.buf) - self.target_ms * per_ms)
 
     def _callback(self, outdata, frames, _time, _status):
         need = frames * FRAME
@@ -169,35 +239,79 @@ class Player:
             if self.buffering and len(self.buf) >= target:
                 self.buffering = False
             chunk = b""
+            fade_in = dry = False
             if not self.buffering:
                 # Keep the delay at the target. The two devices' clocks never run at exactly the same
                 # speed and Wi-Fi delivers in bursts, so sound slowly piles up; when more than a
-                # little extra has been waiting for a while, drop 5 ms of it at a time (inaudible).
+                # little extra has been waiting for a while, drop 5 ms of it at a time (crossfaded).
                 excess = len(self.buf) - need - target
                 if excess > max(8 * per_ms, target // 2):
                     if self._excess_since is None:
                         self._excess_since = now
                     elif now - self._excess_since > 0.3:
-                        drop = min(excess, 5 * per_ms)
-                        del self.buf[:drop - drop % FRAME]
+                        self._cut(min(excess, 5 * per_ms))
                 else:
                     self._excess_since = None
-                chunk = bytes(self.buf[:need])
-                del self.buf[:need]
-                if len(chunk) < need:          # ran dry: rebuild the buffer
+                # Hold the buffer at the target by playing a touch slower (it fills up) or faster (it
+                # drains): this follows the sender's clock and lets Auto grow the buffer without a gap.
+                have = len(self.buf) // FRAME
+                lvl = have if self._level is None else self._level * 0.95 + have * 0.05
+                self._level = lvl
+                band = 5 * per_ms // FRAME
+                ratio = 1.0
+                if lvl < target // FRAME - band:
+                    ratio = 1 - ADJUST
+                elif lvl > target // FRAME + band:
+                    ratio = 1 + ADJUST
+                self._carry += frames * ratio
+                take = int(self._carry)
+                self._carry -= take
+                chunk = bytes(self.buf[:take * FRAME])
+                del self.buf[:take * FRAME]
+                fade_in, self._fade_in = self._fade_in, False
+                if len(chunk) < take * FRAME:  # ran dry: fade out, then rebuild the buffer
+                    self._carry, self._level = 0.0, None
+                    dry = True
                     self.buffering = True
+                    self._fade_in = True
                     self.underruns += 1
                     if self.adaptive:            # Auto: this network needs a bit more
                         self.target_ms = min(CEILING_MS, self.target_ms + 15)
                         self._changed_at = now
-                elif self.adaptive and now - self._changed_at > 15 and self.target_ms > self.floor_ms:
+                elif (self.adaptive and now - self._changed_at > 15 and self.target_ms > self.floor_ms
+                      and self.target_ms - 5 >= self._want_ms):
                     self.target_ms = max(self.floor_ms, self.target_ms - 5)   # smooth for a while: tighten
                     self._changed_at = now
+        np = self.np
         outdata.fill(0)
+        ramp = self._ramp
+        played = 0
         if chunk:
-            samples = self.np.frombuffer(chunk, dtype="<f4").reshape(-1, 2)
-            outdata[:len(samples)] = samples * self.volume
-            self.np.clip(outdata, -1.0, 1.0, out=outdata)
+            samples = np.frombuffer(chunk, dtype="<f4").reshape(-1, 2) * self.volume
+            if not dry and len(samples) != frames and len(samples) > 1:     # the speed adjustment
+                x = np.linspace(0, len(samples) - 1, frames)
+                xp = np.arange(len(samples))
+                samples = np.stack([np.interp(x, xp, samples[:, 0]), np.interp(x, xp, samples[:, 1])],
+                                   axis=1).astype(np.float32)
+            played = min(len(samples), frames)
+            samples = samples[:played]
+            if fade_in and ramp is not None:                  # back after a dropout: fade in
+                k = min(len(ramp), played)
+                samples[:k] *= ramp[:k]
+            outdata[:played] = samples
+            self._last = samples[-1].copy()
+            self._tail = 0
+        if dry and self._last is not None and ramp is not None:
+            self._tail = len(ramp)
+        if self._tail and self._last is not None and ramp is not None and played < frames:
+            # A dropout: glide from the last sound played down to silence (a hard stop clicks).
+            k = min(self._tail, frames - played)
+            start = len(ramp) - self._tail
+            outdata[played:played + k] = self._last * ramp[::-1][start:start + k]
+            self._tail -= k
+            if not self._tail:
+                self._last = None
+        np.clip(outdata, -1.0, 1.0, out=outdata)
         self.peak = float(abs(outdata).max()) if frames else 0.0
 
     def stop_current(self, reason):
@@ -242,6 +356,8 @@ class Player:
             if moving:
                 self.target_ms = target              # e.g. Wi-Fi needs less buffer than Tailscale
                 self.floor_ms = floor
+                with self.lock:
+                    self._reset_jitter()             # a new route: measure it afresh
             else:
                 self.start(rate, target, floor)
         except Exception as e:  # noqa: BLE001  (no output device, or it's busy)
@@ -308,6 +424,25 @@ class Player:
             if current:                                  # still the current stream
                 self.stop()
                 on_state(None)
+
+
+def _small_send_buffer(chan):
+    """Audio connections: keep the OS from holding much unsent sound. Otherwise its send buffer
+    quietly fills with hundreds of ms when Wi-Fi slows, which then arrives late in a burst and is
+    thrown away; with a small one, sendall waits and our own queue drops the OLDEST sound instead."""
+    s = getattr(chan, "sock", None)
+    if not isinstance(s, socket.socket):
+        return
+    try:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, SEND_BUFFER)
+    except OSError:
+        pass
+    lowat = getattr(socket, "TCP_NOTSENT_LOWAT", 0x201 if sys.platform == "darwin" else 25 if sys.platform.startswith("linux") else None)
+    if lowat is not None:
+        try:
+            s.setsockopt(socket.IPPROTO_TCP, lowat, 16 * 1024)
+        except OSError:
+            pass
 
 
 def _tell_stop(sock, reason, moved=False):
@@ -698,6 +833,8 @@ class SoundSender:
         def handshake(sock, rate, channels):
             """Send the format, wait for the yes. Returns what to stream with."""
             remote = sock.route == "tailscale"
+            if not remote:
+                _small_send_buffer(sock)
             choice = self.quality()
             auto = choice not in QUALITY
             if auto:
