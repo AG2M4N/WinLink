@@ -18,14 +18,15 @@ import java.io.File
 class PrintToComputer : PrintService() {
   companion object {
     private val main = Handler(Looper.getMainLooper())
-    /** Printers on connected computers: id ("computer id\nprinter name") -> shown name. Set by JS. */
-    @Volatile var printers: List<Pair<String, String>> = emptyList()
+    /** Printers on connected computers: id ("computer id\nprinter name") -> shown name. Set by JS.
+     * (Not called "printers": inside a discovery session that name is Android's own list.) */
+    @Volatile var shared: List<Pair<String, String>> = emptyList()
       private set
     private val sessions = mutableSetOf<Session>()
     private val jobs = mutableMapOf<String, PrintJob>()
 
     fun setPrinters(list: List<Pair<String, String>>) {
-      printers = list
+      shared = list
       main.post { sessions.toList().forEach { it.push() } }
     }
 
@@ -66,7 +67,7 @@ class PrintToComputer : PrintService() {
 
     /** Show the current printers, take away those gone. */
     fun push() {
-      val now = printers
+      val now = shared
       val ids = now.map { generatePrinterId(it.first) }.toSet()
       removePrinters(getPrinters().map { it.id }.filter { it !in ids })
       addPrinters(now.map { info(it.first, it.second, it.first in tracking) })
@@ -81,7 +82,7 @@ class PrintToComputer : PrintService() {
     override fun onValidatePrinters(printerIds: MutableList<PrinterId>) {}
 
     override fun onStartPrinterStateTracking(printerId: PrinterId) {
-      val p = printers.firstOrNull { it.first == printerId.localId } ?: return
+      val p = shared.firstOrNull { it.first == printerId.localId } ?: return
       tracking.add(p.first)
       addPrinters(listOf(info(p.first, p.second, true)))           // chosen: now say what it can do
     }
@@ -117,12 +118,12 @@ class PrintToComputer : PrintService() {
       if (!sent) finished(id, false, "Open WinLink, then print again")
     } catch (e: Throwable) {
       jobs.remove(id)
-      try { job.fail(e.message ?: "Couldn't print") } catch (_: Throwable) {}
+      try { job.fail(e.message ?: "Couldn't print") } catch (e: Throwable) {}
     }
   }
 
   override fun onRequestCancelPrintJob(job: PrintJob) {
     jobs.remove(job.id.toString())
-    try { job.cancel() } catch (_: Throwable) {}
+    try { job.cancel() } catch (e: Throwable) {}
   }
 }
