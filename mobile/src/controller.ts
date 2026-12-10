@@ -112,6 +112,8 @@ class Controller {
   node: Node | null = null;
   settings: AppSettings | null = null;
   private zc: Zeroconf | null = null;
+  private announced: string | null = null;      // name and port last announced with Bonjour
+  private announcedAs: string | null = null;    // the Bonjour name it went out under
   private listeners = new Set<() => void>();
   private clipHistory: ClipItem[] = [];
   private clipNext = 0;
@@ -462,7 +464,10 @@ class Controller {
     this.netTimer = setTimeout(() => {         // let the new network settle (DHCP, DNS) first
       this.netTimer = null;
       this.node?.networkChanged();
-      if (wifi) this.rescan();
+      if (wifi) {
+        this.rescan();
+        this.announce(true);                     // a new network: announce on it afresh
+      }
       this.anywhere?.nudge();
       this.checkTailscale();
     }, 1500);
@@ -525,9 +530,42 @@ class Controller {
         this.zc.stop();
       }
       this.zc.scan({ type: "winlink", protocol: "tcp", domain: "local." });
+      this.announce();
     } catch (e) {
       platform.log("warn", `Bonjour unavailable: ${(e as Error).message}`);
     }
+  }
+
+  /** Say "WinLink is here" with Bonjour too, so computers find this phone themselves (and a
+   * paired one connects from its side when the phone can't get through to it: Windows Firewall
+   * often keeps connections from coming in, but never going out). Again when the name or port
+   * changes; the port is only known once the phone's server is listening. */
+  private announce(again = false) {
+    const node = this.node;
+    if (!this.zc || !node || !this.settings) return;
+    if (!node.listening) {
+      setTimeout(() => this.announce(again), 1000);
+      return;
+    }
+    const want = `${node.name}\n${node.serverPort}`;
+    if (want === this.announced && !again) return;
+    const zc = this.zc;
+    const old = this.announcedAs;
+    this.announced = want;
+    this.announcedAs = null;
+    const label = (node.name.replace(/[^\p{L}\p{N} \-]/gu, "").slice(0, 40).trim() || "WinLink") + " " + node.id.slice(0, 6);
+    (old ? zc.unpublishService(old).catch(() => null) : Promise.resolve(null))
+      .then(() => zc.publishService({
+        type: "winlink", protocol: "tcp", domain: "local.", name: label, port: node.serverPort,
+        txt: { id: node.id, name: node.name.slice(0, 60), os: RN.OS, port: String(node.serverPort) },
+      }))
+      .then((svc) => {
+        this.announcedAs = svc?.name ?? label;
+      })
+      .catch((e) => {
+        this.announced = null;                                 // try again next time
+        platform.log("warn", `Bonjour announce: ${(e as Error).message}`);
+      });
   }
 
   rescan() {
@@ -1047,6 +1085,7 @@ class Controller {
     s.name = name.trim().slice(0, 48) || s.name;
     saveSettings(s);
     for (const p of this.node?.connected() ?? []) p.control?.close();     // reconnect under the new name
+    this.announce();
     this.changed();
   }
 

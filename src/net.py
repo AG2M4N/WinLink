@@ -411,6 +411,7 @@ class Node:
         self.clip_offers = {}                  # offer id -> {"paths", "at"} (files copied here)
         self.clip_wanted = {}                  # offer id -> Fetch (files being pasted here)
         self.beacon_limit = secure.RateLimit(4, 8)     # announcements per second per address
+        self.bonjour_found = {}                # Bonjour name -> (info, [addresses]): phones announce this way
         setup_logging()
         self._ts_listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._ts_listener.bind(("127.0.0.1", 0))
@@ -500,14 +501,26 @@ class Node:
 
     def _bonjour(self):
         """Announce WinLink with Bonjour (_winlink._tcp) too. iPhones can't hear the broadcast
-        announcements (iOS keeps apps from receiving them), but they can browse Bonjour."""
+        announcements (iOS keeps apps from receiving them), but they can browse Bonjour.
+        Phones announce themselves only with Bonjour, so look for that too (_bonjour_check)."""
         try:
-            from zeroconf import IPVersion, ServiceInfo, Zeroconf
+            from zeroconf import IPVersion, ServiceBrowser, ServiceInfo, Zeroconf
         except ImportError:
             return
-        zc = info = None
+        zc = info = browser = None
         last = None
+        next_register = 0.0
         while True:
+            if zc is not None and browser is None:
+                try:
+                    browser = ServiceBrowser(zc, "_winlink._tcp.local.", handlers=[self._bonjour_event])
+                except Exception as e:  # noqa: BLE001
+                    log.debug("bonjour browse: %s", e)
+            self._bonjour_check()
+            if time.time() < next_register:
+                time.sleep(3)
+                continue
+            next_register = time.time() + 30
             ips = sorted({ip for ip in [local_ipv4()] if ip and addr_rank(ip) == 0})
             if ips != last:
                 try:
@@ -526,7 +539,59 @@ class Node:
                     last = ips
                 except Exception as e:  # noqa: BLE001  (mDNS port busy, no network...)
                     log.debug("bonjour: %s", e)
-            time.sleep(30)
+            time.sleep(3)
+
+    def _bonjour_event(self, zeroconf, service_type, name, state_change):
+        """Bonjour: a device appeared, changed or left. Looked up off zeroconf's own thread."""
+        if state_change.name == "Removed":
+            self.bonjour_found.pop(name, None)
+            return
+
+        def look():
+            try:
+                si = zeroconf.get_service_info(service_type, name, 3000)
+            except Exception:  # noqa: BLE001
+                return
+            if si is None:
+                return
+            txt = {}
+            for k, v in (si.properties or {}).items():
+                try:
+                    txt[k.decode()] = v.decode() if isinstance(v, bytes) else v
+                except (AttributeError, UnicodeDecodeError):
+                    pass
+            try:
+                port = int(txt.get("port") or si.port)
+            except (TypeError, ValueError):
+                return
+            info = clean_beacon({"app": "link", "id": txt.get("id"), "name": txt.get("name"),
+                                 "os": txt.get("os"), "port": port})
+            addrs = [a for a in si.parsed_addresses() if ":" not in a][:4]
+            if info is None or info["id"] == self.id or not addrs:
+                return
+            if len(self.bonjour_found) < MAX_STRANGERS * 2 or name in self.bonjour_found:
+                self.bonjour_found[name] = (info, addrs)
+        threading.Thread(target=look, daemon=True, name="bonjour-look").start()
+
+    def _bonjour_check(self):
+        """Devices found with Bonjour that the announcements didn't bring (phones, which don't send
+        them, or anything when this network drops broadcasts): ask them directly whether they're
+        there, every few seconds. A connection out works even when the firewall here keeps
+        connections from coming in, so a paired phone is then reached from this side."""
+        for name, (info, addrs) in list(self.bonjour_found.items()):
+            with self.lock:
+                peer = self.peers.get(info["id"])
+            if peer is not None and peer.nearby and time.time() - peer.last_seen < 4:
+                continue                                  # heard from it anyway
+            known = [a for a in addrs if peer is not None and a in peer.addrs]
+            if peer is not None and peer.control is not None and known:
+                self._seen(info, known[0])                # connected: it's there, no need to ask
+                continue
+            for addr in addrs:
+                got = self._probe(addr, info["port"])
+                if got and got["id"] == info["id"]:
+                    self._seen(got, addr)
+                    break
 
     def my_tailnet_addrs(self):
         """This computer's Tailscale addresses (built-in and the Tailscale app), for phones to keep."""

@@ -28,6 +28,7 @@ jobs:
       - run: pip install cryptography zeroconf
       - run: python mobile/tests/harness/desktop_clipfiles.py "$RUNNER_TEMP/clip"
       - run: python mobile/tests/harness/desktop_devices.py "$RUNNER_TEMP/devices"   # printers, controllers
+      - run: python mobile/tests/harness/desktop_bonjour_phone.py "$RUNNER_TEMP/bonjour"   # phones found with Bonjour
 
   transfer-faults:
     name: File transfers through a dropped network and a full disk
