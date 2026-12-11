@@ -17,7 +17,7 @@ log = logging.getLogger("winlink")
 IS_WIN = os.name == "nt"
 IS_MAC = sys.platform == "darwin"
 LABEL = "local.winlink"
-OLD_LABEL = "local.akshat.winlink"                     # before 2026.12.9: moved over on launch
+OLD_LABEL = "local.akshat.winlink"                     # before 2026.12.11: moved over on launch
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
 
