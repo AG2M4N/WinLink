@@ -22,6 +22,7 @@ import logging
 import os
 import platform
 import shutil
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -108,9 +109,31 @@ def asset_name(version):
     return None
 
 
+_tls = None
+
+
+def _tls_context():
+    """Checks GitHub's certificate against the certificates this computer trusts. The Python packed
+    into the Mac app can't find macOS's own (every check failed with CERTIFICATE_VERIFY_FAILED), so
+    ask the system directly (truststore: macOS Keychain, Windows' certificate store), or else use
+    certifi's list; plain Python's default only where neither is there (Linux's own Python)."""
+    global _tls
+    if _tls is None:
+        try:
+            import truststore
+            _tls = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        except Exception:  # noqa: BLE001  (not installed, or too old a system)
+            try:
+                import certifi
+                _tls = ssl.create_default_context(cafile=certifi.where())
+            except Exception:  # noqa: BLE001
+                _tls = ssl.create_default_context()
+    return _tls
+
+
 def _get(url, accept="application/vnd.github+json"):
     req = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": "WinLink-updater"})
-    return urllib.request.urlopen(req, timeout=TIMEOUT)    # noqa: S310  (https only, fixed host)
+    return urllib.request.urlopen(req, timeout=TIMEOUT, context=_tls_context())    # noqa: S310  (https only, fixed host)
 
 
 class Updater:

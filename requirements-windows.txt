@@ -10,3 +10,6 @@ pillow
 pypdfium2
 # virtual Xbox controllers (ViGEmBus); set VGAMEPAD_SKIP_VIGEMBUS_INSTALL=true first, or pip runs its driver installer
 vgamepad
+# the updater checks GitHub's certificate against the system's own (the packed Python can't find them on a Mac)
+truststore
+certifi
