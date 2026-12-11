@@ -194,17 +194,18 @@ jobs:
       # What the updater does: install over a running WinLink, silently, with no one to answer a
       # question. A file still in use used to make it give up ("Rolling back changes").
       - name: Update over a running WinLink
+        timeout-minutes: 8
         run: |
           $setup = (Resolve-Path release\WinLink-Setup.exe).Path
           $app = "$env:LOCALAPPDATA\Programs\WinLink"
-          $p = Start-Process $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/LOG=$env:RUNNER_TEMP\setup1.log" -Wait -PassThru
+          $p = Start-Process $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/LOG=$env:RUNNER_TEMP\setup1.log" -PassThru; $p.WaitForExit()   # the installer alone (-Wait also waits for the WinLink it starts)
           if ($p.ExitCode) { Get-Content "$env:RUNNER_TEMP\setup1.log" -Tail 40; throw "first install failed ($($p.ExitCode))" }
           Start-Sleep 6
           if (-not (Get-Process WinLink -ErrorAction SilentlyContinue)) { Start-Process "$app\WinLink.exe" -ArgumentList "--hidden"; Start-Sleep 8 }
           $running = @(Get-Process | Where-Object { $_.Path -like "$app\*" } | ForEach-Object { $_.Path })
           "running from WinLink's folder: $($running -join ', ')"
           if (-not $running) { throw "WinLink didn't start, so this checks nothing" }
-          $p = Start-Process $setup -ArgumentList "/SILENT","/SUPPRESSMSGBOXES","/NORESTART","/CLOSEAPPLICATIONS","/LOG=$env:RUNNER_TEMP\setup2.log" -Wait -PassThru
+          $p = Start-Process $setup -ArgumentList "/SILENT","/SUPPRESSMSGBOXES","/NORESTART","/CLOSEAPPLICATIONS","/LOG=$env:RUNNER_TEMP\setup2.log" -PassThru; $p.WaitForExit()
           $log = Get-Content "$env:RUNNER_TEMP\setup2.log"
           if ($p.ExitCode -or ($log -match "Rolling back")) { $log | Select-Object -Last 60; throw "updating over a running WinLink failed ($($p.ExitCode))" }
           "updated over the running WinLink"
