@@ -1,20 +1,9 @@
-**Printers and game controllers shared between your devices, updates from inside WinLink, and file transfers that survive a dropped network.**
+**Fixes checking for updates on a Mac.**
 
-**New**
-- **Share printers.** Print from one computer, or from your phone, on a printer plugged into another of your computers. Choose which printers each computer shares (Devices › Printers). On Android, turn on WinLink in Settings › Connected devices › Printing, and the shared printers appear in every app's Print screen.
-- **Share game controllers.** Plug a controller into one computer and play with it on another: games there see an Xbox controller. Choose which controllers are shared. Windows needs the free ViGEmBus driver, which WinLink offers to install.
-- **Updates from inside WinLink.** WinLink checks for new versions here and installs them for you (Settings › Updates; on by choice). Android too.
-- **"Send to PC" after a copy** on Android: a small button appears after you copy, while a computer is connected.
+**Fixed**
+- **Mac: *Check now* said "Couldn't reach GitHub to check for updates."** WinLink reached GitHub but couldn't check its certificate, because the Python inside the Mac app couldn't find macOS's trusted certificates. It now asks macOS (and Windows) directly. Install this version by hand on a Mac; after that, updates come by themselves.
 
-**Better**
-- **Computers find phones by themselves.** Before, a computer only saw a phone once the phone had connected to it, so when Windows Firewall blocked that, the phone saw the computer but not the other way round. Phones now announce themselves, and a paired computer connects to the phone from its side.
-- **File transfers pause instead of failing**: when Wi-Fi drops (they carry on where they stopped when it's back, up to 30 minutes later), and when the receiving device runs out of space (it says up front how much to free, and continues once there's room).
-- **Sound:** no clicks when it starts, stops or catches up, and fewer dropouts on busy Wi-Fi.
-
-**Please note, once**
-- **Android:** the app's name inside Android changed to `local.winlink` (for Google Play), so this version **doesn't install over the one you have: uninstall the old WinLink first**, then pair again.
-- **Mac:** allow WinLink again in System Settings › Privacy & Security › Accessibility (and Input Monitoring) for keyboard and mouse sharing.
-- Updates from inside WinLink start with this version, so install this one by hand.
+Everything else is as in [2026.12.11](https://github.com/AG2M4N/WinLink/releases/tag/v2026.12.11): shared printers and game controllers, updates from inside WinLink, computers finding phones by themselves, and file transfers that pause instead of failing. Coming from an older version than 2026.12.11? On Android, uninstall the old WinLink first (its name inside Android changed); on a Mac, allow WinLink again in Accessibility and Input Monitoring.
 
 **Downloads**
 | System | File | How |
