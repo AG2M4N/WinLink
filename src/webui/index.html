@@ -127,6 +127,27 @@ h2 button { text-transform: none; letter-spacing: 0; font-size: 12px; }
 /* ---- cards and rows */
 .card { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
 .row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; min-height: 58px; }
+/* a dropdown of things to tick (which printers / controllers to share) */
+.pick { position: relative; }
+.card:has(details.pick[open]) { overflow: visible; position: relative; z-index: 5; }   /* let the list out of the card */
+.pick > summary { list-style: none; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; }
+.pick > summary::-webkit-details-marker { display: none; }
+.pick > summary svg { width: 12px; height: 12px; margin-left: 4px; vertical-align: -1px; transition: transform .15s; }
+.pick[open] > summary svg { transform: rotate(180deg); }
+.pick-list { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 240px; max-width: 340px;
+             max-height: 280px; overflow: auto; padding: 6px; border-radius: 12px; background: var(--surface);
+             box-shadow: 0 8px 28px rgba(0, 0, 0, .18), 0 0 0 1px var(--line); }
+.pick-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.pick-item:hover { background: var(--accent-soft); }
+.pick-item input { position: absolute; opacity: 0; pointer-events: none; }
+.pick-item .tick { flex: none; width: 18px; height: 18px; border-radius: 5px; box-shadow: inset 0 0 0 1.5px var(--line), inset 0 0 0 1.5px rgba(127,127,127,.35);
+                   display: grid; place-items: center; color: transparent; }
+.pick-item .tick svg { width: 12px; height: 12px; }
+.pick-item input:checked + .tick { background: var(--accent); box-shadow: none; color: var(--on-accent); }
+.pick-item input:focus-visible + .tick { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pick-item .what { min-width: 0; }
+.pick-item .what div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-item .what small { display: block; color: var(--text-2); font-size: 12px; }
 .row + .row, .sep { border-top: 1px solid var(--line); }
 .grow { flex: 1; min-width: 0; }
 .name { font-size: 13.5px; font-weight: 560; overflow-wrap: anywhere; }
@@ -421,6 +442,20 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const attr = esc;
 const sw = (act, on) => `<label class="switch"><input type="checkbox" data-act="${act}" ${on ? "checked" : ""}><span></span></label>`;
+// Which of this computer's printers or controllers to share: a dropdown with a tick for each, next to
+// the switch for all of them (only when there's more than one: with one, that switch is enough).
+// It stays open while things are ticked (the page is redrawn on every change).
+const openPicks = new Set();
+const TICK = `<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2l2.4 2.4 4.6-5"/></svg>`;
+const CARET = `<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5l3 3 3-3"/></svg>`;
+function shareMenu(list, act, allOn, extra) {
+  if (list.length < 2 || !allOn) return "";
+  const n = list.filter((x) => x.shared).length;
+  return `<details class="pick" data-pick="${act}" ${openPicks.has(act) ? "open" : ""}>
+    <summary class="btn quiet">${n === list.length ? "All" : n ? `${n} of ${list.length}` : "None"}${CARET}</summary>
+    <div class="pick-list">${list.map((x) => `<label class="pick-item"><input type="checkbox" data-act="${act}" data-v="${attr(x.name)}" ${x.shared ? "checked" : ""}><span class="tick">${TICK}</span>
+      <span class="what"><div>${esc(x.name)}</div>${extra(x) ? `<small>${extra(x)}</small>` : ""}</span></label>`).join("")}</div></details>`;
+}
 const seg = (act, options, current) => `<div class="seg">${options.map(([v, l]) => `<button class="${v === current ? "on" : ""}" data-act="${act}" data-v="${v}">${esc(l)}</button>`).join("")}</div>`;
 const last = {};
 function paint(id, html) { if (last[id] !== html) { last[id] = html; $(id).innerHTML = html; } }
@@ -778,8 +813,10 @@ function renderShared(s) {
       <div class="sub">A computer with a printer shares it here once it's connected.${s.me.kind === "mac" ? " Then print from any app: in the print dialog, PDF › Print with WinLink." : " Print PDFs and pictures to it from here."}</div></div></div>`;
   if (d.print_status) h += `<div class="row"><div class="grow"><div class="sub">${esc(d.print_status)}</div></div></div>`;
   h += `<div class="row"><div class="icon ${d.share_printers && here.printers.length ? "on" : ""}">${I.printer}</div><div class="grow"><div class="name">Share this computer's printers</div>
-      <div class="sub">${here.printers.length ? esc(here.printers.map((p) => p.name).join(", ")) + ". Your other computers and phones can print to " + (here.printers.length > 1 ? "them" : "it") + "."
-        : "This computer has no printers."}</div></div>${sw("set_share_printers", d.share_printers)}</div>`;
+      <div class="sub">${here.printers.length > 1 ? (d.share_printers ? `${here.printers.filter((p) => p.shared).length} of ${here.printers.length} shared. Choose which your other computers and phones can print to.` : `${here.printers.length} printers.`)
+        : here.printers.length ? esc(here.printers[0].name) + ". Your other computers and phones can print to it."
+        : "This computer has no printers."}</div></div>${shareMenu(here.printers, "set_share_printer", d.share_printers,
+          (p) => p.default ? "The default printer" : "")}${sw("set_share_printers", d.share_printers)}</div>`;
   paint("printers", h);
   // controllers
   h = "";
@@ -797,8 +834,10 @@ function renderShared(s) {
   const used = here.pads.filter((p) => p.used_by);
   h += `<div class="row"><div class="icon ${d.share_pads && here.pads.length ? "on" : ""}">${I.gamepad}</div><div class="grow"><div class="name">Share this computer's controllers</div>
       <div class="sub">${!here.can_read_pads ? "This computer can't read controllers."
-        : here.pads.length ? esc(here.pads.map((p) => p.name + (p.used_by ? ` (in use on ${p.used_by})` : "")).join(", ")) + "."
-        : "No controller connected to this computer."}</div></div>${sw("set_share_pads", d.share_pads)}</div>`;
+        : here.pads.length > 1 ? (d.share_pads ? `${here.pads.filter((p) => p.shared).length} of ${here.pads.length} shared. Choose which your other computers can use.` : `${here.pads.length} controllers.`)
+        : here.pads.length ? esc(here.pads[0].name + (here.pads[0].used_by ? ` (in use on ${here.pads[0].used_by})` : "")) + "."
+        : "No controller connected to this computer."}</div></div>${shareMenu(here.pads, "set_share_pad", d.share_pads,
+          (p) => p.used_by ? `In use on ${esc(p.used_by)}` : "")}${sw("set_share_pads", d.share_pads)}</div>`;
   paint("pads", h);
 }
 
@@ -941,8 +980,26 @@ document.addEventListener("click", (e) => {
   else if (el.dataset.id) api(act, el.dataset.id);
   else api(act);
 });
+document.addEventListener("toggle", (e) => {            // remember which dropdown is open across redraws
+  const d = e.target;
+  if (!d.matches || !d.matches("details.pick")) return;
+  if (d.open) openPicks.add(d.dataset.pick); else openPicks.delete(d.dataset.pick);
+}, true);
+document.addEventListener("click", (e) => {             // a click elsewhere closes it
+  for (const d of document.querySelectorAll("details.pick[open]")) {
+    if (!d.contains(e.target)) { d.open = false; openPicks.delete(d.dataset.pick); }
+  }
+}, true);
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  for (const d of document.querySelectorAll("details.pick[open]")) { d.open = false; openPicks.delete(d.dataset.pick); }
+});
 document.addEventListener("change", (e) => {
-  if (e.target.matches("input[type=checkbox][data-act]")) api(e.target.dataset.act, e.target.checked);
+  if (e.target.matches("input[type=checkbox][data-act]")) {
+    const t = e.target;
+    if (t.dataset.v !== undefined) api(t.dataset.act, t.dataset.v, t.checked);     // one of several (a printer...)
+    else api(t.dataset.act, t.checked);
+  }
   if (e.target.id === "days") { const v = Math.max(1, Math.min(365, Math.round(+e.target.value) || 7)); e.target.value = v; api("set_cleanup_days", v); e.target.blur(); }
 });
 document.addEventListener("keydown", (e) => { if (e.target.id === "days" && e.key === "Enter") e.target.blur(); });
@@ -1022,7 +1079,10 @@ function showSample() {
     shared: {printers: [{peer: "1", peer_name: "Msi", name: "HP LaserJet M110w", default: true}], print_pending: null, print_status: "",
              pads: [{peer: "2", peer_name: "Studio PC", id: "x0", name: "Xbox controller", key: "2/x0", using: true, status: "In use here, from Studio PC", error: "", driver: false}],
              can_use_pads: true, pads_why_not: "", share_printers: true, share_pads: true,
-             here: {printers: [{name: "Brother HL-L2350DW", default: true}], pads: [], can_read_pads: true}},
+             here: {printers: [{name: "Brother HL-L2350DW", default: true, shared: true}, {name: "Canon PIXMA G3010", default: false, shared: true},
+                     {name: "Microsoft Print to PDF", default: false, shared: false}],
+                   pads: [{id: "x0", name: "Xbox controller", used_by: "Msi", shared: true}, {id: "x1", name: "Xbox controller 2", used_by: null, shared: false}],
+                   can_read_pads: true}},
     update: {current: "2026.11.16", latest: "2026.12.1", available: true, can_install: true, state: "idle", progress: 0,
              error: "", checked_at: now, auto: false, url: ""},
     about: {version: "2026.11.16", id: "3f9c2e1d7b8a4c605e1f2a9d8c7b6e54", port: 50555, paired: ["Msi", "Pixel 9", "Studio PC"]},

@@ -119,6 +119,19 @@ until(lambda: "In use here" in use.status)
 pads.gone = True
 check("unplugged on A: B stops and says why", until(lambda: not use.running) and "unplugged" in use.error, use.error)
 
+# ---- sharing one controller and not another
+pads.gone = False
+unshared = {"Xbox controller"}
+A.on_pad = lambda peer, hdr, chan: gamepad.serve(peer, hdr, chan, pads, True, lambda pid, who: None,
+                                                 shared=lambda name: name not in unshared)
+use = gamepad.Use(B, pA, "x0", "Xbox controller", lambda u: None)
+check("a controller that isn't shared is refused", until(lambda: not use.running) and "doesn't share that" in use.error, use.error)
+unshared.clear()
+use = gamepad.Use(B, pA, "x0", "Xbox controller", lambda u: None)
+check("shared again: it can be used", until(lambda: "In use here" in use.status), use.status)
+unshared.add("Xbox controller")
+check("unshared while in use: let go, and B says why", until(lambda: not use.running) and "stopped sharing" in use.error, use.error)
+
 A.stop() if hasattr(A, "stop") else None
 print(f"\n{sum(results)}/{len(results)} passed")
 sys.exit(0 if all(results) else 1)

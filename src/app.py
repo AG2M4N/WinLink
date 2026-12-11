@@ -439,6 +439,13 @@ class Api(metaclass=_SafeMethods):
         self._app.settings["share_pads"] = bool(on)
         self._app.dirty.set()
 
+    def set_share_printer(self, name, on):
+        """Share one printer or not (the others stay as they are)."""
+        self._app.share_one("unshared_printers", name, on)
+
+    def set_share_pad(self, name, on):
+        self._app.share_one("unshared_pads", name, on)
+
     # updates
     def check_update(self):
         self._app.updates.check_now()
@@ -468,7 +475,8 @@ class App:
         self.settings = net.Settings()
         for key, value in (("notch", False), ("audio_quality", "auto"), ("audio_latency", "auto"),
                            ("debug_log", False), ("sendto_menu", True), ("tray", True), ("auto_update", False),
-                           ("share_printers", True), ("share_pads", True)):
+                           ("share_printers", True), ("share_pads", True),
+                           ("unshared_printers", []), ("unshared_pads", [])):
             self.settings.data.setdefault(key, value)
         net.setup_logging()                      # log file first, then the live feed for the window
         self.log_feed = LogFeed()
@@ -758,14 +766,34 @@ class App:
             pads = self.pads.list() if self.pads is not None else []
             changed = pads != self.pads_here
             self.pads_here = pads
-            self.node.set_shared(self.printers_here if self.settings["share_printers"] else [],
-                                 pads if self.settings["share_pads"] else [])
+            self.node.set_shared(self._shared_printers(), self._shared_pads())
             if changed:
                 self.dirty.set()
             time.sleep(2)
 
+    # ---- which printers and controllers are shared: all, unless the person turned one off
+    # (by name: controllers' ids change when they're plugged in again; a new one is shared)
+    def share_one(self, key, name, on):
+        off = [n for n in self.settings[key] if n != name]
+        if not on:
+            off.append(str(name)[:200])
+        self.settings[key] = off[-50:]
+        if self.node is not None:
+            self.node.set_shared(self._shared_printers(), self._shared_pads())
+        self.dirty.set()
+
+    def _shared_printers(self):
+        if not self.settings["share_printers"]:
+            return []
+        return [p for p in self.printers_here if p["name"] not in self.settings["unshared_printers"]]
+
+    def _shared_pads(self):
+        if not self.settings["share_pads"]:
+            return []
+        return [p for p in self.pads_here if p["name"] not in self.settings["unshared_pads"]]
+
     def _print_in(self, peer, hdr, chan):
-        printing.serve(peer, hdr, chan, [p["name"] for p in self.printers_here],
+        printing.serve(peer, hdr, chan, [p["name"] for p in self._shared_printers()],
                        bool(self.settings["share_printers"]), self.toast)
 
     def _pad_in(self, peer, hdr, chan):
@@ -775,7 +803,8 @@ class App:
             else:
                 self.pad_users.pop(pid, None)
             self.dirty.set()
-        gamepad.serve(peer, hdr, chan, self.pads, bool(self.settings["share_pads"]), changed)
+        gamepad.serve(peer, hdr, chan, self.pads, bool(self.settings["share_pads"]), changed,
+                      shared=lambda name: self.settings["share_pads"] and name not in self.settings["unshared_pads"])
 
     def print_on(self, pid, printer, path, copies=1):
         """Print a file on another computer's printer (on a worker thread)."""
@@ -836,8 +865,10 @@ class App:
         return {
             "printers": printers, "pads": pads,
             "can_use_pads": can_use, "pads_why_not": why_not,
-            "here": {"printers": self.printers_here,
-                     "pads": [{**p, "used_by": self.pad_users.get(p["id"])} for p in self.pads_here],
+            "here": {"printers": [{**p, "shared": p["name"] not in self.settings["unshared_printers"]}
+                                  for p in self.printers_here],
+                     "pads": [{**p, "used_by": self.pad_users.get(p["id"]),
+                               "shared": p["name"] not in self.settings["unshared_pads"]} for p in self.pads_here],
                      "can_read_pads": self.pads is not None},
             "share_printers": bool(self.settings["share_printers"]), "share_pads": bool(self.settings["share_pads"]),
             "print_pending": os.path.basename(self.print_pending) if self.print_pending else None,

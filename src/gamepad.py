@@ -445,8 +445,10 @@ def install_driver():
 
 
 # ================================================================ the owner's side: streaming a controller
-def serve(peer, hdr, chan, pads, enabled, on_change):
-    """One "pad" connection: stream one of this computer's controllers to the device that asked."""
+def serve(peer, hdr, chan, pads, enabled, on_change, shared=lambda name: True):
+    """One "pad" connection: stream one of this computer's controllers to the device that asked.
+    shared(name): whether that controller is shared (the person can share some and not others);
+    asked again while it's in use, so unsharing it lets go of it straight away."""
     pid = str(hdr.get("pad") or "")
     if not enabled or pads is None:
         chan.send_json({"ok": False, "error": "this computer doesn't share its controllers"})
@@ -454,6 +456,9 @@ def serve(peer, hdr, chan, pads, enabled, on_change):
     known = {p["id"]: p["name"] for p in pads.list()}
     if pid not in known:
         chan.send_json({"ok": False, "error": "that controller isn't connected any more"})
+        return
+    if not shared(known[pid]):
+        chan.send_json({"ok": False, "error": "this computer doesn't share that controller"})
         return
     chan.send_json({"ok": True, "name": known[pid]})
     pads.acquire(pid)
@@ -466,6 +471,9 @@ def serve(peer, hdr, chan, pads, enabled, on_change):
             s = pads.read(pid)
             if s is None:
                 chan.send_json({"type": "gone"})
+                break
+            if not shared(known[pid]):
+                chan.send_json({"type": "gone", "why": "unshared"})
                 break
             now = time.monotonic()
             if s != last or now - sent_at > KEEPALIVE:
@@ -527,7 +535,8 @@ class Use:
                     raise ConnectionError(f"{self.peer.name} stopped sending")
                 msg = json.loads(line)
                 if msg.get("type") == "gone":
-                    raise OSError(f"it was unplugged from {self.peer.name}")
+                    raise OSError(f"{self.peer.name} stopped sharing it" if msg.get("why") == "unshared"
+                                  else f"it was unplugged from {self.peer.name}")
                 s = _clean_state(msg)
                 if s is not None:
                     pad.update(s)
