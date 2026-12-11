@@ -30,6 +30,8 @@ Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
+; a log in %TEMP% ("Setup Log <date>.txt") every time, so a failed install can be looked into
+SetupLogging=yes
 RestartApplications=no
 
 [Tasks]
@@ -59,3 +61,31 @@ Filename: "{sys}\reg.exe"; Parameters: "delete HKCU\Software\Microsoft\Windows\C
 
 [UninstallDelete]
 Type: files; Name: "{userappdata}\Microsoft\Windows\SendTo\WinLink - *.lnk"
+
+[Code]
+{ Before any file is replaced: end every program running from WinLink's folder (WinLink, its
+  Deskflow engine, its Tailscale helper). The updater starts this installer silently just before
+  WinLink quits; if one of them was still running, its files couldn't be replaced, the silent
+  install gave up ("Rolling back changes") and nothing was updated. Only programs in this folder:
+  a Deskflow installed on its own is left alone. Asked to close first, then ended. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code, I: Integer;
+  Script: String;
+begin
+  Result := '';
+  if not DirExists(ExpandConstant('{app}')) then Exit;
+  Script := '$d = ''' + ExpandConstant('{app}') + '\''; ' +
+            'for ($i = 0; $i -lt 40; $i++) { ' +
+            '$p = Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) }; ' +
+            'if (-not $p) { exit 0 }; ' +
+            'if ($i -lt 6) { $p | ForEach-Object { $null = $_.CloseMainWindow() } } ' +
+            'else { $p | Stop-Process -Force -ErrorAction SilentlyContinue }; ' +
+            'Start-Sleep -Milliseconds 250 }; exit 1';
+  for I := 1 to 2 do
+    if Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+            '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "' + Script + '"',
+            '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) then
+      Exit;
+  Log('Some programs in the WinLink folder were still running; installing anyway.');
+end;

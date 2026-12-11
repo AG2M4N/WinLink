@@ -191,6 +191,24 @@ jobs:
             else { choco install innosetup -y --no-progress; $env:Path += ";${env:ProgramFiles(x86)}\Inno Setup 6" }
           }
           iscc /DAppVersion=${{ needs.version.outputs.version }} packaging\windows\winlink.iss
+      # What the updater does: install over a running WinLink, silently, with no one to answer a
+      # question. A file still in use used to make it give up ("Rolling back changes").
+      - name: Update over a running WinLink
+        run: |
+          $setup = (Resolve-Path release\WinLink-Setup.exe).Path
+          $app = "$env:LOCALAPPDATA\Programs\WinLink"
+          $p = Start-Process $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/LOG=$env:RUNNER_TEMP\setup1.log" -Wait -PassThru
+          if ($p.ExitCode) { Get-Content "$env:RUNNER_TEMP\setup1.log" -Tail 40; throw "first install failed ($($p.ExitCode))" }
+          Start-Sleep 6
+          if (-not (Get-Process WinLink -ErrorAction SilentlyContinue)) { Start-Process "$app\WinLink.exe" -ArgumentList "--hidden"; Start-Sleep 8 }
+          $running = @(Get-Process | Where-Object { $_.Path -like "$app\*" } | ForEach-Object { $_.Path })
+          "running from WinLink's folder: $($running -join ', ')"
+          if (-not $running) { throw "WinLink didn't start, so this checks nothing" }
+          $p = Start-Process $setup -ArgumentList "/SILENT","/SUPPRESSMSGBOXES","/NORESTART","/CLOSEAPPLICATIONS","/LOG=$env:RUNNER_TEMP\setup2.log" -Wait -PassThru
+          $log = Get-Content "$env:RUNNER_TEMP\setup2.log"
+          if ($p.ExitCode -or ($log -match "Rolling back")) { $log | Select-Object -Last 60; throw "updating over a running WinLink failed ($($p.ExitCode))" }
+          "updated over the running WinLink"
+          Get-Process | Where-Object { $_.Path -like "$app\*" } | Stop-Process -Force -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@v6
         with: {name: winlink-windows, path: release/WinLink-Setup.exe, retention-days: 14}
 

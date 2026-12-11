@@ -1,7 +1,8 @@
-**Fixes checking for updates on a Mac.**
+**Fixes updating: checking for updates on a Mac, and installing them on Windows.**
 
 **Fixed**
 - **Mac: *Check now* said "Couldn't reach GitHub to check for updates."** WinLink reached GitHub but couldn't check its certificate, because the Python inside the Mac app couldn't find macOS's trusted certificates. It now asks macOS (and Windows) directly. Install this version by hand on a Mac; after that, updates come by themselves.
+- **Windows: an update started, said *Rolling back changes*, and closed.** WinLink's keyboard-and-mouse engine or its Tailscale helper could still be running when the installer began, so it couldn't replace their files and undid the update. The installer now closes everything running from WinLink's folder first (a Deskflow you installed yourself is left alone). If yours rolled back, run `WinLink-Setup.exe` from below once.
 
 Everything else is as in [2026.12.11](https://github.com/AG2M4N/WinLink/releases/tag/v2026.12.11): shared printers and game controllers, updates from inside WinLink, computers finding phones by themselves, and file transfers that pause instead of failing. Coming from an older version than 2026.12.11? On Android, uninstall the old WinLink first (its name inside Android changed); on a Mac, allow WinLink again in Accessibility and Input Monitoring.
 
