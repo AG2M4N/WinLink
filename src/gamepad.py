@@ -404,7 +404,7 @@ class NeedsDriver(OSError):
 def can_receive():
     """(possible here, why not)."""
     if sys.platform == "darwin":
-        return False, "A Mac can't use a controller from another computer: macOS only lets apps from Apple's developer program make one."
+        return False, "This Mac can share its own controllers, but it can't use one plugged into another computer. To do that WinLink would have to act as a controller itself, and macOS only allows that for apps Apple has approved and signed."
     if sys.platform == "win32":
         try:
             vigem_file("client")

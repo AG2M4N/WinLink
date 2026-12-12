@@ -6,49 +6,49 @@
 <title>WinLink</title>
 <style>
 :root {
-  --bg: #f5f5f3;
-  --side: #ececea;
+  --bg: #f4f4f4;
+  --side: #ebebeb;
   --surface: #ffffff;
-  --raised: #f1f1ef;
-  --raised-hover: #e8e8e5;
-  --text: #1c1c1e;
-  --text-2: #6c6c70;
-  --text-3: #a1a1a6;
+  --raised: #efefef;
+  --raised-hover: #e5e5e5;
+  --text: #111111;
+  --text-2: #666666;
+  --text-3: #a3a3a3;
   --line: rgba(0, 0, 0, .075);
-  --accent: #3e5f8a;
-  --accent-hover: #34517a;
-  --accent-soft: rgba(62, 95, 138, .09);
+  --accent: #1c1c1e;
+  --accent-hover: #000000;
+  --accent-soft: rgba(0, 0, 0, .06);
   --on-accent: #ffffff;
   --good: #3f8a5c;
   --warn: #9a6b26;
   --warn-soft: rgba(154, 107, 38, .10);
   --bad: #b4483c;
   --bad-soft: rgba(180, 72, 60, .08);
-  --track: #dcdcd8;
+  --track: #d9d9d9;
   --shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 0 0 1px var(--line);
   --radius: 14px;
   color-scheme: light dark;
 }
 :root.dark {
-  --bg: #171719;
-  --side: #1d1d20;
-  --surface: #222225;
-  --raised: #2b2b2f;
-  --raised-hover: #333338;
-  --text: #f2f2f3;
-  --text-2: #9b9ba1;
-  --text-3: #66666c;
+  --bg: #0e0e0f;
+  --side: #141415;
+  --surface: #1a1a1c;
+  --raised: #232325;
+  --raised-hover: #2c2c2f;
+  --text: #f4f4f5;
+  --text-2: #9a9aa0;
+  --text-3: #5f5f65;
   --line: rgba(255, 255, 255, .07);
-  --accent: #8faad3;
-  --accent-hover: #a3bbdd;
-  --accent-soft: rgba(143, 170, 211, .12);
-  --on-accent: #111214;
+  --accent: #f4f4f5;
+  --accent-hover: #ffffff;
+  --accent-soft: rgba(255, 255, 255, .08);
+  --on-accent: #0e0e0f;
   --good: #7bb592;
   --warn: #d1a35f;
   --warn-soft: rgba(209, 163, 95, .12);
   --bad: #e08f82;
   --bad-soft: rgba(224, 143, 130, .10);
-  --track: #3a3a3e;
+  --track: #36363a;
   --shadow: 0 0 0 1px var(--line);
 }
 * { box-sizing: border-box; }
@@ -88,6 +88,13 @@ main { overflow-y: auto; min-height: 0; }
 .page { display: none; max-width: 760px; margin: 0 auto; padding: 26px 30px 48px; }
 .page.on { display: block; animation: fade .18s ease; }
 @keyframes fade { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+/* the sections of a page slide in one after another (not re-run when their contents redraw) */
+.page.on > * { animation: rise .42s cubic-bezier(.2, .8, .2, 1) backwards; }
+.page.on > :nth-child(2) { animation-delay: .04s; } .page.on > :nth-child(3) { animation-delay: .08s; }
+.page.on > :nth-child(4) { animation-delay: .12s; } .page.on > :nth-child(5) { animation-delay: .16s; }
+.page.on > :nth-child(6) { animation-delay: .2s; }  .page.on > :nth-child(n+7) { animation-delay: .24s; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 .head { display: flex; align-items: flex-end; gap: 12px; margin-bottom: 18px; }
 .head .grow { flex: 1; min-width: 0; }
 h1 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.015em; }
@@ -187,6 +194,15 @@ h2 button { text-transform: none; letter-spacing: 0; font-size: 12px; }
 .btn { height: 28px; padding: 0 12px; border-radius: 8px; font-size: 12px; font-weight: 560; background: var(--raised);
        transition: background .12s; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
 .btn:hover { background: var(--raised-hover); }
+.btn, .nav { transition: background .15s, color .15s, transform .12s; }
+.btn:active, .nav:active, .tile:not(.me):active { transform: scale(.96); }
+.btn.primary { box-shadow: 0 2px 10px var(--accent-soft); }
+.card { transition: box-shadow .2s; }
+.card:hover { box-shadow: 0 6px 20px rgba(0, 0, 0, .07), 0 0 0 1px var(--line); }
+.logo { transition: transform .35s cubic-bezier(.3, 1.5, .5, 1); }
+.brand:hover .logo { transform: rotate(-8deg) scale(1.06); }
+.status.on .dot { animation: live 2.4s ease-out infinite; }
+@keyframes live { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--good) 55%, transparent); } to { box-shadow: 0 0 0 7px transparent; } }
 .btn.primary { background: var(--accent); color: var(--on-accent); }
 .btn.primary:hover { background: var(--accent-hover); }
 .btn.quiet { background: transparent; color: var(--text-2); padding: 0 9px; }
@@ -207,9 +223,9 @@ h2 button { text-transform: none; letter-spacing: 0; font-size: 12px; }
 .switch input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; z-index: 1; }
 .switch span { position: absolute; inset: 0; border-radius: 11px; background: var(--track); transition: background .2s; }
 .switch span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%;
-  background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .2s; }
+  background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .28s cubic-bezier(.3, 1.4, .5, 1), background .2s; }
 .switch input:checked + span { background: var(--accent); }
-.switch input:checked + span::after { transform: translateX(16px); }
+.switch input:checked + span::after { transform: translateX(16px); background: var(--on-accent); }
 
 .seg { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--raised); gap: 2px; flex-wrap: wrap; }
 .seg button { height: 26px; padding: 0 11px; border-radius: 7px; font-size: 12px; font-weight: 520; color: var(--text-2); }
@@ -481,6 +497,7 @@ function go(p) {
   document.querySelectorAll(".nav").forEach((el) => el.classList.toggle("on", el.dataset.go === p));
   $("main").scrollTop = 0;
   if (p === "activity") scrollLogs(true);
+  if (p === "devices") placeTiles();
 }
 let badges = {};
 function paintNav() {
@@ -574,7 +591,7 @@ function renderKvm(s) {
 // Tiles sit on a grid; the arrangement is centred and the box grows with it (plus a free ring around).
 function arrangeBox() {
   const box = $("arrange");
-  if (!box) return null;
+  if (!box || !box.clientWidth) return null;      // on a hidden page: placed when the page is shown
   const cells = [...box.querySelectorAll(".tile[data-x]")].map((t) => [+t.dataset.x, +t.dataset.y]);
   const xs = cells.map((c) => c[0]), ys = cells.map((c) => c[1]);
   const minX = Math.min(...xs) - 1, maxX = Math.max(...xs) + 1, minY = Math.min(...ys) - 1, maxY = Math.max(...ys) + 1;

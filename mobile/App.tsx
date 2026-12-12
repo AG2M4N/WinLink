@@ -16,12 +16,12 @@ import { AutoClipView, ClipItem, controller, DeviceView, PrinterView, RemoteView
 import { UpdateView } from "./src/updates";
 
 // ---------------------------------------------------------------- look
-const LIGHT = { bg: "#F4F4F2", card: "#FFFFFF", raised: "#EFEFEC", text: "#1C1C1E", text2: "#6C6C70", text3: "#9A9AA0",
-  line: "rgba(0,0,0,0.08)", accent: "#3E5F8A", onAccent: "#FFFFFF", accentSoft: "rgba(62,95,138,0.10)", good: "#3F8A5C",
-  warn: "#9A6B26", bad: "#B4483C", track: "#DCDCD8" };
-const DARK = { bg: "#171719", card: "#222225", raised: "#2B2B2F", text: "#F2F2F3", text2: "#9B9BA1", text3: "#6E6E74",
-  line: "rgba(255,255,255,0.08)", accent: "#8FAAD3", onAccent: "#111214", accentSoft: "rgba(143,170,211,0.14)", good: "#7BB592",
-  warn: "#D1A35F", bad: "#E08F82", track: "#3A3A3E" };
+const LIGHT = { bg: "#F4F4F4", card: "#FFFFFF", raised: "#EFEFEF", text: "#111111", text2: "#666666", text3: "#A3A3A3",
+  line: "rgba(0,0,0,0.08)", accent: "#1C1C1E", onAccent: "#FFFFFF", accentSoft: "rgba(0,0,0,0.06)", good: "#3F8A5C",
+  warn: "#9A6B26", bad: "#B4483C", track: "#D9D9D9" };
+const DARK = { bg: "#0E0E0F", card: "#1A1A1C", raised: "#232325", text: "#F4F4F5", text2: "#9A9AA0", text3: "#5F5F65",
+  line: "rgba(255,255,255,0.08)", accent: "#F4F4F5", onAccent: "#0E0E0F", accentSoft: "rgba(255,255,255,0.08)", good: "#7BB592",
+  warn: "#D1A35F", bad: "#E08F82", track: "#36363A" };
 type Colors = typeof LIGHT;
 
 const useSnapshot = () => {
@@ -262,7 +262,7 @@ function AnywhereCard({ c, st, snap }: PageProps) {
           ) : null}
         </View>
         {a.state === "Starting" && a.on ? <ActivityIndicator color={c.accent} /> : null}
-        <Switch value={a.on} onValueChange={(v) => controller.setAnywhere(v)} trackColor={{ true: c.accent }} />
+        <Switch value={a.on} onValueChange={(v) => controller.setAnywhere(v)} trackColor={{ true: c.accent, false: c.track }} thumbColor={a.on ? c.onAccent : "#FFFFFF"} ios_backgroundColor={c.track} />
       </View>
       {a.on && (a.state === "NeedsLogin" || a.state === "Error" || a.state === "Running") ? (
         <View style={[st.row, { marginTop: 10, gap: 8 }]}>
@@ -619,7 +619,7 @@ function AutoClipCard({ c, st, a }: { c: PageProps["c"]; st: PageProps["st"]; a:
           <Text style={st.name}>Send copies automatically</Text>
           <Text style={st.sub}>Advanced. What you copy on this phone goes to your computers: every copy, or only when you tap “Send to PC”.</Text>
         </View>
-        <Switch value={a.on} onValueChange={(v) => controller.setAutoClip(v)} trackColor={{ true: c.accent }} />
+        <Switch value={a.on} onValueChange={(v) => controller.setAutoClip(v)} trackColor={{ true: c.accent, false: c.track }} thumbColor={a.on ? c.onAccent : "#FFFFFF"} ios_backgroundColor={c.track} />
       </View>
       {a.on && a.mode ? (
         <View style={{ marginTop: 12 }}>
@@ -677,7 +677,7 @@ function ClipboardPage({ c, st, snap }: PageProps) {
             <Text style={st.name}>Share the clipboard</Text>
             <Text style={st.sub}>Text and images, with every connected computer.</Text>
           </View>
-          <Switch value={snap.clipboard.enabled} onValueChange={(v) => controller.setClipboard(v)} trackColor={{ true: c.accent }} />
+          <Switch value={snap.clipboard.enabled} onValueChange={(v) => controller.setClipboard(v)} trackColor={{ true: c.accent, false: c.track }} thumbColor={snap.clipboard.enabled ? c.onAccent : "#FFFFFF"} ios_backgroundColor={c.track} />
         </View>
         <View style={{ marginTop: 12, alignItems: "flex-start" }}>
           <Button st={st} title="Send clipboard now" kind="primary" onPress={() => void controller.sendClipboard()} />
@@ -752,7 +752,7 @@ function Sound({ c, st, snap }: PageProps) {
                   {s.shareText || "Play what this phone plays on a computer. Android asks once to allow it."}
                 </Text>
               </View>
-              <Switch value={s.sharing} onValueChange={(v) => controller.setSharing(v)} trackColor={{ true: c.accent }} />
+              <Switch value={s.sharing} onValueChange={(v) => controller.setSharing(v)} trackColor={{ true: c.accent, false: c.track }} thumbColor={s.sharing ? c.onAccent : "#FFFFFF"} ios_backgroundColor={c.track} />
             </View>
             {opts.length ? (
               <>
@@ -860,7 +860,7 @@ function Settings({ c, st, snap }: PageProps) {
                 <Text style={st.name}>Stay connected</Text>
                 <Text style={st.sub}>Keeps receiving files, clipboard and sound with the app closed, and lets your computers find the phone even when none is connected. Shows a notification while on.</Text>
               </View>
-              <Switch value={snap.keepAlive} onValueChange={(v) => controller.setKeepAlive(v)} trackColor={{ true: c.accent }} />
+              <Switch value={snap.keepAlive} onValueChange={(v) => controller.setKeepAlive(v)} trackColor={{ true: c.accent, false: c.track }} thumbColor={snap.keepAlive ? c.onAccent : "#FFFFFF"} ios_backgroundColor={c.track} />
             </View>
           </View>
           {snap.background ? (
