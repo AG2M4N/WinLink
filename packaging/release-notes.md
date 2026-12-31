@@ -1,14 +1,11 @@
-**A new look: WinLink is now black and white, with animations.**
+**Shared game controllers now vibrate.**
 
 **New**
-- **Graphite theme** on the computer and the phone: the blue is gone. Light mode is crisp white with black buttons and switches; dark mode is deep black with white ones. Green and red still mark connected and problems.
-- **Animations**: pages slide in section by section, switches snap across, buttons press in, cards lift on hover and the "connected" dot pulses. If *Reduce motion* is on in your system settings, WinLink keeps still.
+- **Vibration for shared controllers.** When a game vibrates the controller, the real one now does too, on whichever computer it's connected to. The strong and light motors work separately. **Update both computers**: with only one updated, the controller works as before, without vibration.
+  - The game has to run on Windows, with the controller connected to a Mac or a Windows computer. Linux doesn't have vibration yet.
+  - Trigger vibration in some Xbox games isn't included: games see an Xbox 360 controller, which doesn't have it.
 
-**Fixed**
-- **Keyboard and mouse: screens were cut off at the left** of the arrangement (often hiding *This Mac*) when WinLink opened on another page. They're now always centred.
-- **Mac: clearer note on game controllers.** A Mac can share its controllers, but can't use one from another computer; the message now says why in plain words.
-
-Everything else is as in [2026.12.12](https://github.com/AG2M4N/WinLink/releases/tag/v2026.12.12). Coming from an older version than 2026.12.11? On Android, uninstall the old WinLink first (its name inside Android changed); on a Mac, allow WinLink again in Accessibility and Input Monitoring.
+Everything else is as in [2026.12.13](https://github.com/AG2M4N/WinLink/releases/tag/v2026.12.13). Coming from an older version than 2026.12.11? On Android, uninstall the old WinLink first (its name inside Android changed); on a Mac, allow WinLink again in Accessibility and Input Monitoring.
 
 **Downloads**
 | System | File | How |
