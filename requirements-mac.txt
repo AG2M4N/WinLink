@@ -8,6 +8,7 @@ pyobjc-framework-ScreenCaptureKit
 pyobjc-framework-CoreMedia
 pyobjc-framework-libdispatch
 pyobjc-framework-GameController
+pyobjc-framework-CoreHaptics
 # the updater checks GitHub's certificate against the system's own (the packed Python can't find them on a Mac)
 truststore
 certifi
