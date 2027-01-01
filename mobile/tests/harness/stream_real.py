@@ -37,7 +37,7 @@ if sys.argv[3:4] == ["picture"]:                # four coloured fields, and a ba
 
 program = {k: stream.program(k) for k in ("sunshine", "moonlight")}; print(program, flush=True)
 print("inside:", open(os.path.join(PROGRAMS, "versions.json"), encoding="utf-8").read(), flush=True)
-home = os.path.join(OUT, "home"); shutil.rmtree(home, ignore_errors=True)
+home = os.path.join(OUT, "Jörg Ωmega & Söhne"); shutil.rmtree(home, ignore_errors=True)          # (people have such names, and so have their folders)
 picture = subprocess.Popen([sys.executable, os.path.abspath(__file__), PROGRAMS, OUT, "picture"], stdout=subprocess.PIPE, text=True); size = picture.stdout.readline().strip(); print("the picture to send:", size, flush=True); time.sleep(1.5)
 host = stream_host.Sunshine(program["sunshine"], os.path.join(home, "host")); ok = False
 view = None
