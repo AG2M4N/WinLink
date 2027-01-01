@@ -1,7 +1,7 @@
 // linkts: WinLink's built-in Tailscale connection.
 //
 // Joins your tailnet as its own device (no Tailscale app needed) and gives
-// WinLink three things over a private localhost control port:
+// WinLink these things over a private localhost control port:
 //
 //	<token> STATUS           -> one JSON line: state, sign-in URL, devices
 //	<token> LOGIN            -> start interactive sign-in (URL shows up in STATUS)
@@ -11,6 +11,9 @@
 //	                            address, for as long as this control connection stays open
 //	<token> EXPOSE port      -> "OK": tailnet connections to <port> on this device go to
 //	                            127.0.0.1:<port>, for as long as this connection stays open
+//	<token> SCREEN-HOST port ip -> "OK": the device at ip reaches the Sunshine here, whose first port that is (screen.go)
+//	<token> SCREEN-VIEW ip port -> "OK": 127.0.0.1, at Sunshine's ports, leads to the one on the device at ip
+//	                            (both for as long as this connection stays open)
 //
 // TUNNEL and EXPOSE carry keyboard and mouse sharing (Deskflow, which can't use a tailnet
 // that lives inside WinLink): the pointer's traffic stays in Go, off WinLink's Python threads.
@@ -290,6 +293,26 @@ func handle(c net.Conn, srv *tsnet.Server, store *secureStore, token string) {
 				}()
 			}
 		}()
+		fmt.Fprintln(c, "OK")
+		io.Copy(io.Discard, c)
+	case "SCREEN-HOST", "SCREEN-VIEW":
+		if len(fields) < 4 {
+			return
+		}
+		var s *openScreen
+		if fields[1] == "SCREEN-VIEW" {
+			base, _ := strconv.Atoi(fields[3])
+			s, err = screenView(srv, fields[2], base)
+		} else {
+			base, _ := strconv.Atoi(fields[2])
+			ip4, _ := srv.TailscaleIPs()
+			s, err = screenHost(srv, ip4.String(), fields[3], base)
+		}
+		if err != nil {
+			fmt.Fprintf(c, "ERR %v\n", err)
+			return
+		}
+		defer s.Close()
 		fmt.Fprintln(c, "OK")
 		io.Copy(io.Discard, c)
 	}
