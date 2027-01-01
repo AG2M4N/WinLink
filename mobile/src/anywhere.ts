@@ -53,6 +53,15 @@ export class Anywhere implements TailnetRoute {
     return this.client.dial(host, port, timeout);
   }
 
+  get ip() {
+    return (this.st.ips ?? []).find((a) => !a.includes(":")) ?? null;
+  }
+
+  screenView(host: string, port: number): Promise<{ close(): void }> {
+    if (!this.client) return Promise.reject(new Error("Connect from anywhere is off"));
+    return this.client.screenView(host, port);
+  }
+
   view(): AnywhereView {
     const state = (!this.wanted ? "Off" : this.error ? "Error" : !this.client ? "Starting"
       : ["NeedsLogin", "NeedsMachineAuth", "Running"].includes(this.st.state) ? this.st.state : "Starting") as AnywhereState;

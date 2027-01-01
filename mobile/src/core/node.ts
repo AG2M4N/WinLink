@@ -52,6 +52,9 @@ export interface NetLib {
 export interface TailnetRoute {
   readonly up: boolean;
   dial(host: string, port: number, timeout: number): Promise<Conn>;
+  /** For computers' screens (screen.ts): this phone's own address there, and a way to a computer's Sunshine. */
+  readonly ip?: string | null;
+  screenView?(host: string, port: number): Promise<{ close(): void }>;
 }
 
 export interface FileSource {

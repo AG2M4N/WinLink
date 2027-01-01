@@ -145,6 +145,21 @@ try:
     a.close(); until(lambda: a.view.stage == "closed"); b.forget(AatB); check("forgotten in WinLink, it's forgotten there", until(lambda: not known(), 20)); a.forget(BatA); check("and here", until(lambda: not json.load(open(os.path.join(T, "A/stream/view/known.json"))) and not json.load(open(os.path.join(T, "A/stream/view/links.json")))))
     b.forget(CatB); time.sleep(1); check("forgetting one that was never here is no trouble", not known())
     time.sleep(.5); a.open(B.node.id); check("after that it's let in anew", until(lambda: a.view.stage in ("open", "failed"), 30) and a.view.stage == "open", A.stages[-6:])
+    # Over the built-in Tailscale: its helper carries what the two programs send each other, for as long as the screen is open (helper/screen_tailnet_test.go: the helper)
+    until(lambda: a.view.stage == "open"); a.close(); until(lambda: a.view.stage == "closed" and b.viewer is None); held = []
+    class Helper:
+        running = True; held_open = property(lambda self: [n for n, h in held if not h.over])
+        def status(self): return {"ips": ["fd7a::1", "100.64.0.1"]}
+        def _hold(self, name): h = type("H", (), {"over": False, "close": lambda h: setattr(h, "over", True)})(); held.append((name, h)); return h
+        def screen_host(self, port, who): return self._hold(("host", port, who))
+        def screen_view(self, host, port): return self._hold(("view", port, host))
+    A.node.embedded = B.node.embedded = helper = Helper(); dial, BatA.addresses = A.node.dial, lambda: ["ts:fd7a::2", "ts:100.64.0.2"]
+    def far(*x, **y): chan = dial(*x, **y); chan.route = "tailscale"; A.node.ts_socks.add(chan.sock); return chan
+    def farther(peer, hdr, chan): chan.route = "tailscale"; B.node.ts_socks.add(chan.sock); return b.serve(peer, hdr, chan)
+    real_addresses = type(BatA).addresses; A.node.dial, B.node.on_screen = far, farther; BatA.addresses = lambda: real_addresses(BatA); far_ts = lambda: [*real_addresses(BatA), "ts:fd7a::2", "ts:100.64.0.2"]
+    a.open(B.node.id); BatA.addresses = far_ts; check("from another network: through the helpers on both sides", until(lambda: a.view.stage in ("open", "failed"), 30) and a.view.stage == "open" and sorted(x[0] for x in helper.held_open) == ["host", "view"] and ("host", b.host.port, "100.64.0.1") in helper.held_open and ("view", b.host.port, "100.64.0.2") in helper.held_open, (a.view.text, held))
+    seen = open(os.path.join(T, "A/stream/view/moonlight/seen.txt"), encoding="utf-8").read(); check("with packets that fit, and less data", "--packet-size 1024" in seen and "127.0.0.1:" in seen, seen); a.close(); check("and that's over when it's closed", until(lambda: not helper.held_open and b.viewer is None), held)
+    A.node.embedded = B.node.embedded = None; A.node.dial, B.node.on_screen = dial, b.serve; a.open(B.node.id); until(lambda: a.view.stage == "open", 20)
     a.quit(); b.quit(); check("WinLink ends: nothing is left running", until(lambda: not b.host.running and not a.view.moonlight.running))
     bad = [l for l in open(os.path.join(T, "log.txt"), encoding="utf-8") if "Traceback" in l]; check("no errors in the log", not bad, bad[:3])
 except Exception:                               # noqa: BLE001

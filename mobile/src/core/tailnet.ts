@@ -89,6 +89,20 @@ export class HelperClient {
     return this.simple("LOGOUT", 20000);
   }
 
+  /** 127.0.0.1, at Sunshine's ports, leads to the one at `host` on the tailnet, until what this gives is closed. */
+  async screenView(host: string, port: number): Promise<{ close(): void }> {
+    const c = await this.request(`SCREEN-VIEW ${host} ${port}`, 10000);
+    try {
+      const reply = await c.recvText();
+      if (!reply.startsWith("OK")) throw new Error(reply.replace(/^ERR\s*/, "") || "WinLink has to be restarted for this");
+    } catch (e) {
+      c.close();
+      throw e;
+    }
+    c.setTimeout(0);
+    return c;
+  }
+
   /** A connection to host:port on the tailnet; it behaves like a direct one from here on. */
   async dial(host: string, port: number, timeout: number): Promise<Conn> {
     const target = host.includes(":") ? `[${host}]:${port}` : `${host}:${port}`;

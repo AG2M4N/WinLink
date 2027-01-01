@@ -57,6 +57,8 @@ critical; fixed in Sunshine 2026.516). When there's a release without that hole,
 - **Pairing** is the GameStream handshake (`stream_pair.py`). The four digits travel over WinLink's encrypted link, and WinLink hands
   them in on the other side. Whoever is forgotten in WinLink is forgotten there too.
 - **Moonlight** runs in `<WinLink's folder>/stream/view`, in its own "portable" mode, so it never mixes with an installed one.
+- **From anywhere:** the two programs can't see the Tailscale that lives inside WinLink. Its helper (`helper/screen.go`) carries what they
+  send each other, TCP and UDP, for as long as the screen is open, and only between those two devices.
 - **Games** come from Steam and the Epic Games launcher (`stream_games.py`), and are opened the way Sunshine's documentation says.
 - **Out of the way:** while a screen is open, WinLink doesn't share that computer's keyboard and mouse (`kvm.Sharing.pause`), doesn't play
   its sound a second time, doesn't update itself, and doesn't let the computer sleep.

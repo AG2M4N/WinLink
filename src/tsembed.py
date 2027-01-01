@@ -188,3 +188,12 @@ class Embedded:
         """Tailnet connections to `port` on this device reach 127.0.0.1:port. Returns a handle;
         closing it ends it."""
         return self._held(f"EXPOSE {int(port)}")[0]
+
+    def screen_host(self, port, who):
+        """The device at `who` (its tailnet address) reaches the Sunshine on this computer, whose first port that is. Returns a
+        handle; closing it ends it."""
+        return self._held(f"SCREEN-HOST {int(port)} {who}")[0]
+
+    def screen_view(self, host, port):
+        """127.0.0.1, at Sunshine's ports, leads to the one at `host` on the tailnet. Returns a handle; closing it ends it."""
+        return self._held(f"SCREEN-VIEW {host} {int(port)}")[0]

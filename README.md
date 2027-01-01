@@ -358,8 +358,8 @@ Nothing else to install, no codes to type, and nothing to adjust:
 - **Private:** off until you switch it on, only for devices you've paired, always encrypted. The computer says who's looking, and
   **Stop** ends it.
 - **A cable is best.** On Wi‑Fi, 5 GHz works well; a Mac's AirDrop makes its Wi‑Fi pause for moments, which a cable or Wi‑Fi 6E doesn't.
-- Away from home it needs the Tailscale app on both for now (the built-in one doesn't carry pictures yet). Windows' own sign-in and
-  administrator questions can't be seen from elsewhere.
+- **From anywhere** too, with *Connect from anywhere* on. The picture then uses less data.
+- Windows' own sign-in and administrator questions can't be seen from elsewhere.
 
 Inside are [Sunshine](https://github.com/SunshineStream/Sunshine) and [Moonlight](https://github.com/moonlight-stream), unchanged, and the
 [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver). New versions of them come with WinLink's updates

@@ -63,6 +63,8 @@ class Moonlight:
                 ("no-mute-on-focus-loss", None)]
         if picture.get("window"):
             want.append(("display-mode", "windowed"))
+        if picture.get("far"):                   # what fits into one packet of Tailscale's
+            want.append(("packet-size", "1024"))
         out = [self.program, "stream", address, app]
         for name, value in want:
             if name in self.options:

@@ -8,7 +8,7 @@ import glob, os, re, signal, ssl, sys, tempfile, time, http.client, xml.etree.El
 if "--help" in sys.argv:
     print("Usage: moonlight stream [options] <host> \"<app>\"\n" + "\n".join("  --" + o for o in (
         "resolution <WIDTHxHEIGHT>", "fps <FPS>", "bitrate <KBPS>", "video-codec <codec>", "yuv444", "no-yuv444", "absolute-mouse", "no-absolute-mouse", "capture-system-keys <when>",
-        "display-mode <mode>", "quit-after", "no-quit-after", "keep-awake", "no-audio-on-host", "game-optimization", "no-game-optimization", "no-mute-on-focus-loss"))); sys.exit()
+        "display-mode <mode>", "quit-after", "no-quit-after", "keep-awake", "no-audio-on-host", "game-optimization", "no-game-optimization", "no-mute-on-focus-loss", "packet-size <size>"))); sys.exit()
 assert sys.argv[1] == "stream" and os.path.exists("portable.dat"), sys.argv
 address, app, options = sys.argv[2], sys.argv[3], dict(zip(sys.argv, sys.argv[1:] + [""]))
 t0, kind = time.time(), os.environ.get("FAKE_VIEW", "")

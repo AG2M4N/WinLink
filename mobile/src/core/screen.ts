@@ -40,6 +40,7 @@ export class ScreenView {
   private stopped = false;
   private why = "";
   private beat: ReturnType<typeof setInterval> | null = null;
+  private tunnel: { close(): void } | null = null;
 
   constructor(private node: Node, readonly peer: Peer, readonly app: string, private direct: boolean, private player: Player,
     private known: KnownScreens, private remember: () => void, private changed: () => void, private digits: () => string) {
@@ -71,9 +72,10 @@ export class ScreenView {
   private finish(stage: ScreenStage, text: string) {
     if (this.beat) clearInterval(this.beat);
     this.beat = null;
-    const conn = this.conn;
-    this.conn = null;
+    const { conn, tunnel } = this;
+    this.conn = this.tunnel = null;
     conn?.close();
+    tunnel?.close();
     this.say(stage, text);
   }
 
@@ -85,12 +87,15 @@ export class ScreenView {
       if (this.stopped) throw new Error("stopped");
       conn.setTimeout(20000);                    // (it says every few seconds that it's still at it)
       const mine = this.player.display();
-      await conn.sendJson({ want: "open", app: this.app, screen: mine, mode: "auto", link: { mbit: null, stalls: 0, wifi: true }, tunes: {} });
+      const ts = conn.route === "tailscale" && this.node.tailnet?.up ? this.node.tailnet : null;      // the built-in one
+      await conn.sendJson({ want: "open", app: this.app, screen: mine, mode: "auto", link: { mbit: null, stalls: 0, wifi: true }, tunes: {},
+        ...(ts ? { ts: ts.ip ?? null } : {}) });
       const there = await this.answer(conn, "ok");
       const port = Number(there.port), id = String(there.id), p = there.picture ?? {};
       const [w, h, hz, kbit] = [p.w, p.h, p.hz, p.kbit].map(Number);
       if (![port, w, h, hz, kbit].every((n) => Number.isInteger(n) && n > 0)) throw new Said("that didn't make sense. Update WinLink on both");
-      const host = await this.reach(conn, there, port, id);
+      if (ts?.screenView) this.tunnel = await ts.screenView(conn.addr, port);           // (Moonlight can't see it: its helper carries what the two send each other)
+      const host = ts ? "127.0.0.1" : await this.reach(conn, there, port, id);
       let cert = this.known[id]?.cert ?? null;
       if (!cert || !(await this.player.look(host, port, cert)).paired) {
         this.say("busy", `Getting to know ${name}…`);
@@ -156,8 +161,7 @@ export class ScreenView {
         /* the next one */
       }
     }
-    throw new Said(conn.route === "tailscale" ? "opening a screen from another network needs the Tailscale app on both for now"
-      : `${this.peer.name}'s firewall doesn't let the picture through`);
+    throw new Said(`${this.peer.name}'s firewall doesn't let the picture through`);
   }
 }
 

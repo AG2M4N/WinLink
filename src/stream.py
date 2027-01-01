@@ -6,7 +6,8 @@ Two paired WinLinks talk about it over a connection of its own (kind "screen"), 
   who looks                                         whose screen it is
   {"want": "open", "app": "Desktop",
    "screen": {"w", "h", "hz", "scale"}, "mode",
-   "link": {"mbit", "stalls", "wifi"}, "tunes"}
+   "link": {"mbit", "stalls", "wifi"}, "tunes",
+   "ts": its address on the tailnet}
                                                     {"wait": "..."}                       (what takes a moment)
                                                     {"ok": true, "port", "id", "addresses", "app", "picture", "kind"}
   {"pair": "4821"}        (the first time)          {"paired": true}
@@ -21,6 +22,7 @@ import ipaddress
 import json
 import logging
 import os
+import re
 import secrets
 import statistics
 import sys
@@ -362,7 +364,7 @@ class Screens:
             mine = self.viewer = {"id": peer.id, "name": peer.name, "since": time.time(), "picture": "", "chan": chan}
         if old is not None:                      # the same device again: its first connection is dead
             old["chan"].close()
-        app, opened = str(hdr.get("app") or "Desktop"), False
+        app, opened, tunnel = str(hdr.get("app") or "Desktop"), False, None
         try:
             here_ip = chan.sock.getsockname()[0].removeprefix("::ffff:")
             want = self._asked(hdr, here_ip, chan.route)
@@ -371,6 +373,9 @@ class Screens:
             if chip and (known or {}).get("id") != chip["id"]:                # (another graphics card since it was tried out)
                 self.settings["screen_chip"] = {**chip, "card": here.card_for(chip["id"]) if chip["id"] != "software" else ""}
                 picture = self._choose(want, self.extra is not None)
+            if chan.route == "tailscale" and self.node.in_tunnel(chan.sock):
+                # The built-in Tailscale: the two programs can't see it, so its helper carries what they send each other
+                tunnel = self.node.embedded.screen_host(self.host.port, _tailnet_address(hdr.get("ts")))
             chan.send_json({"ok": True, "port": self.host.port, "id": info["id"], "name": self.node.name, "addresses": _own_addresses(here_ip),
                             "app": app if app in {g["name"] for g in self.games()} else "Desktop", "picture": picture, "kind": want["link"]["kind"]})
             self.on_change()
@@ -409,6 +414,8 @@ class Screens:
         except (OSError, ValueError, ConnectionError):
             pass                                 # it's gone, or never was one of ours
         finally:
+            if tunnel is not None:
+                tunnel.close()
             with self.door:
                 last = self.viewer is mine
                 if last:
@@ -531,6 +538,13 @@ class _Extra:
         self.alone, self.back = alone, stream_setup.WayBack(end) if alone else None
 
 
+def _tailnet_address(a):
+    """A device's IPv4 address on the tailnet, as it says itself."""
+    if isinstance(a, str) and re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", a) and is_tailscale(a):
+        return a
+    raise StreamError("Tailscale isn't ready yet. Try again in a moment")
+
+
 def _name_for(peer):
     """What the sending program calls a device: its name can change, or be the same as another's, so its number is in it."""
     return f"{peer.name[:40]} ({peer.id[:8]})"
@@ -614,7 +628,7 @@ class View:
         self.picture = None
         self.picture_words, self.limits = "", []
         self.since = 0
-        self.chan = self.moonlight = None
+        self.chan = self.moonlight = self.tunnel = None
         self.up = self.sound = False             # Moonlight has the screen; and it plays that computer's sound
         self.stopped = False                     # by the person, here
         self.why = ""                            # ended by the other side
@@ -673,8 +687,10 @@ class View:
         if self.moonlight is not None:
             self.moonlight.stop()
         chan, self.chan = self.chan, None
-        if chan is not None:
-            chan.close()
+        tunnel, self.tunnel = self.tunnel, None
+        for c in (chan, tunnel):
+            if c is not None:
+                c.close()
         was, self.up, self.sound = self.up, False, False
         if was:
             self.screens.busy(self.peer, False)
@@ -688,7 +704,8 @@ class View:
         chan.settimeout(20)                      # (it says every few seconds that it's still at it)
         chan.send_json({"want": "open", "app": self.app, "screen": here.screen() or {"w": 1920, "h": 1080, "hz": 60}, "mode": self.mode,
                         "link": {k: (link or {}).get(k) for k in ("mbit", "stalls", "wifi")},
-                        "tunes": {kind: tunes.get(f"{self.peer.id} {kind}") for kind in ("cable", "wifi", "far")}})
+                        "tunes": {kind: tunes.get(f"{self.peer.id} {kind}") for kind in ("cable", "wifi", "far")},
+                        **({"ts": next((ip for ip in s.node.embedded.status().get("ips") or [] if "." in ip), None)} if s.node.in_tunnel(chan.sock) else {})})
         there = self._answer("ok")
         picture = self.picture = clean_picture(there.get("picture"))
         identity = Identity(os.path.join(folder, "me"))
@@ -717,7 +734,7 @@ class View:
         m = self.moonlight = stream_view.Moonlight(s.moonlight_at, os.path.join(folder, "moonlight"), identity)
         self._say("busy", "Opening…")
         m.remember([{"id": there["id"], "name": name, "address": address, "port": there["port"], "cert": cert}], simple)
-        m.start(f"{address}:{there['port']}", there["app"], picture)
+        m.start(f"{address}:{there['port']}", there["app"], {**picture, "far": there.get("kind") == "far"})
         self._show(m)
         crashed = not m.running and m.child.proc.returncode < 0 and not self.stopped and not self.why
         m.stop()
@@ -784,8 +801,17 @@ class View:
     def _reach(self, there):
         """The address where the sending program answers: the one this link uses, or another of that computer's."""
         first = self.chan.getpeername()[0].removeprefix("::ffff:")
-        if self.chan.route == "tailscale" and not is_tailscale(first):
-            raise StreamError("opening a screen over the internet needs the Tailscale app on both computers for now")
+        node = self.screens.node
+        if node.in_tunnel(self.chan.sock):       # the built-in Tailscale: its helper carries it
+            try:
+                where = next(a[3:] for a in self.peer.addresses() if a.startswith("ts:") and "." in a)
+                self.tunnel = node.embedded.screen_view(where, there["port"])
+                first = "127.0.0.1"
+            except StopIteration:
+                raise StreamError("Tailscale isn't ready yet. Try again in a moment") from None
+            except OSError as e:
+                log.warning("screen: over Tailscale: %s", e)
+                raise StreamError("another program uses the ports this needs" if "port " in str(e) else "WinLink has to be restarted for this") from None
         for address in dict.fromkeys([first, *(a for a in there.get("addresses") or [] if isinstance(a, str))]):
             try:
                 if ipaddress.ip_address(address).version != 4:
