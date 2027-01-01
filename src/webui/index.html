@@ -459,6 +459,38 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px;
   .logbox { height: calc(100vh - 360px); }
   .toast { left: 50%; bottom: 78px; max-width: calc(100% - 28px); width: max-content; }
 }
+/* ---- a Windows contrast theme: the computer chooses the colours, and takes away shadows, gradients and what's behind things.
+   Whatever those showed (edges, what's chosen, what's on, how far it is) is drawn here in the theme's own colours. */
+@media (forced-colors: active) {
+  .top { background: Canvas; }                          /* so what scrolls under it doesn't show through */
+  .card, .block, .btn, .go, .side, .chip, .seg, .search, .stepper, .pick-list, .pick-item .tick, .switch span, .toast, .arrange, .tile, .code span, .cells, .logbox, .segs i {
+    outline: 1px solid; outline-offset: -1px; }
+  .btn.primary, .btn.ink, .go, .toast { outline-width: 2px; } .tile.me { outline-width: 3px; } .tile.bad { outline-style: dashed; }
+  .btn:hover, .go:hover, .side:hover, .chip:hover, .iconbtn:hover { outline: 2px solid Highlight; outline-offset: -2px; }
+  .btn:disabled { opacity: 1; color: GrayText; outline-color: GrayText; }
+  :focus-visible, .switch input:focus-visible + span, .pick-item input:focus-visible + .tick { outline: 3px solid; outline-offset: 2px; }
+  .soft, .cell span, .stick .rest { opacity: 1; }
+  /* chosen */
+  nav::after, .nav::before, .seg::before, .chips::before { display: none; }
+  .nav.on, .seg button.on, .chip.on, .cell.on, .pick-item input:checked + .tick { forced-color-adjust: none; background: Highlight !important; color: HighlightText !important; }
+  .pick-item input:not(:checked) + .tick svg { visibility: hidden; }
+  .nav .count { forced-color-adjust: none; background: CanvasText; color: Canvas; outline: 1px solid Canvas; }
+  /* on and off */
+  .switch span::after { background: CanvasText; }
+  .switch input:checked + span { background: Highlight; } .switch input:checked + span::after { background: HighlightText; }
+  .dot, .pulse, .cell.tried::after { background: CanvasText; } .dot.live, .link.on, .slot.hot, .segs i.on, .meter i { background: Highlight; } .cell.on::after { background: HighlightText; }
+  .link { background: GrayText; }
+  /* how far */
+  .bar { outline: 1px solid; } .bar i { background: Highlight; }
+  input[type=range]::-webkit-slider-runnable-track { forced-color-adjust: none; background: linear-gradient(to right, Highlight var(--v, 100%), GrayText var(--v, 100%)); }
+  input[type=range]::-webkit-slider-thumb { background: CanvasText; }
+  .drop.over::after { border: 4px solid Highlight; }
+  .cell { border: solid GrayText; border-width: 0 1px 1px 0; }
+  ::-webkit-scrollbar-thumb { background: CanvasText; border-color: Canvas; }
+  /* drawings keep their colours, except where they're lines on the page itself */
+  .logo .y { stroke: Highlight; } .logo .gap { stroke: Canvas; } .tile svg { color: inherit !important; }
+  .stick .ring { fill: none; stroke: CanvasText; } .stick .cross { stroke: GrayText; } .stick .reach { fill: Highlight; opacity: .4; } .stick .spot { fill: Highlight; }
+}
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 </head>

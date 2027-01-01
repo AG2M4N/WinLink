@@ -131,6 +131,10 @@ Three releases came out of it: [2026.11.9](https://github.com/AG2M4N/WinLink/rel
   has the same ones at the top of `mobile/App.tsx`, the notch in `src/notch_mac.py`, Android's own dialogs and launch
   screen in `mobile/plugins/black-theme.js`. The drawings are made in the page (`iso`, `box`, `ART`); the phone's
   `assets/art/*.png` are pictures of them.
+- **Windows' contrast themes** are the exception: Windows picks the colours then, and takes away shadows, gradients and
+  background colours. What those showed (edges, what's chosen, what's on, how far it is) is drawn with the theme's own
+  colours under `@media (forced-colors: active)`, and the title bar is left to Windows. Anything new that's told by a
+  shadow or a background needs a line there. To see it: Chromium's developer tools → Rendering → forced colors.
 - **Motion:** nothing jumps. A redraw keeps the elements that are still there (`paint`, `blend`), so switches, bars and
   colours animate by themselves (CSS). `glide()` around a change lets what's new open, what's gone close, and everything
   that changed size or place get there on springs, the rest of the page with it; `fit()` does the same when the window
@@ -160,10 +164,11 @@ Three releases came out of it: [2026.11.9](https://github.com/AG2M4N/WinLink/rel
   fixing CRYPT_E_REVOCATION_OFFLINE.
 - **`.github/workflows/tests.yml`:** new jobs alongside the existing ones:
   - `windows-controllers`: `mobile/tests/harness/win_controllers.py` on GitHub's Windows 11, with the real ViGEmBus
-    driver and the real window: which controllers are listed, the tester, vibration, the black title bar. It leaves
-    pictures of the window with the run.
+    driver and the real window: which controllers are listed, the tester, vibration, the black title bar, and a contrast
+    theme switched on and off again. It leaves pictures of the window with the run.
   - `page-motion`: `mobile/tests/harness/page_motion.mjs` opens the page in WebKit and Chromium: random changes end up as
-    if drawn afresh, nothing moves far in one frame, what you look at stays put, screens can be dragged around.
+    if drawn afresh, nothing moves far in one frame, what you look at stays put, screens can be dragged around, and
+    (Chromium) everything can still be told with a contrast theme.
   - `mac-notch`: `mobile/tests/harness/mac_notch.py` runs the notch panel with made-up events and clicks. Add `pill` to see
     it as on a Mac without a notch (GitHub's have none), `calm` for reduced motion.
   - `phone-app` (only when started with *phone* ticked): builds the Android app and runs it on an emulator, paired with a

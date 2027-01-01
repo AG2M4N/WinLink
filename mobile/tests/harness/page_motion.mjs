@@ -3,6 +3,7 @@
 //   jumps    how far any heading, card, row or screen moves from one frame to the next, whatever changes
 //   still    what you're looking at stays where it is when something above it changes; so does a switch you click
 //   drags    moving screens around, also when something comes in between
+//   contrast with a Windows contrast theme, which takes away shadows and background colours: everything can still be told
 //
 //   npm i --no-save playwright && npx playwright install chromium webkit && node page_motion.mjs [webkit|chromium] [part]
 import fs from "fs";
@@ -165,7 +166,43 @@ const PARTS = {
     const ok = await go(d), left = await p.evaluate(() => [".ghost", ".slot", ".lifted", ".away", "#kvm .now"].filter((q) => document.querySelector(q)));
     say(name, ok && !left.length, {ok, left});
   }),
+
+  contrast: (open) => ["dark", "light"].map((colorScheme) => async (say) => {
+    const p = await open(940, {forcedColors: "active", colorScheme, reducedMotion: "reduce"});
+    await p.evaluate(() => { S.startup.tray = false; clearInterval(window.sampleTimer); push(0); });
+    const go = async (page) => { await p.evaluate((page) => winlink.go(page), page); await p.waitForTimeout(350); };
+    const all = async (sel) => { const a = []; for (const e of await p.$$(sel)) if (await e.isVisible()) a.push(await pixels(p, e)); return a; };
+    const filled = (a) => a.at(5, 5), edged = (a) => a.at(0, a.h >> 1) !== a.at(4, a.h >> 1) || a.at(a.w >> 1, 0) !== a.at(a.w >> 1, 4);
+    const chosen = async (sel) => { const on = await all(sel + ".on"), off = await all(sel + ":not(.on)"); return on.length > 0 && off.length > 0 && on.every((a) => off.every((b) => filled(a) !== filled(b))); };
+
+    await go("settings");
+    const [on] = await all(".page.on .switch:has(:checked)"), [off] = await all(".page.on .switch:has(input:not(:checked))");
+    say(`a switch shows whether it's on (${colorScheme})`, edged(off) && filled(on) !== filled(off) && [on, off].every((w) => w.at(12, 12) !== w.at(30, 12)));        // (and its knob stands out)
+    say(`the page you're on is marked (${colorScheme})`, await chosen(".nav"));
+    const head = async (y) => { await p.evaluate((y) => { document.getElementById("main").scrollTop = y; }, y); await p.waitForTimeout(150); return (await all(".who"))[0].all.join(); };
+    say(`nothing shows through the strip at the top (${colorScheme})`, await head(0) === await head(112));
+
+    await go("sound"); const seg = await chosen(".page.on .seg button"), chip = await chosen(".page.on .chip"), [volume] = await all("#volume"), y = volume.h >> 1;
+    say(`which one of several is chosen (${colorScheme})`, seg && chip, {seg, chip});
+    await go("files"); const [bar] = await all(".page.on .bar");
+    say(`how loud it is, and how far a file is (${colorScheme})`, new Set([volume.at(9, y), volume.at(volume.w - 9, y), volume.at(9, 1)]).size === 3 && bar.at(9, 2) !== bar.at(bar.w - 9, 2));
+
+    await go("devices"); await p.evaluate(() => { [...document.querySelectorAll(".page.on details.pick")].at(-1).open = true; }); await p.waitForTimeout(350);
+    const ticks = await all(".page.on .pick-item .tick"), want = await p.$$eval(".page.on .pick[open] .pick-item input", (l) => l.map((i) => i.checked));
+    const inside = (t) => { const c = new Set(); for (let x = 3; x < t.w - 3; x++) for (let y = 3; y < t.h - 3; y++) c.add(t.at(x, y)); return c.size; };
+    say(`what's ticked in a list, and what isn't (${colorScheme})`, want.includes(true) && want.includes(false) && ticks.length === want.length && ticks.every((t, i) => edged(t) && inside(t) > 1 === want[i]), [want, ticks.map(inside)]);
+    const plain = []; for (const sel of [".btn", ".card", ".block", ".tile", ".go"]) for (const e of await all(".page.on " + sel)) if (!edged(e)) plain.push(sel);
+    say(`where buttons, cards and screens end (${colorScheme})`, !plain.length, plain);
+  }),
 };
+/** What an element looks like, whatever drew it: at(x, y) is the colour there. */
+async function pixels(p, el) {
+  const {w, h, all} = await p.evaluate(async (png) => {
+    const i = await createImageBitmap(await (await fetch("data:image/png;base64," + png)).blob()), c = new OffscreenCanvas(i.width, i.height).getContext("2d"); c.drawImage(i, 0, 0);
+    return {w: i.width, h: i.height, all: [...new Uint32Array(c.getImageData(0, 0, i.width, i.height).data.buffer)]};
+  }, (await el.screenshot()).toString("base64"));
+  return {w, h, all, at: (x, y) => all[y * w + x]};
+}
 async function toArrangement(p) {
   await p.evaluate(() => winlink.go("devices")); await p.waitForTimeout(700);
   await p.evaluate(() => { const m = document.getElementById("main"); m.scrollTop += document.getElementById("kvm").getBoundingClientRect().top - 80; }); await p.waitForTimeout(250);
@@ -174,11 +211,11 @@ async function toArrangement(p) {
 for (const engine of engines) {
   const browser = await pw[engine].launch({executablePath: BROWSER[engine]});
   for (const part in PARTS) {
-    if (only && only !== part) continue;
+    if (only && only !== part || part === "contrast" && engine === "webkit") continue;          // (those themes are Windows')
     const jobs = PARTS[part](null).length, atOnce = part === "jumps" ? 2 : 4;         // (measuring needs a machine that isn't busy)
     for (let i = 0; i < jobs; i += atOnce) await Promise.all([...Array(Math.min(atOnce, jobs - i)).keys()].map(async (k) => {
       const errors = []; let p;
-      const open = async (width = 940) => { p = await browser.newPage({viewport: {width, height: 660}}); p.on("pageerror", (e) => errors.push(e.message)); p.on("console", (m) => m.type() === "error" && errors.push(m.text())); await p.goto(url); await p.waitForTimeout(1600); await p.evaluate(inPage); return p; };
+      const open = async (width = 940, as = {}) => { p = await browser.newPage({viewport: {width, height: 660}, ...as}); p.on("pageerror", (e) => errors.push(e.message)); p.on("console", (m) => m.type() === "error" && errors.push(m.text())); await p.goto(url); await p.waitForTimeout(1600); await p.evaluate(inPage); return p; };
       await PARTS[part](open)[i + k]((name, ok, info) => check(`${engine} ${part}: ${name}`, ok && !errors.length, errors.length ? errors[0] : info)).catch((e) => check(`${engine} ${part} ${i + k}`, false, e.message.slice(0, 300)));
       await p?.close();
     }));

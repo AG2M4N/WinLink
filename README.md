@@ -386,6 +386,7 @@ interrupting anything.
 </table>
 
 - Make the window any size: in a narrow one, the pages move to a bar along the bottom.
+- With one of Windows' **contrast themes** on, WinLink uses that theme's colours.
 - Lives in the **menu bar** (Mac) or **tray** (Windows, Linux), with quick switches. **Open at login** in Settings.
 - The computer doesn't sleep while sound plays or a transfer runs.
 

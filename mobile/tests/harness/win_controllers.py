@@ -1,6 +1,7 @@
 """Controllers and the window on Windows, for real. Another program's virtual controller stands in for
 the one somebody holds (XInput can't tell them apart): it must be listed, WinLink's own virtual one
-must not, and the Controllers page must show it live and make it vibrate. Also: the title bar is black.
+must not, and the Controllers page must show it live and make it vibrate. Also: the title bar is black,
+and with a contrast theme (it turns one on and off again) everything can still be read.
 
   python win_controllers.py <folder for pictures> [--controllers]
 
@@ -160,6 +161,35 @@ def snap(hwnd, name):
     return max(set(strip), key=strip.count)
 
 
+class HighContrast(ctypes.Structure):
+    _fields_ = [("size", ctypes.c_uint), ("flags", ctypes.c_uint), ("scheme", ctypes.c_wchar_p)]
+
+
+def contrast(on=None):
+    """Is one of Windows' contrast themes on? Or turns it on or off, and says whether that worked."""
+    c = HighContrast(ctypes.sizeof(HighContrast), 0, None)
+    ctypes.windll.user32.SystemParametersInfoW(0x42, c.size, ctypes.byref(c), 0)
+    if on is None:
+        return bool(c.flags & 1)
+    if contrast() != on:
+        c.flags = (c.flags & ~1) | int(on)
+        ctypes.windll.user32.SystemParametersInfoW(0x43, c.size, ctypes.byref(c), 3)       # 3: for good, and every window hears of it
+    return until(lambda: contrast() == on, 15)
+
+
+def readable(name, bar):
+    """How well the title stands out from its bar in a picture (WCAG's contrast: 4.5 and up is fine)."""
+    from PIL import Image
+    im = Image.open(os.path.join(OUT, name))
+    def light(c): return sum(w * ((v / 3294.6) if v <= 10 else ((v / 255 + .055) / 1.055) ** 2.4) for w, v in zip((.2126, .7152, .0722), c)) + .05
+    return max(max(light(c), light(bar)) / min(light(c), light(bar)) for c in {im.getpixel((x, y)) for x in range(38, 82) for y in range(6, 25)})
+
+
+# a switch, on and then off: the colour of its box and of its knob
+SWITCH = """(() => { const still = document.head.appendChild(document.createElement('style')); still.textContent = '*, *::after { transition: none !important }';
+  const i = document.querySelector('.page.on .switch input'), was = i.checked, c = (part) => getComputedStyle(i.nextElementSibling, part).backgroundColor, seen = [];
+  for (const on of [true, false]) { i.checked = on; seen.push(c(), c('::after')); }
+  i.checked = was; still.remove(); return seen; })()"""
 MOVES = """(async () => {
   const look = () => new Map([...document.querySelectorAll('.page.on h2, .page.on .card, .page.on .row')].map((e) => [e, e.getBoundingClientRect().top]));
   const frame = () => new Promise(requestAnimationFrame), s = structuredClone(state);
@@ -173,7 +203,10 @@ MOVES = """(async () => {
 
 
 def drive(app):
+    theirs = contrast()                         # (GitHub's machines come up with one now and then)
     try:
+        if theirs:
+            print("a contrast theme was on; switched off:", contrast(False), flush=True)
         until(lambda: app.window is not None, 10)
         loaded = app.window.events.loaded.wait(40)
         check("the window opens", loaded)
@@ -232,9 +265,23 @@ def drive(app):
         until(lambda: js("window.moved !== undefined"), 6)
         check("nothing jumps when a device appears", 0 < (js("moved") or 999) <= 70, js("moved"))
         snap(hwnd, "motion.png")
+        js("winlink.go('settings')"); time.sleep(1)
+        if contrast(True) and until(lambda: js("matchMedia('(forced-colors: active)').matches"), 10):
+            time.sleep(3)
+            bar = snap(hwnd, "contrast.png"); n = readable("contrast.png", bar)
+            check("with a contrast theme, the title can be read", n >= 4.5, f"{n:.1f} on {bar}")
+            on, knob, off, knob_off = js(SWITCH)
+            check("and whether a switch is on", on != off and on != knob and off != knob_off, (on, knob, off, knob_off))
+            contrast(False); until(lambda: not js("matchMedia('(forced-colors: active)').matches"), 10); time.sleep(3)
+            bar = snap(hwnd, "contrast-off.png")
+            check("without it the title bar is black again", max(bar) < 60 and readable("contrast-off.png", bar) >= 4.5, bar)
+        else:
+            print("SKIP contrast themes: this machine doesn't switch to one", flush=True)
         check("no page errors", js("errs.length") == 0, js("errs.join('; ')"))
     except Exception:
         import traceback; traceback.print_exc(); results.append(False)
+    if theirs:
+        contrast(True)
     print(f"\n{sum(results)}/{len(results)} passed", flush=True)
     os._exit(0 if all(results) else 1)
 

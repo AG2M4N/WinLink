@@ -677,10 +677,18 @@ class App:
                 frame.contentView().superview().subviews().lastObject().setBackgroundColor_(NSColor.clearColor())
             elif IS_WIN:
                 import ctypes
-                for attr, value in ((20, 1), (35, 0x0E0E0E), (36, 0xFFFFFF)):     # dark buttons; Windows 11: colours
-                    ctypes.windll.dwmapi.DwmSetWindowAttribute(
-                        frame.Handle.ToInt32(), attr, ctypes.byref(ctypes.c_int(value)), 4)
-                frame.is_dark_theme = lambda: True       # pywebview asks again when the computer's theme changes
+                from System.Windows.Forms import SystemInformation
+
+                def dark():
+                    # Dark buttons; Windows 11: colours. Not with a contrast theme: it has its own bar, often a
+                    # light one, and our white title couldn't be read on that (-1: as Windows would draw it)
+                    theirs = SystemInformation.HighContrast
+                    for attr, value in ((20, 1), (35, -1 if theirs else 0x0E0E0E), (36, -1 if theirs else 0xFFFFFF)):
+                        ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                            frame.Handle.ToInt32(), attr, ctypes.byref(ctypes.c_int(value)), 4)
+                    return True
+                dark()
+                frame.is_dark_theme = dark       # pywebview asks again when the computer's theme changes
             else:
                 from gi.repository import Gtk
                 Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme", True)
