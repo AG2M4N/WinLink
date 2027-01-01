@@ -968,7 +968,7 @@ class App:
         t = self.tester
         return {
             "test": None if t is None else {"key": t.key, "live": t.live, "error": t.error,
-                                            "rumble": t.source.can_rumble},
+                                            "rumble": t.source.can_rumble, "battery": t.battery},
             "printers": printers, "pads": pads,
             "can_use_pads": can_use, "pads_why_not": why_not,
             "here": {"printers": [{**p, "shared": p["name"] not in self.settings["unshared_printers"]}

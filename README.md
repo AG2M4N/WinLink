@@ -348,6 +348,7 @@ between any of the apps, the Android app included.
 - Xbox, PlayStation, Switch Pro and most others work. The game can run on **Windows** (WinLink offers a small driver, once)
   or **Linux**; a Mac can share its controllers, but macOS doesn't let apps add one.
 - **Vibration** comes back to the real controller when the game runs on Windows and the controller is on a Mac or Windows PC.
+  No vibration at all? Many controllers switch it off when their battery is low. On a Mac, **Controllers** shows how full it is.
 
 </details>
 

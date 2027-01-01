@@ -402,7 +402,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px;
 .stick .ring { fill: rgba(0, 0, 0, .4); stroke: rgba(255, 255, 255, .5); stroke-width: .018; } .stick .cross { stroke: rgba(255, 255, 255, .22); stroke-width: .012; }
 .stick .reach { fill: rgba(247, 235, 103, .34); } .stick .spot { fill: var(--yellow); }
 .stick .xy { font: 600 11px/1.5 var(--mono); margin-top: 4px; white-space: pre; } .stick .rest { opacity: .75; min-height: 16px; } .stick .rest.warn { color: var(--yellow); opacity: 1; font-weight: 700; }
-.vib { margin-top: 13px; } .vib .actions { margin-top: 7px; } .vib .btn { flex: 1; padding: 0 8px; }
+.vib { margin-top: 13px; } .vib .actions { margin-top: 7px; } .vib .btn { flex: 1; padding: 0 8px; } .vib .low { margin: 9px 0 0; font-size: 12px; font-weight: 650; color: var(--yellow); }
 .cells { display: grid; grid-template-columns: repeat(8, 1fr); background: rgba(0, 0, 0, .34); }
 .cell { position: relative; padding: 9px 2px 8px; text-align: center; box-shadow: inset -1px -1px 0 rgba(255, 255, 255, .1); transition: background .14s, color .14s; }
 .cell b { display: block; font-size: 12.5px; font-weight: 750; line-height: 1.25; } .cell span { font: 500 11px/1.3 var(--mono); opacity: .66; }
@@ -1513,7 +1513,7 @@ function renderTester(s) {
       <div>${d.pads.length ? "Press Test next to one below." : "Connect one by cable or Bluetooth, to this computer or to another one running WinLink. It shows up here by itself."}</div></div>`;
   } else {
     const using = !mine && p?.using;
-    const where = mine ? `On this ${thisOne()}` : `From ${esc(p?.peer_name || "another computer")}${using ? " · what games here get" : ""}`;
+    const where = (mine ? `On this ${thisOne()}` : `From ${esc(p?.peer_name || "another computer")}${using ? " · what games here get" : ""}`) + (t.battery != null ? ` · battery ${t.battery}%` : "");
     const say = t.error ? `<span class="grow">${esc(t.error)}</span><button class="btn line" data-act="pad_test" data-v="${attr(t.key)}">Try again</button>`
       : !t.live ? `<span class="grow"><span class="pulse"></span>${mine ? "It's gone. Turn it on, or plug it in again." : "Connecting to it…"}</span>`
       : `<span class="grow" id="t-say" data-js></span><button class="btn quiet hidden" id="t-again" data-act="pad_again">Start over</button>`;
@@ -1522,7 +1522,7 @@ function renderTester(s) {
           <div class="t-prog" data-js><b id="t-count">0</b> of ${CHECKS.length} tried<div class="segs" id="t-segs">${"<i></i>".repeat(CHECKS.length)}</div></div></div>
         <div class="t-main">${PAD_ART}<div><div class="sticks" data-js>${stickView(0)}${stickView(1)}</div>
           ${t.rumble ? `<div class="vib"><div class="cap">Vibration</div><div class="actions"><button class="btn line" data-act="pad_shake" data-v="255,0">Strong</button>
-            <button class="btn line" data-act="pad_shake" data-v="0,255">Light</button><button class="btn line" data-act="pad_shake" data-v="255,255">Both</button></div></div>` : ""}</div></div></div>
+            <button class="btn line" data-act="pad_shake" data-v="0,255">Light</button><button class="btn line" data-act="pad_shake" data-v="255,255">Both</button></div>${t.battery != null && t.battery <= 10 ? `<p class="low">Its battery is nearly empty. Many controllers don't vibrate then.</p>` : ""}</div>` : ""}</div></div></div>
       <div class="cells" data-js>${CELLS.map(([k, label, title], i) => `<div class="cell" data-cell="${k}" style="--i:${i}" title="${title || ""}"><b>${label}</b><span></span></div>`).join("")}</div>
       <div class="t-foot" id="t-foot">${say}</div></div>${!mine && !using && t.live && d.can_use_pads ? `<p class="note">Only looking: games on this PC don't see it until you choose Use here below.</p>` : ""}`;
   }

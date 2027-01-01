@@ -16,7 +16,8 @@ Making the virtual controller (the computer the game runs on):
 
 The state travels as XInput's layout, whatever the controller ("pad" connection, see net.py):
   user  -> {"pad": id}
-  owner -> {"ok": true, "name": "...", "rumble": true} or {"ok": false, "error": "why"}
+  owner -> {"ok": true, "name": "...", "rumble": true, "battery": 70} or {"ok": false, "error": "why"}
+           (the battery in %; null if it doesn't say or has power from a cable)
   owner -> {"b": buttons, "a": [lx, ly, rx, ry], "t": [lt, rt]} on every change (and every
            second), buttons as XInput's bits, sticks -32768..32767 (up is +), triggers 0..255
   user  -> {"rumble": [low, high]} (0..255: the big and the small motor) when the game changes the
@@ -31,6 +32,7 @@ import ctypes
 import glob
 import json
 import logging
+import math
 import os
 import random
 import struct
@@ -116,8 +118,11 @@ class _Windows:
 
 
 class _MacMotor:
-    """One of a controller's motors, through Core Haptics: a vibration that never ends by itself,
-    whose strength is changed while it plays."""
+    """One of a controller's motors, through Core Haptics. An engine must never be stopped while its motor runs:
+    macOS then keeps the motor running until the controller is switched off, or its battery is empty. close()
+    sees to that; and in case something else goes wrong, a vibration ends by itself after LASTS seconds. To
+    keep one going, set() it again every second (the other computer does)."""
+    LASTS = 3.0
 
     def __init__(self, haptics, locality):
         import CoreHaptics as CH
@@ -129,10 +134,9 @@ class _MacMotor:
         full = CH.CHHapticEventParameter.alloc().initWithParameterID_value_(
             CH.CHHapticEventParameterIDHapticIntensity, 1.0)
         event = CH.CHHapticEvent.alloc().initWithEventType_parameters_relativeTime_duration_(
-            CH.CHHapticEventTypeHapticContinuous, [full], 0, 3600)
-        pattern = self._ok(CH.CHHapticPattern.alloc().initWithEvents_parameters_error_([event], [], None))
-        self.player = self._ok(self.engine.createPlayerWithPattern_error_(pattern, None))
-        self.playing = False
+            CH.CHHapticEventTypeHapticContinuous, [full], 0, self.LASTS)
+        self.pattern = self._ok(CH.CHHapticPattern.alloc().initWithEvents_parameters_error_([event], [], None))
+        self.player, self.since = None, 0.0
 
     @staticmethod
     def _ok(result):
@@ -142,19 +146,30 @@ class _MacMotor:
         return value
 
     def set(self, level):
-        if level <= 0:
-            if self.playing:
-                self.playing = False
-                self._ok(self.player.stopAtTime_error_(0, None))
-            return
-        strength = self.CH.CHHapticDynamicParameter.alloc().initWithParameterID_value_relativeTime_(
-            self.CH.CHHapticDynamicParameterIDHapticIntensityControl, level / 255, 0)
-        if not self.playing:
-            self._ok(self.player.startAtTime_error_(0, None))
-            self.playing = True
-        self._ok(self.player.sendParameters_atTime_error_([strength], 0, None))
+        old = None
+        if level <= 0 or time.monotonic() - self.since > self.LASTS / 4:
+            old, self.player = self.player, None
+        try:
+            if level > 0:
+                if self.player is None:
+                    self.player = self._ok(self.engine.createPlayerWithPattern_error_(self.pattern, None))
+                    self.since = time.monotonic()
+                    self._ok(self.player.startAtTime_error_(0, None))
+                # macOS squares it (half arrives as a quarter, and what's gentle not at all), so this is the root
+                strength = self.CH.CHHapticDynamicParameter.alloc().initWithParameterID_value_relativeTime_(
+                    self.CH.CHHapticDynamicParameterIDHapticIntensityControl, math.sqrt(min(level, 255) / 255), 0)
+                self._ok(self.player.sendParameters_atTime_error_([strength], 0, None))
+        finally:
+            if old is not None:             # (only now: no gap when it goes on)
+                self._ok(old.stopAtTime_error_(0, None))
 
     def close(self):
+        try:
+            if self.player is not None:
+                self.set(0)
+                time.sleep(0.05)            # the motor has to hear of it before its engine goes
+        except OSError:
+            pass
         self.engine.stopWithCompletionHandler_(None)
 
 
@@ -228,6 +243,15 @@ class _Mac:
         with self.pool():
             pads, i = self._pads(), int(pid[1:])
             return i < len(pads) and hasattr(pads[i], "haptics") and pads[i].haptics() is not None
+
+    def battery(self, pid):
+        """How full it is, 0..100; None if it doesn't say, or has power from a cable."""
+        with self.pool():
+            pads, i = self._pads(), int(pid[1:])
+            b = pads[i].battery() if i < len(pads) and hasattr(pads[i], "battery") else None
+            if b is None or b.batteryState() not in (self.GC.GCDeviceBatteryStateDischarging, self.GC.GCDeviceBatteryStateFull):
+                return None
+            return round(b.batteryLevel() * 100)
 
     def rumble(self, pid, low, high):
         with self.motors_lock, self.pool():
@@ -622,6 +646,15 @@ def install_driver():
     subprocess.Popen(["msiexec", "/i", vigem_file("installer")])
 
 
+def battery_of(pads, pid):
+    """In %, or None (only the Mac's reader knows it so far)."""
+    try:
+        return pads.battery(pid) if hasattr(pads, "battery") else None
+    except Exception as e:  # noqa: BLE001  (only shown)
+        log.debug("controller battery: %s", e)
+        return None
+
+
 # ================================================================ the owner's side: streaming a controller
 class _RumbleIn:
     """The owner's side of vibration: plays what the other computer's game asks for, on its own thread
@@ -636,7 +669,7 @@ class _RumbleIn:
 
     def _play(self, level):
         with self.lock:
-            if self.over or level == self.now:
+            if self.over or level == self.now == (0, 0):       # (one that goes on is asked for again: see _MacMotor)
                 return
             self.now = level
             try:
@@ -679,7 +712,7 @@ def serve(peer, hdr, chan, pads, enabled, on_change, shared=lambda name: True):
         chan.send_json({"ok": False, "error": "this computer doesn't share that controller"})
         return
     can_rumble = pads.rumbles(pid)
-    chan.send_json({"ok": True, "name": known[pid], "rumble": can_rumble})
+    chan.send_json({"ok": True, "name": known[pid], "rumble": can_rumble, "battery": battery_of(pads, pid)})
     pads.acquire(pid)
     log.info("controller %s now used on %s", known[pid], peer.name)
     on_change(pid, peer.name)
@@ -720,6 +753,7 @@ class Use:
         self.virtual = virtual
         self.state = None                   # the latest that arrived
         self.can_rumble = False             # the owner can make it vibrate
+        self.level = None                   # its battery when it was taken, in %
         self.on_state = on_state            # on_state(self) when the status changes
         self.status = "Connecting…"
         self.error = ""
@@ -747,6 +781,9 @@ class Use:
 
     def read(self):
         return self.state
+
+    def battery(self):
+        return self.level
 
     def play(self, low, high):
         """Make the real controller vibrate (0..255: the big and the small motor)."""
@@ -777,6 +814,8 @@ class Use:
                 raise OSError(str(reply.get("error") or "this computer said no")[:200]
                               .replace("this computer", self.peer.name, 1))
             self.can_rumble = reply.get("rumble") is True
+            if type(reply.get("battery")) is int and 0 <= reply["battery"] <= 100:
+                self.level = reply["battery"]
             if self.can_rumble:
                 if hasattr(pad, "on_rumble"):
                     pad.on_rumble(self.play)
@@ -834,6 +873,9 @@ class Own:
     def read(self):
         return self.pads.read(self.pid)
 
+    def battery(self):
+        return battery_of(self.pads, self.pid)
+
     def again(self):
         """It was unplugged or switched off: take it again once it's back."""
         if any(p["id"] == self.pid for p in self.pads.list()):
@@ -859,15 +901,21 @@ class Tester:
         self.running = True
         self.live = False                   # it's there and sending
         self.error = ""                     # why it ended by itself
+        self.battery = None                 # in %, if it says
         self.shakes = 0
         threading.Thread(target=self._run, daemon=True, name="controller tester").start()
 
     def _run(self):
-        last, sent_at = None, 0.0
+        last, sent_at, asked_at = None, 0.0, 0.0
         try:
             while self.running and self.source.running:
                 s = self.source.read()
                 now = time.monotonic()
+                if s is not None and (not self.live or now - asked_at > 10):
+                    level, asked_at = self.source.battery(), now
+                    if level != self.battery:
+                        self.battery = level
+                        self.on_change()
                 if (s is not None) != self.live:
                     self.live, last = s is not None, None
                     self.on_change()

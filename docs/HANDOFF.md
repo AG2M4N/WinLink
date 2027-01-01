@@ -147,6 +147,11 @@ Three releases came out of it: [2026.11.9](https://github.com/AG2M4N/WinLink/rel
 - **WinLink's own virtual controllers on Windows** look like real ones to XInput, and ViGEm's own answer for their
   slot is wrong. `_ViGEm` lets each one rest at tiny stick values of its own, and `_Windows.list()` leaves out the slot
   that shows exactly what was last sent.
+- **Vibration on a Mac** (`_MacMotor`): an engine stopped while its motor runs leaves the motor running until the
+  controller is switched off, so it's stopped first, and every vibration ends by itself after 3 seconds unless it's asked
+  for again. macOS squares the strength, so WinLink sends the root. What really reaches the controller (strong and weak
+  motor in %, the 5th and 6th byte) is in the Bluetooth log:
+  `log stream --predicate 'process == "bluetoothd" AND eventMessage CONTAINS "Set report {"'`.
 - Responsive layout: a slimmer sidebar below 760 px, bottom bar below 480 px.
 - **The notch (`src/notch_mac.py`, Mac):** one hand-drawn panel. `Notch.wanted()` picks what it shows (drop cards, a
   pairing request, transfers, a message, or the two ears) from `App._notch_live()`; `NotchView` springs to that size

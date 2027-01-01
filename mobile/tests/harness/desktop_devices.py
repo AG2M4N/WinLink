@@ -138,6 +138,7 @@ check("unshared while in use: let go, and B says why", until(lambda: not use.run
 class RumblePads(FakePads):
     def __init__(self): super().__init__(); self.felt = []; self.slow = 0
     def rumbles(self, pid): return True
+    def battery(self, pid): return 5
     def rumble(self, pid, low, high): time.sleep(self.slow); self.felt.append((low, high))
 class RumbleVirtual(FakeVirtual):
     fn = None
@@ -150,7 +151,9 @@ v = FakeVirtual.made[-1] if until(lambda: "In use here" in use.status and FakeVi
 v.fn(200, 40)
 check("vibration comes back to A's controller", until(lambda: pads.felt[-1:] == [(200, 40)]), pads.felt)
 time.sleep(1.5)
-check("and is played once while it stays the same", pads.felt == [(200, 40)], pads.felt)
+check("and is asked for again while it goes on (a motor stops by itself otherwise)", set(pads.felt) == {(200, 40)} and len(pads.felt) in (2, 3), pads.felt)
+v.fn(0, 0); until(lambda: pads.felt[-1] == (0, 0)); n = len(pads.felt); time.sleep(1.5)
+check("but not once it's over", len(pads.felt) == n and pads.felt[-1] == (0, 0), pads.felt)
 pads.slow = 0.3; v.fn(10, 10); time.sleep(0.1)
 pads.state = {"b": gamepad.B, "a": [0, 0, 0, 0], "t": [0, 0]}
 check("a slow motor doesn't hold up the buttons", until(lambda: v.got[-1]["b"] == gamepad.B, 0.15), v.got[-1])
@@ -201,6 +204,7 @@ watch = gamepad.Use(B, pA, "x0", "Xbox controller", lambda u: None, virtual=Fals
 t = gamepad.Tester("A/x0", watch, show, lambda: None)
 check("the tester looks at A's controller", until(lambda: t.live and seen[-1] == ("A/x0", pads.state)), seen[-1])
 check("without one for games here", len(FakeVirtual.made) == made, len(FakeVirtual.made) - made)
+check("and knows how full its battery is", t.battery == 5, t.battery)
 t.shake(0, 200, seconds=0.2)
 check("A's controller vibrates for it", until(lambda: pads.felt[-2:] == [(0, 200), (0, 0)]), pads.felt)
 t.stop()
