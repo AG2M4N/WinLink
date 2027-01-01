@@ -22,6 +22,7 @@ import base64
 import errno
 import hashlib
 import hmac
+import ipaddress
 import json
 import logging
 import logging.handlers
@@ -229,6 +230,29 @@ def local_ipv4():
         return None
     finally:
         s.close()
+
+
+NOT_HOME = ("virtual", "tunnel", "tap-", "vpn", "tailscale", "wsl", "hotspotshield", "docker", "veth", "virbr", "br-", "wi-fi direct")
+
+
+def lan_broadcasts():
+    """The "to all" address of every home network this computer is on. One that passes its internet on over a cable is on two, and the
+    device at the other end of that cable should hear it as well."""
+    found = set()
+    try:
+        import ifaddr                            # (comes with zeroconf)
+        for card in ifaddr.get_adapters():
+            name = str(card.nice_name).lower()
+            if name.startswith(tuple(v for v in VIRTUAL_IFACES if v != "bridge")) or any(w in name for w in NOT_HOME):
+                continue
+            for ip in card.ips:
+                if ip.is_IPv4 and ip.network_prefix < 31 and addr_rank(ip.ip) == 0 and not tailnet.is_tailscale(ip.ip):
+                    net = ipaddress.ip_interface(f"{ip.ip}/{ip.network_prefix}").network
+                    if net.is_private:
+                        found.add(str(net.broadcast_address))
+    except Exception as e:  # noqa: BLE001  (somebody's odd network driver)
+        log.debug("network cards: %s", e)
+    return found
 
 
 # ---------------------------------------------------------------- settings
@@ -482,8 +506,11 @@ class Node:
             s6.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_MULTICAST_LOOP, 1)
         except OSError:
             pass
+        others, look = set(), 0.0
         while True:
-            targets = {"255.255.255.255"}
+            if time.monotonic() >= look:
+                others, look = lan_broadcasts(), time.monotonic() + 15
+            targets = {"255.255.255.255"} | others
             ip = local_ipv4()
             if ip and addr_rank(ip) == 0:
                 targets.add(".".join(ip.split(".")[:3] + ["255"]))

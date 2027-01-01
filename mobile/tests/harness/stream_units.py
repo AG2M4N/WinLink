@@ -76,6 +76,13 @@ with tempfile.TemporaryDirectory() as t:
     k.pause(True); k.refresh(); k.set_share(True); check("nothing starts it meanwhile", k.role is None and runs.count("server") == 1 and sent == ["join", "leave"], (runs, sent))
     k.pause(False); check("it closes: the other computer is asked again", sent[-1] == "join", sent); k.clients["b"].update(fp="ab" * 32); k.refresh(); check("and it goes on", k.role == "server" and runs[-1] == "server", runs)
     k.set_share(False); n = len(sent); k.pause(True); k.pause(False); check("somebody who doesn't share it notices nothing", len(sent) == n and k.role is None and not k.status, (sent, k.status))
+# ---- a computer on two home networks (one passes its internet on over a cable) announces itself on both
+import ifaddr, net, types
+was, IP = ifaddr.get_adapters, lambda ip, n, v4=True: types.SimpleNamespace(ip=ip, network_prefix=n, is_IPv4=v4)
+ifaddr.get_adapters = lambda *a: [types.SimpleNamespace(nice_name=n, ips=i) for n, i in (("Realtek PCIe GbE Family Controller", [IP("192.168.137.1", 24), IP(("fe80::1", 0, 7), 64, False)]), ("Intel(R) Wi-Fi 6E AX211", [IP("192.168.29.143", 24)]),
+    ("Tailscale Tunnel", [IP("100.85.222.76", 32)]), ("HotspotShield Network Adapter", [IP("10.9.1.4", 24)]), ("Hyper-V Virtual Ethernet Adapter", [IP("172.20.1.1", 20)]), ("Software Loopback Interface 1", [IP("127.0.0.1", 8)]), ("en7", [IP("10.0.4.9", 22)]), ("utun4", [IP("10.15.1.0", 22)]), ("eth5", [IP("81.2.69.142", 24)]))]
+check("it's heard on every home network, and on no other", net.lan_broadcasts() == {"192.168.137.255", "192.168.29.255", "10.0.7.255"}, net.lan_broadcasts()); ifaddr.get_adapters = was
+
 # ---- macOS's permission to record the screen: an entry from before the lasting signature is cleared out, once
 import stream_here as H
 was, did, may = (H.IS_MAC, H.run, H.mac_may), [], {"record": False, "control": True}
