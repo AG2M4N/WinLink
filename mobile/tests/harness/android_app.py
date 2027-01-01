@@ -225,7 +225,9 @@ if os.environ.get("WINLINK_STREAM"):
         check("its screen opens on the phone", until(front, 60), (pc("screen"), [n.text for n in screen()][:20])); right = until(colours, 40)
     check("with the picture that's on the computer", right); check("the computer says who's looking", "is looking at it" in pc("screen"), pc("screen"))
     time.sleep(6); check("it stays", front() and "is looking at it" in pc("screen"), pc("screen"))
-    for _ in range(2): sh("input swipe 2 500 620 500 120"); time.sleep(0.8)          # as a hand does it: in a full screen the first one only brings the bars back
+    for _ in range(6):                          # as a hand does it: in a full screen the first one only brings the bars back (and here everything is slow)
+        if not front(): break
+        sh("input swipe 2 500 620 500 120"); time.sleep(1)
     check("going back leaves it", until(lambda: not front(), 15) and wait("your computers", 15)); check("and the computer hears it", until(lambda: "is looking" not in pc("screen"), 20), pc("screen"))
     tap(wait("Screen", 10)); tap(wait("Its desktop", 8)); again = until(front, 60); time.sleep(4); pc("screen", "stop"); check("ended on the computer, it's gone here too, and says why", again and until(lambda: not front(), 15) and wait("closed on", 15)); picture("14-screen-ended")
     shown.kill()
