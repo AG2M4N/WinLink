@@ -87,6 +87,7 @@ class FakePads:
     def list(self): return [] if self.gone else [{"id": "x0", "name": "Xbox controller"}]
     def acquire(self, pid): self.held += 1
     def release(self, pid): self.held -= 1
+    def rumbles(self, pid): return False
     def read(self, pid): return None if self.gone else {"b": self.state["b"], "a": list(self.state["a"]), "t": list(self.state["t"])}
 pads = FakePads()
 users = []
@@ -125,7 +126,8 @@ unshared = {"Xbox controller"}
 A.on_pad = lambda peer, hdr, chan: gamepad.serve(peer, hdr, chan, pads, True, lambda pid, who: None,
                                                  shared=lambda name: name not in unshared)
 use = gamepad.Use(B, pA, "x0", "Xbox controller", lambda u: None)
-check("a controller that isn't shared is refused", until(lambda: not use.running) and "doesn't share that" in use.error, use.error)
+check("a controller that isn't shared is refused, and by whom", until(lambda: not use.running)
+      and use.error == f"{A.name} doesn't share that controller", use.error)
 unshared.clear()
 use = gamepad.Use(B, pA, "x0", "Xbox controller", lambda u: None)
 check("shared again: it can be used", until(lambda: "In use here" in use.status), use.status)
@@ -135,6 +137,7 @@ check("unshared while in use: let go, and B says why", until(lambda: not use.run
 # ---- vibration: B's game asks for it, A's real controller plays it
 class RumblePads(FakePads):
     def __init__(self): super().__init__(); self.felt = []; self.slow = 0
+    def rumbles(self, pid): return True
     def rumble(self, pid, low, high): time.sleep(self.slow); self.felt.append((low, high))
 class RumbleVirtual(FakeVirtual):
     fn = None
@@ -163,14 +166,55 @@ until(lambda: "In use here" in use.status); time.sleep(0.2)
 check("an owner that can't vibrate is never asked to", FakeVirtual.made[-1].fn is None and use.running, use.status)
 use.stop()
 gamepad.virtual_pad = FakeVirtual; pads = RumblePads()
+send_rumble, gamepad.Use._send_rumble = gamepad.Use._send_rumble, lambda self, chan: None
 use = gamepad.Use(B, pA, "x0", "Xbox controller", lambda u: None)
 until(lambda: "In use here" in use.status); time.sleep(6)
 pads.state = {"b": gamepad.X, "a": [0, 0, 0, 0], "t": [0, 0]}
 check("a user that never sends vibration keeps the controller", until(lambda: FakeVirtual.made[-1].got[-1]["b"] == gamepad.X)
       and use.running and pads.felt == [], (use.status, pads.felt))
 use.stop()
+gamepad.Use._send_rumble = send_rumble
 check("odd vibration values are cleaned or dropped", gamepad._clean_rumble({"rumble": [999, -5]}) == (255, 0)
       and all(gamepad._clean_rumble(m) is None for m in ({}, [], {"rumble": 5}, {"rumble": [1]}, {"rumble": ["x", 1]}, {"rumble": [1e999, 1]})))
+
+# ---- the tester: one controller, live on the page
+seen = []; changes = []
+def show(key, state): seen.append((key, state))
+pads = RumblePads()
+t = gamepad.Tester("here/x0", gamepad.Own(pads, "x0"), show, lambda: changes.append(1))
+check("the tester shows this computer's own controller", until(lambda: t.live and seen[-1:] == [("here/x0", pads.state)]) and pads.held == 1, seen[-1:])
+pads.state = {"b": gamepad.Y, "a": [0, 0, 1, -1], "t": [7, 0]}
+check("and every change", until(lambda: seen[-1][1] == pads.state), seen[-1])
+t.shake(255, 0, seconds=0.05)
+check("vibrates for a moment", pads.felt == [(255, 0), (0, 0)], pads.felt)
+pads.gone = True
+check("unplugged: it says so and waits", until(lambda: not t.live) and t.running and not t.error, t.error)
+pads.gone = False
+check("back: it carries on", until(lambda: t.live), t.live)
+t.stop()
+check("closed: it lets go", until(lambda: pads.held == 0), pads.held)
+n = len(seen); time.sleep(0.3)
+check("and stays quiet", len(seen) == n, len(seen) - n)
+
+made = len(FakeVirtual.made)
+watch = gamepad.Use(B, pA, "x0", "Xbox controller", lambda u: None, virtual=False)
+t = gamepad.Tester("A/x0", watch, show, lambda: None)
+check("the tester looks at A's controller", until(lambda: t.live and seen[-1] == ("A/x0", pads.state)), seen[-1])
+check("without one for games here", len(FakeVirtual.made) == made, len(FakeVirtual.made) - made)
+t.shake(0, 200, seconds=0.2)
+check("A's controller vibrates for it", until(lambda: pads.felt[-2:] == [(0, 200), (0, 0)]), pads.felt)
+t.stop()
+check("closed: A gets it back", until(lambda: pads.held == 0 and not watch.running), pads.held)
+
+use = gamepad.Use(B, pA, "x0", "Xbox controller", lambda u: None)
+until(lambda: "In use here" in use.status)
+t = gamepad.Tester("A/x0", use, show, lambda: None, ours=False)
+until(lambda: t.live); t.stop(); time.sleep(0.4)
+check("testing one in use here doesn't stop it", use.running and pads.held == 1, use.status)
+t = gamepad.Tester("A/x0", use, show, lambda: None, ours=False)
+until(lambda: t.live); pads.gone = True
+check("it ends: the tester says why", until(lambda: "unplugged" in t.error) and not t.live, t.error)
+pads.gone = False
 
 A.stop() if hasattr(A, "stop") else None
 print(f"\n{sum(results)}/{len(results)} passed")

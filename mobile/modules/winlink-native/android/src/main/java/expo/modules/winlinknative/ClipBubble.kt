@@ -3,6 +3,7 @@ package expo.modules.winlinknative
 import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
@@ -54,12 +55,12 @@ object ClipBubble {
     val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     val v = TextView(ctx).apply {
       text = "💻  Send to PC"
-      setTextColor(Color.WHITE)
+      setTextColor(Color.parseColor("#0E0E0E"))
+      setTypeface(typeface, Typeface.BOLD)
       setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
       setPadding(dp(ctx, 18f), dp(ctx, 11f), dp(ctx, 18f), dp(ctx, 11f))
       background = GradientDrawable().apply {
-        cornerRadius = dp(ctx, 24f).toFloat()
-        setColor(Color.parseColor("#2563EB"))
+        setColor(Color.parseColor("#F7EB67"))        // the app's yellow (App.tsx)
       }
       elevation = dp(ctx, 6f).toFloat()
       contentDescription = "Send what you copied to your computers"

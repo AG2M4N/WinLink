@@ -6,7 +6,9 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0E0E0E",
+    "primaryColor": "#0E0E0E",
     "ios": {
       "bundleIdentifier": "local.winlink",
       "supportsTablet": true,
@@ -26,8 +28,9 @@
     "android": {
       "package": "local.winlink",
       "adaptiveIcon": {
-        "backgroundColor": "#F4F4F2",
-        "foregroundImage": "./assets/android-icon-foreground.png"
+        "backgroundColor": "#0E0E0E",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
       "permissions": [
@@ -46,6 +49,7 @@
     "plugins": [
       "expo-sharing",
       "expo-secure-store",
+      "./plugins/black-theme",
       [
         "expo-share-intent",
         {

@@ -424,6 +424,22 @@ class Api(metaclass=_SafeMethods):
     def pad_stop(self, key):
         self._app.pad_stop(str(key))
 
+    def pad_test(self, key):
+        self._app.pad_test(str(key))
+
+    def pad_test_stop(self):
+        self._app.pad_test_stop()
+
+    def pad_shake(self, low, high):
+        """The tester's vibration buttons (returns when it's over)."""
+        tester = self._app.tester
+        if tester is not None:
+            try:
+                tester.shake(int(low), int(high))
+            except OSError as e:
+                net.log.info("controller vibration: %s", e)
+                self._app.toast("This controller didn't vibrate. Details are on the Activity page.")
+
     def pad_driver(self):
         try:
             gamepad.install_driver()
@@ -545,8 +561,10 @@ class App:
         self.printers_here = []            # [{"name", "default"}]
         self.pads = gamepad.reader()       # this computer's controllers (None: can't read them here)
         self.pads_here = []                # [{"id", "name"}]
-        self.pad_users = {}                # our controller id -> name of the device using it
+        self.pad_users = {}                # our controller id -> names of the devices using it
         self.pad_uses = {}                 # "peer id/pad id" -> gamepad.Use (another computer's, used here)
+        self.tester = None                 # gamepad.Tester: the controller shown live on the Controllers page
+        self.tester_lock = threading.Lock()
         self.print_pending = None          # a document waiting for a printer to be picked ("Print with WinLink")
         self.print_status = ""
         self.node.on_print = self._print_in
@@ -559,7 +577,8 @@ class App:
             page = f.read()
         self.window = webview.create_window(
             "WinLink", html=page, js_api=Api(self), width=940, height=660, min_size=(780, 540),
-            background_color="#F4F4F2", text_select=False, hidden=self.hidden)
+            background_color="#0E0E0E", text_select=False, hidden=self.hidden)
+        self.window.events.before_show += self._black_frame
         self.window.events.loaded += self._on_loaded
         self.window.events.minimized += self._minimized
         # Quit as soon as the window is asked to close. Waiting for the web view to tear itself down
@@ -646,6 +665,28 @@ class App:
         logging.shutdown()                       # flush the log file
         os._exit(0)
 
+    def _black_frame(self):
+        """The page is black whatever theme the computer uses, so the title bar is too. (Called on the
+        window system's own thread, before the window shows.)"""
+        frame = self.window.native
+        try:
+            if IS_MAC:
+                from AppKit import NSAppearance, NSColor
+                frame.setAppearance_(NSAppearance.appearanceNamed_("NSAppearanceNameDarkAqua"))
+                frame.setTitlebarAppearsTransparent_(True)
+                frame.contentView().superview().subviews().lastObject().setBackgroundColor_(NSColor.clearColor())
+            elif IS_WIN:
+                import ctypes
+                for attr, value in ((20, 1), (35, 0x0E0E0E), (36, 0xFFFFFF)):     # dark buttons; Windows 11: colours
+                    ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                        frame.Handle.ToInt32(), attr, ctypes.byref(ctypes.c_int(value)), 4)
+                frame.is_dark_theme = lambda: True       # pywebview asks again when the computer's theme changes
+            else:
+                from gi.repository import Gtk
+                Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme", True)
+        except Exception as e:  # noqa: BLE001  (only its colour)
+            net.log.debug("title bar: %s", e)
+
     def _on_loaded(self):
         try:
             self.window.dom.document.events.drop += DOMEventHandler(self._dropped, True, True)
@@ -706,6 +747,7 @@ class App:
 
     def hide_to_tray(self):
         self.in_tray = True
+        self.pad_test_stop()
         try:
             self.window.hide()
         except Exception:  # noqa: BLE001
@@ -798,10 +840,11 @@ class App:
 
     def _pad_in(self, peer, hdr, chan):
         def changed(pid, who):
+            users = self.pad_users.setdefault(pid, [])
             if who:
-                self.pad_users[pid] = who
-            else:
-                self.pad_users.pop(pid, None)
+                users.append(who)
+            elif peer.name in users:
+                users.remove(peer.name)
             self.dirty.set()
         gamepad.serve(peer, hdr, chan, self.pads, bool(self.settings["share_pads"]), changed,
                       shared=lambda name: self.settings["share_pads"] and name not in self.settings["unshared_pads"])
@@ -838,13 +881,57 @@ class App:
         if old is not None and old.running:
             return
         self.pad_uses[key] = gamepad.Use(self.node, peer, pad_id, pad["name"], lambda _u: self.dirty.set())
+        if self.tester is not None and self.tester.key == key:
+            self.pad_test(key)                   # show what games here get from now on
         self.dirty.set()
 
     def pad_stop(self, key):
         use = self.pad_uses.pop(key, None)
+        if self.tester is not None and self.tester.key == key and self.tester.source is use:
+            self.pad_test_stop()
         if use is not None:
             use.stop()
         self.dirty.set()
+
+    # ---- the tester: one controller shown live on the Controllers page
+    def pad_test(self, key):
+        """Show a controller: this computer's own ("here/<id>"), or another computer's ("<device>/<id>"), as
+        it arrives here if it's in use, else only looked at (games here don't see it, no driver needed)."""
+        owner, _, pad_id = key.rpartition("/")
+        with self.tester_lock:
+            self._end_test()
+            if self.in_tray:                     # nobody would see it
+                return
+            if owner == "here":
+                if self.pads is None or not any(p["id"] == pad_id for p in self.pads_here):
+                    return
+                source, ours = gamepad.Own(self.pads, pad_id), True
+            else:
+                use = self.pad_uses.get(key)
+                peer = self.node.peers.get(owner)
+                pad = next((p for p in (peer.shared["pads"] if peer else []) if p["id"] == pad_id), None)
+                if use is not None and use.running:
+                    source, ours = use, False
+                elif pad is not None:
+                    source, ours = gamepad.Use(self.node, peer, pad_id, pad["name"],
+                                               lambda _u: self.dirty.set(), virtual=False), True
+                else:
+                    return
+            self.tester = gamepad.Tester(key, source, self._show_pad, self.dirty.set, ours)
+        self.dirty.set()
+
+    def pad_test_stop(self):
+        with self.tester_lock:
+            self._end_test()
+        self.dirty.set()
+
+    def _end_test(self):
+        if self.tester is not None:
+            self.tester.stop()
+            self.tester = None
+
+    def _show_pad(self, key, state):
+        self.js(f"winlink.pad({json.dumps(key)}, {json.dumps(state)})")
 
     def _devices_state(self):
         can_use, why_not = gamepad.can_receive()
@@ -862,12 +949,15 @@ class App:
         for key, use in list(self.pad_uses.items()):          # used, but its computer has gone
             if not use.running and not any(x["key"] == key for x in pads):
                 self.pad_uses.pop(key, None)
+        t = self.tester
         return {
+            "test": None if t is None else {"key": t.key, "live": t.live, "error": t.error,
+                                            "rumble": t.source.can_rumble},
             "printers": printers, "pads": pads,
             "can_use_pads": can_use, "pads_why_not": why_not,
             "here": {"printers": [{**p, "shared": p["name"] not in self.settings["unshared_printers"]}
                                   for p in self.printers_here],
-                     "pads": [{**p, "used_by": self.pad_users.get(p["id"]),
+                     "pads": [{**p, "key": f"here/{p['id']}", "used_by": ", ".join(self.pad_users.get(p["id"], [])),
                                "shared": p["name"] not in self.settings["unshared_pads"]} for p in self.pads_here],
                      "can_read_pads": self.pads is not None},
             "share_printers": bool(self.settings["share_printers"]), "share_pads": bool(self.settings["share_pads"]),

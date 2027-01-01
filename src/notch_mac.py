@@ -65,14 +65,14 @@ def mix(c1, c2, t):
 
 
 INK = (0, 0, 0)
-CARD = (30, 30, 33)
-CARD_ON = (58, 98, 148)             # WinLink's blue, lit: the device a drop will go to
-LIT_EDGE = (150, 190, 238)
-LIT_GLOW = (80, 135, 205)
+CARD = (28, 28, 28)                 # the colours of the window (webui/index.html)
+CARD_ON = (86, 79, 214)             # indigo, lit: the device a drop will go to
+LIT_EDGE = (247, 235, 103)          # with a yellow edge
+LIT_GLOW = (86, 79, 214)
 TEXT = (238, 238, 240)
-TEXT_2 = (146, 146, 152)
-GOOD = (128, 186, 150)
-BAD = (214, 140, 120)
+TEXT_2 = (160, 160, 160)
+GOOD = (134, 191, 142)
+BAD = (229, 146, 168)
 
 
 def col(c, a=1.0):
@@ -382,10 +382,10 @@ class NotchView(NSView):
             grow = 3 * g                                 # the lit card lifts slightly
             rr = NSMakeRect(rect.origin.x - grow, rect.origin.y + slide - grow,
                             rect.size.width + 2 * grow, rect.size.height + 2 * grow)
-            box = NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(rr, 14, 14)
+            box = NSBezierPath.bezierPathWithRect_(rr)
             ctx = NSGraphicsContext.currentContext()
             ctx.saveGraphicsState()
-            if g > 0.01:                                 # soft blue glow around the lit card
+            if g > 0.01:                                 # soft glow around the lit card
                 glow = NSShadow.alloc().init()
                 glow.setShadowColor_(col(LIT_GLOW, 0.75 * g * a))
                 glow.setShadowBlurRadius_(16 * g)
@@ -394,7 +394,7 @@ class NotchView(NSView):
             col(mix(CARD, CARD_ON, g), a).setFill()
             box.fill()
             ctx.restoreGraphicsState()
-            col(mix((60, 60, 66), LIT_EDGE, g), (0.5 + 0.5 * g) * a).setStroke()
+            col(mix((62, 62, 62), LIT_EDGE, g), (0.5 + 0.5 * g) * a).setStroke()
             box.setLineWidth_(1.0 + 0.5 * g)
             box.stroke()
             ix = rr.origin.x + CARD_PAD
@@ -403,7 +403,7 @@ class NotchView(NSView):
                         bg=col(mix(CARD, CARD_ON, g)))
             tx = ix + 22 + 11
             name = text_obj(c["label"], 13, col(mix(TEXT, (255, 255, 255), g), a), 0.23 + 0.07 * g)
-            sub = text_obj(os_label(c["kind"], devices), 11, col(mix(TEXT_2, (210, 226, 246), g), a))
+            sub = text_obj(os_label(c["kind"], devices), 11, col(mix(TEXT_2, (224, 223, 250), g), a))
             name.drawAtPoint_((tx, cy - 17))
             sub.drawAtPoint_((tx, cy + 1))
 

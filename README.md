@@ -33,6 +33,7 @@ addresses to type. Everything goes directly between your own devices, encrypted.
 - ⌨️ **One keyboard and mouse** across Mac, Windows, Linux and Android phones: move the pointer off one screen onto the next.
 - 📁 **Files and folders** in any direction, with resume if the connection drops.
 - 🔊 **Sound anywhere:** play one device's sound on another.
+- 🎮 **Game controllers:** use a controller on another computer, with vibration, and test every button.
 - 🌍 **From anywhere:** at home on Wi‑Fi, or across the internet with built-in Tailscale.
 - 🔒 **Private:** paired with a 4-digit code, encrypted end to end, no cloud.
 
@@ -94,7 +95,7 @@ Click a feature for how it works.
 <summary>📋 <b>Clipboard</b>: copy on one device, paste on the others</summary>
 <br>
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/clipboard-dark.png"><img src="docs/screenshots/clipboard-light.png" width="680" alt="Clipboard page with history"></picture></p>
+<p align="center"><img src="docs/screenshots/clipboard.png" width="680" alt="Clipboard page with history"></p>
 
 - **Text and pictures** just appear on your other devices, with nothing to press. Pictures paste into any
   Windows app (Paint, Word, Outlook…), and go both ways with the Android app.
@@ -122,7 +123,7 @@ Click a feature for how it works.
 <table>
   <tr>
     <td width="36%" align="center">
-      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-clipboard-setup-dark.png"><img src="docs/screenshots/phone-clipboard-setup-light.png" width="240" alt="The setup steps in the Android app's Clipboard tab, with the adb command"></picture>
+      <img src="docs/screenshots/phone-clipboard-setup.png" width="240" alt="The setup steps in the Android app's Clipboard tab, with the adb command">
     </td>
     <td>
 
@@ -195,7 +196,7 @@ and paste it on your computer.
 <table>
   <tr>
     <td width="36%" align="center">
-      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-trackpad-dark.png"><img src="docs/screenshots/phone-trackpad-light.png" width="240" alt="The Trackpad tab controlling Studio PC"></picture>
+      <img src="docs/screenshots/phone-trackpad.png" width="240" alt="The Trackpad tab controlling Studio PC">
     </td>
     <td>
 
@@ -222,7 +223,7 @@ under *Accessibility*. On Linux it works on Wayland and X11.
 <summary>⌨️ <b>One keyboard and mouse</b>: move off one screen onto the next, Mac, Windows and Linux</summary>
 <br>
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/keyboard-mouse-dark.png"><img src="docs/screenshots/keyboard-mouse-light.png" width="640" alt="Keyboard and mouse: screens arranged like on the desk"></picture></p>
+<p align="center"><img src="docs/screenshots/keyboard-mouse.png" width="640" alt="Keyboard and mouse: screens arranged like on the desk"></p>
 
 1. On the computer whose keyboard and mouse you want to use: **Devices → Keyboard and mouse → Share this
    computer's keyboard and mouse**.
@@ -291,7 +292,7 @@ It needs **WinLink Full** on the phone (`WinLink-Full.apk`) and keyboard and mou
 <summary>📁 <b>Files and folders</b>: send anything, in any direction</summary>
 <br>
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/files-dark.png"><img src="docs/screenshots/files-light.png" width="640" alt="Files: transfers with progress"></picture></p>
+<p align="center"><img src="docs/screenshots/files.png" width="640" alt="Files: transfers with progress"></p>
 
 - **Mac, Windows and Linux app:** drop files on the window; on a Mac, drop them on the notch; on Windows,
   right-click → *Send to → WinLink*; on Linux, from Files, Dolphin or Nemo.
@@ -305,7 +306,7 @@ It needs **WinLink Full** on the phone (`WinLink-Full.apk`) and keyboard and mou
 <summary>🔊 <b>Sound anywhere</b>: play one device's sound on another</summary>
 <br>
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/sound-dark.png"><img src="docs/screenshots/sound-light.png" width="640" alt="Sound: sharing and playing"></picture></p>
+<p align="center"><img src="docs/screenshots/sound.png" width="640" alt="Sound: sharing and playing"></p>
 
 On the device whose sound you want elsewhere: **Sound → Share sound**, then pick where it plays. Works
 between any of the apps, the Android app included.
@@ -313,6 +314,22 @@ between any of the apps, the Android app included.
 - **At home:** lossless, about 20–50 ms behind (fine for videos).
 - **Away from home:** compressed with Opus so it stays smooth on mobile data.
 - **Delay:** *Auto* by default, or pick from *Lowest* to *Smooth*.
+
+</details>
+
+<details>
+<summary>🎮 <b>Game controllers</b>: play on another computer, and test that every button works</summary>
+<br>
+
+<p align="center"><img src="docs/screenshots/controllers.png" width="640" alt="The Controllers page: a controller shown live, with a value for every button, both sticks and vibration"></p>
+
+- **Test it:** open **Controllers** and press something. Buttons light up, triggers and sticks show their values, and
+  the vibration buttons shake the real controller. It counts what you've tried, so you know when everything works.
+- **Use it on another computer:** on the computer with the controller, turn on **Share this computer's controllers**.
+  On the one with the game, press **Use here**: games see an Xbox controller. **Test** there shows what arrives.
+- Xbox, PlayStation, Switch Pro and most others work. The game can run on **Windows** (WinLink offers a small driver, once)
+  or **Linux**; a Mac can share its controllers, but macOS doesn't let apps add one.
+- **Vibration** comes back to the real controller when the game runs on Windows and the controller is on a Mac or Windows PC.
 
 </details>
 
@@ -345,8 +362,8 @@ interrupting anything.
 
 <table>
   <tr>
-    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-dark.png"><img src="docs/screenshots/settings-light.png" alt="Settings"></picture></td>
-    <td width="50%" align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/small-window-dark.png"><img src="docs/screenshots/small-window-light.png" width="200" alt="A narrow window: the pages move to a bar along the bottom"></picture></td>
+    <td width="50%"><img src="docs/screenshots/settings.png" alt="Settings"></td>
+    <td width="50%" align="center"><img src="docs/screenshots/small-window.png" width="200" alt="A narrow window: the pages move to a bar along the bottom"></td>
   </tr>
 </table>
 
@@ -362,9 +379,9 @@ interrupting anything.
 
 <table>
   <tr>
-    <td width="33%" align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-devices-dark.png"><img src="docs/screenshots/phone-devices-light.png" width="220" alt="Devices tab"></picture><br><b>Devices</b></td>
-    <td width="33%" align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-trackpad-dark.png"><img src="docs/screenshots/phone-trackpad-light.png" width="220" alt="Trackpad tab"></picture><br><b>Trackpad</b></td>
-    <td width="33%" align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-clipboard-dark.png"><img src="docs/screenshots/phone-clipboard-light.png" width="220" alt="Clipboard tab"></picture><br><b>Clipboard</b></td>
+    <td width="33%" align="center"><img src="docs/screenshots/phone-devices.png" width="220" alt="Devices tab"><br><b>Devices</b></td>
+    <td width="33%" align="center"><img src="docs/screenshots/phone-trackpad.png" width="220" alt="Trackpad tab"><br><b>Trackpad</b></td>
+    <td width="33%" align="center"><img src="docs/screenshots/phone-clipboard.png" width="220" alt="Clipboard tab"><br><b>Clipboard</b></td>
   </tr>
 </table>
 

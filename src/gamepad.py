@@ -22,6 +22,9 @@ The state travels as XInput's layout, whatever the controller ("pad" connection,
   user  -> {"rumble": [low, high]} (0..255: the big and the small motor) when the game changes the
            vibration, and every second; only if the owner said "rumble" (older versions don't, and
            never read). Played by Windows and Mac owners, reported by Windows' virtual controller.
+
+The tester (the Controllers page) shows one controller live: this computer's own (Own), or another
+computer's as it arrives here (Use, with or without a virtual controller).
 """
 
 import ctypes
@@ -37,6 +40,7 @@ import time
 log = logging.getLogger("winlink")
 
 RATE = 250                  # state checks per second while a controller is in use
+TEST_RATE = 60              # and while it's shown in the tester
 KEEPALIVE = 1.0
 NAME = "WinLink controller"  # our virtual controllers (never offered back)
 
@@ -83,10 +87,10 @@ class _Windows:
             raise OSError("XInput isn't available")
 
     def list(self):
-        out = []
+        out, ours = [], _ViGEm.slots()
         for i in range(4):
             s = self.STATE()
-            if self.x.XInputGetState(i, ctypes.byref(s)) == 0:
+            if i not in ours and self.x.XInputGetState(i, ctypes.byref(s)) == 0:
                 out.append({"id": f"x{i}", "name": f"Xbox controller {i + 1}" if i else "Xbox controller"})
         return out
 
@@ -97,6 +101,9 @@ class _Windows:
         g = s.Gamepad
         return {"b": g.wButtons, "a": [g.sThumbLX, g.sThumbLY, g.sThumbRX, g.sThumbRY],
                 "t": [g.bLeftTrigger, g.bRightTrigger]}
+
+    def rumbles(self, pid):
+        return True
 
     def rumble(self, pid, low, high):
         v = self.VIBRATION(low * 257, high * 257)
@@ -157,8 +164,13 @@ class _Mac:
 
     def __init__(self):
         import GameController
+        import objc
         self.GC = GameController
+        # Reading happens on threads of ours, hundreds of times a second for as long as a game lasts:
+        # without a pool, the objects macOS hands back pile up until the thread ends (180 MB an hour).
+        self.pool = objc.autorelease_pool
         self.motors = {}           # controller id -> its [big, small] _MacMotor (or one for both)
+        self.motors_lock = threading.RLock()    # another computer's game and the tester may both ask
         try:
             GameController.GCController.setShouldMonitorBackgroundEvents_(True)
         except AttributeError:
@@ -167,14 +179,22 @@ class _Mac:
     def _pads(self):
         return [c for c in (self.GC.GCController.controllers() or []) if c.extendedGamepad() is not None]
 
+    @staticmethod
+    def _name(c):
+        """What it calls itself ("DualSense Wireless Controller"); an Xbox controller may not say, but
+        macOS knows the kind ("Xbox One")."""
+        kind = str(c.productCategory() or "").strip()
+        return str(c.vendorName() or "").strip() or (f"{kind} controller" if kind else "Controller")
+
     def list(self):
-        out = []
-        for i, c in enumerate(self._pads()):
-            name = str(c.vendorName() or "Controller")
-            out.append({"id": f"m{i}", "name": name})
-        return out
+        with self.pool():
+            return [{"id": f"m{i}", "name": self._name(c)} for i, c in enumerate(self._pads())]
 
     def read(self, pid):
+        with self.pool():
+            return self._read(pid)
+
+    def _read(self, pid):
         pads = self._pads()
         i = int(pid[1:])
         if i >= len(pads):
@@ -205,7 +225,16 @@ class _Mac:
             sides = [self.GC.GCHapticsLocalityDefault]
         return [_MacMotor(haptics, side) for side in sides]
 
+    def rumbles(self, pid):
+        with self.pool():
+            pads, i = self._pads(), int(pid[1:])
+            return i < len(pads) and hasattr(pads[i], "haptics") and pads[i].haptics() is not None
+
     def rumble(self, pid, low, high):
+        with self.motors_lock, self.pool():
+            self._rumble(pid, low, high)
+
+    def _rumble(self, pid, low, high):
         for again in (True, False):
             try:
                 if pid not in self.motors:
@@ -222,8 +251,9 @@ class _Mac:
                     raise
 
     def _close_motors(self, pid):
-        for motor in self.motors.pop(pid, []):
-            motor.close()
+        with self.motors_lock:
+            for motor in self.motors.pop(pid, []):
+                motor.close()
 
     def acquire(self, pid):
         pass
@@ -301,7 +331,7 @@ class _Linux:
     def acquire(self, pid):
         path = "/dev/input/event" + pid[1:]
         u = self.users.get(path)
-        if u is None:
+        if u is None or not u["alive"]:        # (or let go of, and its reader hasn't noticed yet)
             u = self.users[path] = {"state": {"b": 0, "a": [0, 0, 0, 0], "t": [0, 0]}, "alive": True, "count": 0}
             threading.Thread(target=self._pump, args=(path, u), daemon=True, name="controller").start()
         u["count"] += 1
@@ -319,6 +349,7 @@ class _Linux:
         except OSError as e:
             log.info("controller %s: %s", path, e)
             u["alive"] = False
+            self._forget(path, u)
             return
         try:
             ranges = self._ranges(fd)
@@ -349,7 +380,14 @@ class _Linux:
         finally:
             u["alive"] = False
             os.close(fd)
-            self.users.pop(path, None)
+            self._forget(path, u)
+
+    def _forget(self, path, u):
+        if self.users.get(path) is u:          # not a newer reader's
+            del self.users[path]
+
+    def rumbles(self, pid):
+        return False                           # not yet (needs the kernel's force feedback)
 
     def release(self, pid):
         u = self.users.get("/dev/input/event" + pid[1:])
@@ -387,6 +425,19 @@ class _ViGEm:
 
     _client = None
     _lock = threading.Lock()
+    _live = []                      # the virtual controllers in use now
+
+    @classmethod
+    def slots(cls):
+        """The XInput slots our virtual controllers took: XInput can't tell them from real ones, and
+        sharing one back (or testing it as this computer's) would only confuse."""
+        out = set()
+        with cls._lock:
+            for pad in cls._live:
+                i = ctypes.c_ulong(99)
+                if pad.lib.vigem_target_x360_get_user_index(pad.client, pad.target, ctypes.byref(i)) == 0x20000000:
+                    out.add(i.value)
+        return out
 
     @classmethod
     def _dll(cls):
@@ -399,6 +450,8 @@ class _ViGEm:
                                 ("vigem_target_x360_register_notification", ctypes.c_uint,
                                  [ctypes.c_void_p, ctypes.c_void_p, cls.NOTIFY, ctypes.c_void_p]),
                                 ("vigem_target_x360_unregister_notification", None, [ctypes.c_void_p]),
+                                ("vigem_target_x360_get_user_index", ctypes.c_uint,
+                                 [ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]),
                                 ("vigem_target_remove", ctypes.c_uint, [ctypes.c_void_p, ctypes.c_void_p]),
                                 ("vigem_target_free", None, [ctypes.c_void_p])):
             fn = getattr(lib, name)
@@ -420,6 +473,8 @@ class _ViGEm:
             self.lib.vigem_target_free(self.target)
             raise OSError("ViGEmBus couldn't add a controller")
         self._notify = None
+        with self._lock:
+            self._live.append(self)
 
     def on_rumble(self, fn):
         """fn(low, high), 0..255, when a game changes the vibration (on ViGEm's own thread)."""
@@ -434,6 +489,8 @@ class _ViGEm:
             s["b"] & 0xFFFF, t[0], t[1], a[0], a[1], a[2], a[3]))
 
     def close(self):
+        with self._lock:
+            self._live.remove(self)
         if self._notify is not None:
             self.lib.vigem_target_x360_unregister_notification(self.target)
         self.lib.vigem_target_remove(self.client, self.target)
@@ -604,7 +661,7 @@ def serve(peer, hdr, chan, pads, enabled, on_change, shared=lambda name: True):
     if not shared(known[pid]):
         chan.send_json({"ok": False, "error": "this computer doesn't share that controller"})
         return
-    can_rumble = hasattr(pads, "rumble")
+    can_rumble = pads.rumbles(pid)
     chan.send_json({"ok": True, "name": known[pid], "rumble": can_rumble})
     pads.acquire(pid)
     log.info("controller %s now used on %s", known[pid], peer.name)
@@ -638,10 +695,14 @@ def serve(peer, hdr, chan, pads, enabled, on_change, shared=lambda name: True):
 
 # ================================================================ the user's side: a controller from another computer
 class Use:
-    """Use another computer's controller here, through a virtual one, until stop()."""
+    """Use another computer's controller here, through a virtual one, until stop(). The tester can
+    also just look at it (virtual=False): games here don't see it then, and no driver is needed."""
 
-    def __init__(self, node, peer, pid, name, on_state):
+    def __init__(self, node, peer, pid, name, on_state, virtual=True):
         self.node, self.peer, self.pid, self.name = node, peer, pid, name
+        self.virtual = virtual
+        self.state = None                   # the latest that arrived
+        self.can_rumble = False             # the owner can make it vibrate
         self.on_state = on_state            # on_state(self) when the status changes
         self.status = "Connecting…"
         self.error = ""
@@ -667,7 +728,11 @@ class Use:
         self.status, self.error = status, error
         self.on_state(self)
 
-    def _on_rumble(self, low, high):
+    def read(self):
+        return self.state
+
+    def play(self, low, high):
+        """Make the real controller vibrate (0..255: the big and the small motor)."""
         self.rumble = (low, high)
         self.rumble_new.set()
 
@@ -685,15 +750,19 @@ class Use:
     def _run(self):
         pad = None
         try:
-            pad = virtual_pad()
+            if self.virtual:
+                pad = virtual_pad()
             chan = self.chan = self.node.dial(self.peer, "pad")
             chan.settimeout(10)
             chan.send_json({"pad": self.pid})
             reply = chan.recv_json()
             if not reply.get("ok"):
-                raise OSError(str(reply.get("error") or "it said no")[:200])
-            if reply.get("rumble") is True and hasattr(pad, "on_rumble"):
-                pad.on_rumble(self._on_rumble)
+                raise OSError(str(reply.get("error") or "this computer said no")[:200]
+                              .replace("this computer", self.peer.name, 1))
+            self.can_rumble = reply.get("rumble") is True
+            if self.can_rumble:
+                if hasattr(pad, "on_rumble"):
+                    pad.on_rumble(self.play)
                 threading.Thread(target=self._send_rumble, args=(chan,), daemon=True, name="controller rumble").start()
             self._set(f"In use here, from {self.peer.name}")
             chan.settimeout(5)                      # the owner sends at least every second
@@ -707,14 +776,16 @@ class Use:
                                   else f"it was unplugged from {self.peer.name}")
                 s = _clean_state(msg)
                 if s is not None:
-                    pad.update(s)
+                    self.state = s
+                    if pad is not None:
+                        pad.update(s)
             self._set("Stopped")
         except NeedsDriver as e:
             self._set("Needs the controller driver", str(e))
         except Exception as e:  # noqa: BLE001
             if self.running:
                 log.info("controller from %s: %s", self.peer.name, e)
-                self._set("Stopped", str(e))
+                self._set("Stopped", f"{self.peer.name} stopped answering" if isinstance(e, TimeoutError) else str(e))
             else:
                 self._set("Stopped")
         finally:
@@ -730,6 +801,89 @@ class Use:
                     self.chan.close()
                 except OSError:
                     pass
+
+
+# ================================================================ the tester: one controller, live on the page
+class Own:
+    """One of this computer's controllers, for the tester (another computer's is a Use)."""
+    error = ""
+
+    def __init__(self, pads, pid):
+        self.pads, self.pid = pads, pid
+        self.running = True
+        self.can_rumble = pads.rumbles(pid)
+        pads.acquire(pid)
+
+    def read(self):
+        return self.pads.read(self.pid)
+
+    def again(self):
+        """It was unplugged or switched off: take it again once it's back."""
+        if any(p["id"] == self.pid for p in self.pads.list()):
+            self.pads.release(self.pid)
+            self.pads.acquire(self.pid)
+            self.can_rumble = self.pads.rumbles(self.pid)
+
+    def play(self, low, high):
+        self.pads.rumble(self.pid, low, high)
+
+    def stop(self):
+        self.running = False
+        self.pads.release(self.pid)
+
+
+class Tester:
+    """Gives show(key, state) what a controller does, as it changes, until stop(). source: an Own or a
+    Use; ours: stop it too when done (False: it's in use here, and stays so)."""
+
+    def __init__(self, key, source, show, on_change, ours=True):
+        self.key, self.source, self.ours = key, source, ours
+        self.show, self.on_change = show, on_change
+        self.running = True
+        self.live = False                   # it's there and sending
+        self.error = ""                     # why it ended by itself
+        self.shakes = 0
+        threading.Thread(target=self._run, daemon=True, name="controller tester").start()
+
+    def _run(self):
+        last, sent_at = None, 0.0
+        try:
+            while self.running and self.source.running:
+                s = self.source.read()
+                now = time.monotonic()
+                if (s is not None) != self.live:
+                    self.live, last = s is not None, None
+                    self.on_change()
+                if s is None:
+                    time.sleep(0.5)                    # still connecting, or unplugged: it may come back
+                    if hasattr(self.source, "again") and self.running:
+                        self.source.again()
+                    continue
+                if s != last or now - sent_at > KEEPALIVE:
+                    self.show(self.key, s)
+                    last, sent_at = s, now
+                time.sleep(1 / TEST_RATE)
+        except Exception as e:  # noqa: BLE001  (say why instead of freezing on the last picture)
+            log.info("controller tester: %s", e)
+            self.error = str(e) or type(e).__name__
+        if self.running:                               # it ended by itself
+            self.error = self.error or self.source.error or "It stopped."
+        self.live = False
+        self.on_change()
+        if self.ours:
+            self.source.stop()
+
+    def shake(self, low, high, seconds=0.6):
+        """Vibrate for a moment (blocks that long; a newer shake takes over)."""
+        self.shakes += 1
+        mine = self.shakes
+        self.source.play(low, high)
+        time.sleep(seconds)
+        if mine == self.shakes:
+            self.source.play(0, 0)
+
+    def stop(self):
+        self.running = False
 
 
 def _clean_state(msg):

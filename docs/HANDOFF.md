@@ -126,7 +126,14 @@ Three releases came out of it: [2026.11.9](https://github.com/AG2M4N/WinLink/rel
 - `clip_mac.py` reads JPEG, HEIC or any NSImage (iPhone photos through Universal Clipboard) and sends PNG.
 
 ### 2.5 Window (`src/webui/index.html`)
-- Responsive layout: icon sidebar below 760 px, bottom bar below 480 px.
+- **Look:** black whatever theme the computer uses (the title bar too: `App._black_frame`), flat blocks in a few
+  bold colours, and one yellow for the thing to press. The colours are the variables at the top of the page; the phone
+  has the same ones at the top of `mobile/App.tsx`, the notch in `src/notch_mac.py`, Android's own dialogs and launch
+  screen in `mobile/plugins/black-theme.js`. The drawings are made in the page (`iso`, `box`, `ART`); the phone's
+  `assets/art/*.png` are pictures of them.
+- **Controllers page:** the tester. `gamepad.Tester` reads one controller 60 times a second, only while the page is
+  looked at, and `onPad` draws it. Another computer's controller can be tested without using it (`Use(virtual=False)`).
+- Responsive layout: a slimmer sidebar below 760 px, bottom bar below 480 px.
 - The keyboard-and-mouse arrangement scales (`putAt`).
 - The KVM tile shows a short status, with notes underneath.
 - The *Detailed logging* switch layout is fixed, and there's a *Work over admin windows* row.
