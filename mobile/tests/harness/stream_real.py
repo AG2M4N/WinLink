@@ -58,7 +58,7 @@ try:
     env = {"DISPLAY": VIEW, "SDL_VIDEODRIVER": "x11"} if VIEW else {}
     if VIEW: os.environ["QT_QPA_PLATFORM"] = "xcb"
     check("Moonlight says what it can do", {"resolution", "fps", "bitrate", "video-codec", "yuv444"} <= view.options, sorted(view.options)[:8])
-    view.remember([{"id": info["id"], "name": "ZZ Test PC", "address": "127.0.0.1", "port": host.port, "cert": cert}])
+    view.remember([{"id": info["id"], "name": "ZZ Test PC", "address": "127.0.0.1", "port": host.port, "cert": cert}], simple=IS_MAC)              # (GitHub's Macs only pretend to have a graphics chip)
     want = {"w": 1280, "h": 720, "hz": 60, "kbit": 12000, "window": not VIEW}
     began = time.time(); view.start(at, "Desktop", want, env)
     check("the stream starts", until(lambda: view.report().get("picture"), 40), (f"{time.time() - began:.1f} s", view.report())); time.sleep(6)
@@ -86,7 +86,7 @@ finally:
     picture.kill()
     if view is not None: view.stop()
     host.stop()
-    for f in glob.glob(os.path.join(home, "host", "sunshine.log")) + glob.glob(os.path.join(home, "view", "*.log")): shutil.copy(f, OUT)
+    for f in glob.glob(os.path.join(home, "host", "*.log")) + glob.glob(os.path.join(home, "view", "*.log")): shutil.copy(f, OUT)
     shutil.rmtree(home, ignore_errors=True)     # (keys)
     if not all(results):
         for f in sorted(glob.glob(os.path.join(OUT, "*.log"))): print(f"===== {os.path.basename(f)}\n" + "\n".join(open(f, encoding="utf-8", errors="replace").read().splitlines()[-70:]), flush=True)

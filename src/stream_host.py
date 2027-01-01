@@ -86,7 +86,10 @@ class Sunshine:
                 os.remove(self._path("sunshine.log"))
             except OSError:
                 pass
-            self.child = stream_child.Child([self.program, self._path("sunshine.conf")], self.folder, self._path("running"))
+            # (it looks for its parts where it's started, so that's its own folder; everything of ours has a full path)
+            with open(self._path("output.log"), "wb") as out:
+                self.child = stream_child.Child([self.program, self._path("sunshine.conf")], os.path.dirname(self.program), self._path("running"),
+                                                output=out)
             log.info("screen: Sunshine started")
             end = time.monotonic() + START_WAIT
             while True:
@@ -118,11 +121,15 @@ class Sunshine:
 
     # ---- its log
     def _log(self):
-        try:
-            with open(self._path("sunshine.log"), encoding="utf-8", errors="replace") as f:
-                return f.read()
-        except OSError:
-            return ""
+        for name in ("sunshine.log", "output.log"):          # (the second: when it ends before it can write its own)
+            try:
+                with open(self._path(name), encoding="utf-8", errors="replace") as f:
+                    text = f.read()
+                if text.strip():
+                    return text
+            except OSError:
+                pass
+        return ""
 
     def _why(self, what):
         """The last thing it complained about, for the person (and all of its last lines for WinLink's log)."""

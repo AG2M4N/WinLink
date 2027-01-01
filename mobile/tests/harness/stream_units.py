@@ -1,0 +1,64 @@
+"""What WinLink works out for a stream, without any network or screen: which picture to ask for, what it learns from the last
+one, what it reads in Moonlight's report."""
+import os, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "src"))
+import stream_pick as P, stream_view as V
+results = []
+def check(name, ok, info=""): results.append(bool(ok)); print(("PASS " if ok else "FAIL ") + name, "" if ok else info, flush=True)
+def pick(screen, sender, link, tune=None, mode="auto"): p = P.choose(screen, sender, link, tune, mode); return (p["w"], p["h"], p["hz"], p["kbit"] // 1000), p
+S = lambda w, h, hz: {"w": w, "h": h, "hz": hz}
+RTX = {"chip": "nvenc", "card": "NVIDIA GeForce RTX 5060 Ti", "cores": 16, "monitor": S(1920, 1080, 60), "virtual": True}
+CABLE, WIFI = {"kind": "cable", "mbit": 900}, {"kind": "wifi", "mbit": 300}
+
+a, p = pick(S(2560, 1440, 165), RTX, CABLE); check("a gaming PC to a 165 Hz laptop by cable: all of its screen", a[:3] == (2560, 1440, 165) and 90 <= a[3] <= 120 and not p["limits"], (a, p))
+a, p = pick(S(2560, 1440, 165), {**RTX, "virtual": False}, CABLE); check("without a virtual screen: what its monitor shows", a[:3] == (1920, 1080, 60) and p["limits"] == ["monitor"], (a, p))
+a, p = pick(S(3840, 2160, 120), RTX, CABLE); check("4K at 120 works with such a card", a[:3] == (3840, 2160, 120), (a, p))
+a, p = pick(S(3840, 2160, 240), RTX, CABLE); check("4K at 240 is too much for it: fewer pictures, not a smaller one", a[:2] == (3840, 2160) and 100 < a[2] < 240 and "chip" in p["limits"], (a, p))
+a, p = pick(S(2560, 1600, 60), RTX, {"kind": "wifi", "mbit": 80, "stalls": 9}); check("a MacBook on a weak Wi-Fi with pauses gets something that fits through it", a[2] == 60 and a[3] * P.REPAIR <= 80 * .46 and a[1] >= 1080, (a, p))
+a, p = pick(S(2560, 1440, 165), RTX, {"kind": "wifi", "mbit": 400, "stalls": 12}); check("with pauses, more than 60 pictures a second are for nothing", a[2] == 60 and "pauses" in p["limits"], (a, p))
+M4 = {"chip": "videotoolbox", "card": "Apple M4", "cores": 10, "monitor": S(2560, 1664, 60), "virtual": False}
+a, p = pick(S(2560, 1440, 165), M4, WIFI); check("a MacBook Air as sender: its 60 Hz", a[2] == 60 and a[0] <= 2560 and p["codec"] == "auto", (a, p))
+IGPU = {"chip": "quicksync", "card": "Intel UHD Graphics 730", "cores": 8, "monitor": None, "virtual": True}
+a, p = pick(S(2560, 1440, 165), IGPU, CABLE); check("built-in graphics: 1440p, but not at 165", a[:2] == (2560, 1440) and 60 <= a[2] <= 90 and "chip" in p["limits"], (a, p))
+a, p = pick(S(3840, 2160, 60), IGPU, CABLE); check("and no 4K", a[1] < 2160 and a[2] == 60, (a, p))
+NONE = {"chip": "software", "cores": 4, "monitor": S(1920, 1080, 60), "virtual": False}
+a, p = pick(S(2560, 1440, 165), NONE, CABLE); check("no video chip and few cores: small, with the old codec", a[1] <= 720 and a[2] >= 30 and p["codec"] == "h264", (a, p))
+a, p = pick(S(1920, 1080, 60), {**NONE, "cores": 16}, CABLE); check("no video chip and a strong processor: 1080p at 60", a[:3] == (1920, 1080, 60), (a, p))
+a, p = pick(S(2560, 1440, 165), RTX, {"kind": "far", "mbit": 20}); check("over the internet: what fits", a[3] <= 20 * .46 and a[2] >= 60, (a, p))
+a, p = pick(S(2560, 1440, 165), RTX, CABLE, mode="sharp"); check("for reading: full colour, 60 Hz, the whole size", a[:3] == (2560, 1440, 60) and p["sharp"] and p["office"] and a[3] >= 80, (a, p))
+a, p = pick(S(2560, 1440, 165), RTX, CABLE, mode="light"); check("little data", a[1] == 1080 and a[2] == 60 and a[3] <= 15, (a, p))
+a, p = pick(S(1080, 2340, 120), RTX, WIFI); check("a phone held upright", a[:3] == (1080, 2340, 120), (a, p))
+a, p = pick(S(1366, 768, 60), RTX, {"kind": "wifi", "mbit": None}); check("an odd size and an unknown network", a[:3] == (1366, 768, 60) and a[3] > 5, (a, p))
+everything = [pick(S(w, h, hz), {"chip": c, "card": "", "cores": n, "monitor": m, "virtual": v}, {"kind": k, "mbit": b, "stalls": st}, {"net": tn, "chip": tc}, mode)[0]
+              for w, h in ((1280, 720), (1921, 1081), (3840, 2160), (5120, 2880), (1080, 2400)) for hz in (30, 59.94, 120, 480) for c in ("nvenc", "quicksync", None) for n in (1, 64) for m in (None, S(1024, 768, 60))
+              for v in (True, False) for k, b in (("cable", 900), ("wifi", 5), ("far", None)) for st in (0, 20) for tn, tc in ((1, 1), (.15, .1)) for mode in ("auto", "sharp", "light")]
+check(f"{len(everything)} odd cases all give a picture that can be asked for", all(w % 2 == 0 and h % 2 == 0 and w >= 320 and 24 <= hz <= 480 and 1 <= mb <= 150 for w, h, hz, mb in everything), [x for x in everything if not (x[0] % 2 == 0 and x[3] <= 150)][:3])
+
+at = {"hz": 120}
+t = P.learn(None, at, {"lost": 6.0, "send_ms": 4, "decode_ms": 3}); check("lost pictures: less data next time", t["net"] < .8 and t["chip"] >= 1, t)
+for _ in range(8): t = P.learn(t, at, {"lost": 0.0, "send_ms": 2, "decode_ms": 2})
+check("and back up slowly when it goes well", t["net"] == 1.0, t)
+t = P.learn(None, at, {"lost": 0, "send_ms": 14, "decode_ms": 3}); check("a chip that's too slow gets less to do", t["chip"] < .6, t)
+slow, _ = pick(S(2560, 1440, 165), RTX, CABLE, t); check("which means fewer pictures", slow[2] < 165 and slow[:2] == (2560, 1440), slow)
+check("no numbers, no change", P.learn({"net": .5, "chip": .7}, at, {}) == {"net": .5, "chip": .7})
+
+LOG = """00:00:04 - SDL Info (0): Video stream is 2560x1440x165 (format 0x100)
+00:00:04 - SDL Info (0): FFmpeg-based video decoder chosen
+00:10:09 - SDL Info (0):
+Global video stats
+------------------
+Video stream: 2560x1440 164.90 FPS (Codec: HEVC)
+Incoming frame rate from network: 164.90 FPS
+Decoding frame rate: 164.88 FPS
+Rendering frame rate: 164.10 FPS
+Host processing latency min/max/average: 2.1/9.7/3.4 ms
+Frames dropped by your network connection: 0.03%
+Frames dropped due to network jitter: 0.51%
+Average network latency: 1 ms (variance: 0 ms)
+Average decoding time: 1.92 ms
+Average frame queue delay: 0.11 ms
+Average rendering time (including monitor V-sync latency): 3.02 ms
+"""
+r = V.read_log(LOG); check("Moonlight's report is read", r["picture"] == "2560x1440x165" and r["numbers"] == {"arrived": 164.9, "decoded": 164.88, "drawn": 164.1, "send_ms": 3.4, "lost": .03, "jitter": .51, "network_ms": 1.0, "network_varies": 0.0, "decode_ms": 1.92, "draw_ms": 3.02}, r)
+check("and its complaints", V.read_log("00:00:02 - SDL Error (0): Connection terminated: -100")["error"] == "-100")
+print(f"\n{sum(results)}/{len(results)} passed"); sys.exit(0 if all(results) else 1)

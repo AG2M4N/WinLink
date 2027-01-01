@@ -75,9 +75,10 @@ class Moonlight:
         with open(os.path.join(self.folder, "portable.dat"), "w"):           # "keep everything in the folder you're started in"
             pass
 
-    def remember(self, hosts):
+    def remember(self, hosts, simple=False):
         """Writes its settings file: who this computer is, and the computers it may open:
-        [{"id", "name", "address", "port", "cert"}]."""
+        [{"id", "name", "address", "port", "cert"}]. simple: draw the plain way (Mac: Metal instead of Vulkan, which it likes
+        better but which crashes on some graphics chips)."""
         self._ready()
         folder = os.path.join(self.folder, "moonlight-stream.com" if IS_MAC else "Moonlight Game Streaming Project")
         os.makedirs(folder, mode=0o700, exist_ok=True)
@@ -91,7 +92,7 @@ class Moonlight:
             with open(number, "w", encoding="ascii") as f:
                 f.write(unique)
         lines = ["[General]", f"certificate={_bytes(self.identity.cert)}", f"key={_bytes(self.identity.key)}", f"uniqueid={unique}",
-                 *(f"{k}={v}" for k, v in PREFERENCES.items()), "", "[hosts]"]
+                 *(f"{k}={v}" for k, v in PREFERENCES.items()), f"renderer={2 if simple and IS_MAC else 0}", "", "[hosts]"]
         for i, h in enumerate(hosts, 1):
             values = {"hostname": _text(h["name"]), "customname": "true", "uuid": _text(h["id"]), "mac": "@ByteArray()", "nvidiasw": "false",
                       "localaddress": _text(h["address"]), "localport": h["port"], "remoteaddress": "", "remoteport": 0, "ipv6address": "", "ipv6port": 0,
