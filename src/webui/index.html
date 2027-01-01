@@ -1448,12 +1448,12 @@ function renderSound(s) {
 
 // ---------------------------------------------------------------- screens (stream.py)
 // Why the picture isn't better than it is (stream_pick.choose), in words
-const LIMITS = {monitor: (c) => `${c}'s own screen doesn't have more`, chip: (c) => `${c} can't pack more pictures a second`, network: () => "the connection can't carry more",
+const SCREEN_LIMITS = {monitor: (c) => `${c}'s own screen doesn't have more`, chip: (c) => `${c} can't pack more pictures a second`, network: () => "the connection can't carry more",
   pauses: () => "the Wi‑Fi pauses now and then, which a cable or another channel would end"};
-const MODES = {auto: ["Automatic", "The best that this screen, the other computer and the connection can do together. It learns every time."],
+const SCREEN_MODES = {auto: ["Automatic", "The best that this screen, the other computer and the connection can do together. It learns every time."],
   sharp: ["Sharp text", "For reading and writing: clearer letters, and the pointer is exactly where yours is."], light: ["Less data", "1080p at most and less detail, for weak connections."]};
-const keys = (text) => `<span class="keys">${text.split(/[-+]/).map((k) => `<kbd>${esc(k)}</kbd>`).join("")}</span>`;
-const minutes = (since) => { const m = Math.floor((Date.now() / 1000 - since) / 60); return m < 1 ? "since just now" : m < 60 ? `for ${m} minute${m === 1 ? "" : "s"}` : `for ${Math.floor(m / 60)} h ${m % 60} min`; };
+const keyCaps = (text) => `<span class="keys">${text.split(/[-+]/).map((k) => `<kbd>${esc(k)}</kbd>`).join("")}</span>`;
+const howLong = (since) => { const m = Math.floor((Date.now() / 1000 - since) / 60); return m < 1 ? "since just now" : m < 60 ? `for ${m} minute${m === 1 ? "" : "s"}` : `for ${Math.floor(m / 60)} h ${m % 60} min`; };
 function renderScreens(s) {
   const d = s.screens;
   if (!d) return;
@@ -1462,11 +1462,11 @@ function renderScreens(s) {
   let html = "";
   if (v && (going || v.text)) {
     const open = v.stage === "open", what = v.app === "Desktop" ? esc(v.name) : esc(v.app), c = open ? "green" : going ? "violet" : "pink";
-    const why = open ? v.limits.map((l) => LIMITS[l]?.(esc(v.name))).filter(Boolean) : [];
+    const why = open ? v.limits.map((l) => SCREEN_LIMITS[l]?.(esc(v.name))).filter(Boolean) : [];
     html = `<div class="block hero view ${v.stage} ${c === "violet" ? "" : "lite"}" data-key="view" style="--c:var(--${c})">${ART.screen}
       <div class="grow"><div class="cap">${open ? `Open here${v.app === "Desktop" ? "" : ` · on ${esc(v.name)}`}` : going ? "Opening" : v.stage === "failed" ? "That didn't work" : "Closed"}</div><div class="big">${what}</div>
         <div class="soft">${open ? esc(v.picture) + (why.length ? `. Not more, because ${why.join(", and ")}.` : "") : going ? `<span class="pulse"></span>${esc(v.text)}` : esc(v.text)}</div>
-        ${going ? `<div class="soft leave">Leave it with ${keys(d.leave)}</div>` : ""}</div>
+        ${going ? `<div class="soft leave">Leave it with ${keyCaps(d.leave)}</div>` : ""}</div>
       <div class="actions">${going ? `<button class="btn ${open ? "ink" : "line"}" data-act="screen_close">${open ? "Close" : "Cancel"}</button>`
         : `<button class="btn ink" data-act="screen_open" data-id="${attr(v.id)}" data-v="${attr(v.app)}">Try again${ARROW}</button><button class="iconbtn" data-act="screen_dismiss" title="Dismiss">${I.x}</button>`}</div></div>`;
   }
@@ -1480,15 +1480,15 @@ function renderScreens(s) {
     const t = (TONES[c.os] || TONES.windows)[kin.indexOf(c.id) % 2], lite = LITE.includes(t);
     const can = c.shares && c.ready !== false;
     const sub = !c.shares ? `Its screen isn't shared. On it, open WinLink › Screens and turn on “Share this computer's screen”.`
-      : !can ? `One step is left. On it, open WinLink › Screens and click “Set up”.`
+      : !can ? `One step is left. On it, open WinLink › Screens: it says what to do.`
       : [m ? `${m.w} × ${m.h}${m.hz ? `, ${m.hz} Hz` : ""}` : "", esc(c.card) || (c.chip === "software" ? "No video chip" : "")].filter(Boolean).join("<br>") || "Ready";
     return `<div class="block dev ${can ? (lite ? "lite" : "") : "off"}" data-key="${attr(c.id)}" style="--c:var(--${t})${lite ? ";--dot:var(--ink)" : ""}">
       <div class="dev-body"><div class="cap">${KIND[c.os] || "Computer"}</div><div class="big">${esc(c.name)}</div><div class="soft">${sub}</div>${ART[c.os] || ART.windows}</div>
       ${can ? `<div class="dev-foot">${here ? `<button class="go" data-act="screen_close">Close</button>` : `<button class="go" data-act="screen_open" data-id="${attr(c.id)}" data-v="Desktop">Open its screen${ARROW}</button>`}</div>` : ""}</div>`;
   }).join("")}</div>`;
   paint("screens", html);
-  paint("screen-mode", d.can_show && shared.length ? `<div class="card" data-key="mode" style="margin-top:14px"><div class="row">${icon("screens", true, "violet")}<div class="grow"><div class="name">Picture</div><div class="sub">${MODES[d.mode][1]}</div></div>
-    ${seg("screen_mode", Object.entries(MODES).map(([k, [l]]) => [k, l]), d.mode)}</div></div>` : "");
+  paint("screen-mode", d.can_show && shared.length ? `<div class="card" data-key="mode" style="margin-top:14px"><div class="row">${icon("screens", true, "violet")}<div class="grow"><div class="name">Picture</div><div class="sub">${SCREEN_MODES[d.mode][1]}</div></div>
+    ${seg("screen_mode", Object.entries(SCREEN_MODES).map(([k, [l]]) => [k, l]), d.mode)}</div></div>` : "");
   // their games
   const want = $("game-search").value.trim().toLowerCase(), all = d.can_show ? shared.filter((c) => c.games?.length) : [];
   $("games-title").hidden = !all.length;
@@ -1510,14 +1510,18 @@ function renderScreens(s) {
         u.sound ? "" : "adds Steam's silent speakers, so the sound plays only on the other side"].filter(Boolean).join(", ").replace(/^a/, "A")}. Windows asks you once.`}</div></div>
       <button class="btn primary" data-act="screen_setup" ${h.setting_up ? "disabled" : ""}>Set up${h.setting_up ? "…" : ARROW}</button></div>`
     : `<div class="row" data-key="setup">${icon("tick", true, "green")}<div class="grow"><div class="name">Windows is set up</div>
-      <div class="sub">${h.extra === "alone" ? `This PC's own screen is dark while the other computer has it. Bring it back with ${keys("Ctrl+Alt+Shift+Q")}`
+      <div class="sub">${h.extra === "alone" ? `This PC's own screen is dark while the other computer has it. Bring it back with ${keyCaps("Ctrl+Alt+Shift+Q")}`
         : h.extra ? "The other computer has an extra screen with your windows on it. This one stays on for its sound." : `The other computer gets a picture in its own size. Meanwhile this PC's own screen ${u.dark ? "is dark" : "stays on, because its sound comes from there"}.`}</div></div>
       <button class="btn quiet" data-act="screen_setup_undo">Undo</button></div>`;
   paint("screen-share", (w ? `<div class="row" data-key="viewer">${icon("screens", true, "green")}<div class="grow"><div class="name">${esc(w.name)} is looking at it</div>
-      <div class="sub good"><i class="dot live" style="--dot:var(--good)"></i>${[w.picture ? esc(w.picture) : "Opening…", minutes(w.since)].join(" · ")}</div></div><button class="btn primary" data-act="screen_stop_viewer">Stop</button></div>` : "")
+      <div class="sub good"><i class="dot live" style="--dot:var(--good)"></i>${[w.picture ? esc(w.picture) : "Opening…", howLong(w.since)].join(" · ")}</div></div><button class="btn primary" data-act="screen_stop_viewer">Stop</button></div>` : "")
     + `<div class="row" data-key="share">${icon("screens", h.on, "indigo")}<div class="grow"><div class="name">Share this computer's screen</div>
       <div class="sub ${h.problem ? "bad" : ""}">${!h.available ? "This WinLink came without the program for that." : h.problem ? esc(h.problem) + "." : h.trying ? `<span class="pulse"></span>Finding out what this ${thisOne()} can do…`
-        : h.on ? `Your paired computers can open it, use it, and play its games. ${does}` : "Off. Nobody can see it. When it's on, only computers you've paired can."}</div></div>${h.available ? sw("share_screen", h.on) : ""}</div>` + setup);
+        : h.on ? `Your paired computers can open it, use it, and play its games. ${does}` : "Off. Nobody can see it. When it's on, only computers you've paired can."}</div></div>${h.available ? sw("share_screen", h.on) : ""}</div>` + setup
+    + (h.may?.record === false ? `<div class="row" data-key="record">${icon("screens", true, "pink")}<div class="grow"><div class="name">macOS needs your permission</div>
+      <div class="sub bad">Turn WinLink on under Privacy &amp; Security › Screen &amp; System Audio Recording. macOS then opens WinLink again.</div></div><button class="btn" data-act="open_privacy">Open settings</button></div>` : "")
+    + (h.may?.control === false ? `<div class="row" data-key="control">${icon("keyboard", true, "pink")}<div class="grow"><div class="name">So far, others can only watch</div>
+      <div class="sub">To let them use the mouse and keyboard here too, turn WinLink on under Privacy &amp; Security › Accessibility.</div></div><button class="btn" data-act="kvm_accessibility">Open settings</button></div>` : ""));
 }
 
 // ---------------------------------------------------------------- printers and game controllers (printing.py, gamepad.py)

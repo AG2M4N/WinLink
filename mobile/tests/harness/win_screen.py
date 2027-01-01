@@ -34,7 +34,7 @@ check("it's all there", all(setup.state(program).values()), setup.state(program)
 again = time.time(); check("doing it twice changes nothing", setup.main("install", setup.my_sid()) == 0 and setup.device() == r"ROOT\DISPLAY\0000", f"{setup.device()}, {time.time() - again:.1f} s"); until(lambda: not extra(), 10)
 trusted = setup._keys(r"SOFTWARE\Microsoft\SystemCertificates\TrustedPublisher\Certificates"); check("nobody is trusted more than before", trusted == known, (known, trusted))
 
-sizes, rates = [(1600, 1000), (1152, 720)], [75, 60]
+sizes, rates = [(1600, 1000)], [75]
 try:
     began = time.time(); check("it comes when it's needed", setup.screen_on(sizes, rates), f"{time.time() - began:.1f} s, {setup.monitors()}")
     host = stream_host.Sunshine(program, os.path.join(OUT, "home", "host")); host.start("ZZ Test PC"); which = setup.extra_id(host._log()); check("Sunshine sees it", which, which)

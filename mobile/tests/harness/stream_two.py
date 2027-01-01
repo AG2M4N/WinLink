@@ -28,8 +28,9 @@ if not REAL:
     SEND, SHOW = started_by("stream_fake"), started_by("moonlight_fake")
     stream.program = lambda name: {"sunshine": SEND, "moonlight": SHOW}[name]
     stream.here.locked = lambda: locked[0]
+    stream.here.mac_may = lambda ask=False: dict(may)               # (the real one makes macOS ask whoever runs this)
 stream.stream_games.find = lambda: [{"name": "Hades", "detached": ["steam://rungameid/1145360"]}, {"name": "Öko™ & <Räuber>", "cmd": "x"}]
-locked = [False]
+locked, may = [False], {"record": True, "control": True}
 logging.basicConfig(filename=os.path.join(T, "log.txt"), level=logging.INFO, format="%(asctime)s %(threadName)s %(message)s")
 
 class Side:
@@ -133,6 +134,7 @@ try:
     os.environ["FAKE_VIEW"] = "short"; a.open(B.node.id); check("Moonlight is closed by its own keys", until(lambda: "open" in [s for s, _ in A.stages[-2:]] and a.view.stage == "closed", 20) and not a.view.text, A.stages[-3:]); os.environ["FAKE_VIEW"] = ""
 
     locked[0] = True; a.open(B.node.id); check("a locked computer says so", until(lambda: a.view.stage == "failed") and "is locked" in a.view.text, a.view.text); locked[0] = False
+    may["record"] = False; B.changed(); check("macOS doesn't allow it yet: the others see that", until(lambda: there()["ready"] is False)); a.open(B.node.id); check("and are told", until(lambda: a.view.stage == "failed") and "allow it first" in a.view.text, a.view.text); may["record"] = True; B.changed()
     a.open(B.node.id); until(lambda: a.view.stage == "open", 20); b.set_share(False); check("switched off there, it closes", until(lambda: a.view.stage == "closed" and not b.host.running) and "doesn't share" in a.view.text, a.view.text); check("and nobody is offered it any more", until(lambda: not there()["shares"]))
     b.set_share(True); until(lambda: there()["shares"] and not b.trying, 20)
 

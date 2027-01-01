@@ -4,11 +4,13 @@ Another computer's screen, opened here, and this one's for others. docs/streamin
 Two paired WinLinks talk about it over a connection of its own (kind "screen"), one JSON line at a time:
 
   who looks                                         whose screen it is
-  {"want": "open", "app": "Desktop"}
+  {"want": "open", "app": "Desktop",
+   "screen": {"w", "h", "hz", "scale"}, "mode",
+   "link": {"mbit", "stalls", "wifi"}, "tunes"}
                                                     {"wait": "..."}                       (what takes a moment)
-                                                    {"ok": true, "port", "id", "addresses", "apps", "sender", "wifi"}
+                                                    {"ok": true, "port", "id", "addresses", "app", "picture", "kind"}
   {"pair": "4821"}        (the first time)          {"paired": true}
-  {"picture": {"w", "h", "hz", ...}}                {"ready": true}
+  {"go": true}            (Moonlight starts)        {"ready": true}
   {"still": 1}            (every few seconds)       {"still": 1}
   {"note": {...}}         (how it's going)          {"bye": "..."}                        (it was ended over there)
 
@@ -81,6 +83,15 @@ def clean_size(m):
     return {k: int(m[k]) for k in ("w", "h", "hz")} if isinstance(m, dict) and all(isinstance(m.get(k), (int, float)) and 0 < m[k] < 20000 for k in ("w", "h", "hz")) else None
 
 
+def clean_picture(p):
+    """What the other computer chose (stream_pick.choose), checked."""
+    size = clean_size(p)
+    if size is None or not isinstance(p.get("kbit"), int) or not 500 <= p["kbit"] <= 200_000:
+        raise ValueError("no picture")
+    return {**size, "kbit": p["kbit"], "codec": p["codec"] if p.get("codec") in ("h264", "hevc", "av1") else "auto", "sharp": bool(p.get("sharp")),
+            "office": bool(p.get("office")), "limits": [x for x in p.get("limits") or [] if isinstance(x, str)][:9]}
+
+
 def clean_sender(d):
     """What another computer says about its screen (net.clean_shared), checked. None: it doesn't share it."""
     if not isinstance(d, dict):
@@ -128,7 +139,7 @@ class Screens:
             self._screen, self._screen_at = here.screen(), time.monotonic()
         chip, setup = self.settings["screen_chip"] or {}, self.setup or {}
         return {"chip": chip.get("id"), "card": chip.get("card", ""), "cores": os.cpu_count() or 4, "monitor": self._screen, "virtual": bool(setup.get("screen")),
-                "ready": setup.get("firewall") is not False, "games": [g["name"] for g in self.games()]}
+                "ready": setup.get("firewall") is not False and here.mac_may()["record"], "games": [g["name"] for g in self.games()]}
 
     def games(self):
         if time.monotonic() - self._games_at > 300 or not self._games_at:
@@ -155,6 +166,8 @@ class Screens:
             self.trying = True
             self.on_change()
             try:
+                if not here.mac_may(ask=True)["record"]:
+                    return                       # (the page says what to do)
                 if not self.host.running:
                     # (reachable from this computer only: Windows would ask about its firewall)
                     self.host.start(self.node.name, self.games(), bind_address="127.0.0.1")
@@ -201,15 +214,19 @@ class Screens:
                 self.on_change()
         threading.Thread(target=work, daemon=True, name="screen set-up").start()
 
+    def _choose(self, want, extra):
+        """The best picture for who's asking. want: what they said of themselves (see the top)."""
+        return stream_pick.choose(want["screen"], {**(self.shared() or {}), "virtual": extra}, want["link"], want["tune"], want["mode"])
+
     def _extra_for(self, want):
-        """The extra screen in the size the viewer has, unless this PC's own has just that. -> Sunshine's settings for it, or {}"""
-        own = self._screen
-        if not want or not (self.setup or {}).get("screen") or own and (own["w"], own["h"]) == (want["w"], want["h"]) and own["hz"] + 1 >= want["hz"]:
+        """The extra screen in just the size that's sent, unless this PC's own has it. -> Sunshine's settings for it, or {}"""
+        own, size = self._screen, want["screen"]
+        if not (self.setup or {}).get("screen") or own and (own["w"], own["h"]) == (size["w"], size["h"]) and own["hz"] + 1 >= size["hz"]:
             return {}
-        sizes, rates = list(stream_pick._sizes(want["w"], want["h"])), [want["hz"]] + [r for r in stream_pick.RATES if r < want["hz"]]
+        picture = self._choose(want, True)
         alone = not stream_setup.sound_goes_dark()                            # (else the PC would be silent)
         self.host.stop()                         # (so that it finds the screen when it looks at what there is)
-        if not stream_setup.screen_on(sizes, rates):
+        if not stream_setup.screen_on([(picture["w"], picture["h"])], [picture["hz"]]):
             return {}
         which = self.settings["screen_extra"]
         for _ in range(2):                       # the first time, Sunshine has to say what it calls it
@@ -245,7 +262,7 @@ class Screens:
             if there and (there["w"], there["h"]) == (picture["w"], picture["h"]):
                 if percent:
                     log.info("screen: things on the extra screen are drawn at %s %%", stream_setup.scale(there["name"], percent))
-                if not extra.alone:
+                if not extra.alone or any(m["on"] for m in stream_setup.monitors() if not m["extra"]):      # (or Windows left the others on)
                     log.info("screen: %d windows came over to the extra screen", stream_setup.gather())
                 return
             time.sleep(0.3)
@@ -258,6 +275,7 @@ class Screens:
             try:
                 with self.lock:
                     out["info"], out["chip"] = self._start_host(want), self.host.chip()
+                    out["picture"] = self._choose(want, self.extra is not None)
             except Exception as e:  # noqa: BLE001
                 out["error"] = e
         t = threading.Thread(target=work, daemon=True, name="screen start")
@@ -267,13 +285,13 @@ class Screens:
             t.join(3)
         if "error" in out:
             raise out["error"]
-        return out["info"], out["chip"]
+        return out["info"], out["chip"], out["picture"]
 
     def _start_host(self, want=None):
         if self.rest is not None:
             self.rest.cancel()
             self.rest = None
-        return self.host.start(self.node.name, self.games(), **(self._extra_for(want) if IS_WIN else {}))
+        return self.host.start(self.node.name, self.games(), **(self._extra_for(want) if IS_WIN and want else {}))
 
     def _stop_host(self):
         if self.host is not None:
@@ -317,6 +335,8 @@ class Screens:
             return no(f"{self.node.name} doesn't share its screen. Switch it on there, on the Screens page")
         if (self.setup or {}).get("firewall") is False:
             return no(f"{self.node.name}'s Windows has to allow it first. On it, open WinLink, Screens, and click Set up")
+        if not here.mac_may()["record"]:
+            return no(f"{self.node.name}'s macOS has to allow it first. On it, open WinLink, Screens: it says what to do")
         if here.locked():
             return no(f"{self.node.name} is locked. Sign in there first")
         with self.door:
@@ -328,11 +348,15 @@ class Screens:
             old["chan"].close()
         app, opened = str(hdr.get("app") or "Desktop"), False
         try:
-            info, chip = self._start_for(chan, clean_size(hdr.get("screen")))
             here_ip = chan.sock.getsockname()[0].removeprefix("::ffff:")
+            want = self._asked(hdr, here_ip, chan.route)
+            info, chip, picture = self._start_for(chan, want)
+            known = self.settings["screen_chip"]
+            if chip and (known or {}).get("id") != chip["id"]:                # (another graphics card since it was tried out)
+                self.settings["screen_chip"] = {**chip, "card": here.card_for(chip["id"]) if chip["id"] != "software" else ""}
+                picture = self._choose(want, self.extra is not None)
             chan.send_json({"ok": True, "port": self.host.port, "id": info["id"], "name": self.node.name, "addresses": _own_addresses(here_ip),
-                            "wifi": here.over_wifi(here_ip), "app": app if app in {g["name"] for g in self.games()} else "Desktop",
-                            "sender": {**(self.shared() or {}), "virtual": self.extra is not None, **({"chip": chip["id"]} if chip else {})}})
+                            "app": app if app in {g["name"] for g in self.games()} else "Desktop", "picture": picture, "kind": want["link"]["kind"]})
             self.on_change()
             chan.settimeout(45)                  # (it starts a program that it may never have started before)
             while True:
@@ -349,18 +373,16 @@ class Screens:
                     good = len(digits) == 4 and digits.isdigit() and self.host.let_in(digits, _name_for(peer))
                     chan.send_json({"paired": good})
                     log.info("screen: %s %s", peer.name, "may look from now on" if good else "couldn't be let in")
-                elif "picture" in msg:
-                    p = msg["picture"]
-                    mine["picture"] = stream_pick.words(p) if isinstance(p, dict) and all(isinstance(p.get(k), int) for k in ("w", "h", "hz", "kbit")) else ""
+                elif "go" in msg:
+                    mine["picture"] = stream_pick.words(picture)
                     chan.send_json({"ready": True})
                     chan.settimeout(GONE)
                     opened = True
                     self.busy(peer, True)
                     self.tell(f"{peer.name} has opened this screen.")
-                    if self.extra is not None and mine["picture"]:
-                        had = hdr.get("screen") or {}              # (a smaller picture is enlarged over there)
-                        percent = had["scale"] * p["w"] / had["w"] if isinstance(had.get("scale"), int) and 50 <= had["scale"] <= 600 and had.get("w") else None
-                        threading.Thread(target=self._settle, args=(p, percent), daemon=True, name="screen settle").start()
+                    if self.extra is not None:       # (a smaller picture is enlarged over there)
+                        percent = want["scale"] and want["scale"] * picture["w"] / want["screen"]["w"]
+                        threading.Thread(target=self._settle, args=(picture, percent), daemon=True, name="screen settle").start()
                     log.info("screen: %s opened it (%s)", peer.name, mine["picture"])
                     self.on_change()
                 elif "still" in msg:
@@ -381,6 +403,20 @@ class Screens:
                     log.info("screen: %s closed it", peer.name)
                 self._later()
             self.on_change()
+
+    def _asked(self, hdr, here_ip, route):
+        """What somebody said who wants to look, checked: {"screen", "scale", "mode", "link", "tune"}"""
+        def part(name):
+            return hdr[name] if isinstance(hdr.get(name), dict) else {}
+        def number(x, least, most):
+            return x if isinstance(x, (int, float)) and not isinstance(x, bool) and least <= x <= most else None
+        link = part("link")
+        kind = "far" if route == "tailscale" or is_tailscale(here_ip) else "cable" if link.get("wifi") is False and here.over_wifi(here_ip) is False else "wifi"
+        tune = part("tunes").get(kind)
+        tune = {k: number(tune.get(k), .05, 2) or 1.0 for k in ("net", "chip")} if isinstance(tune, dict) else None
+        return {"screen": clean_size(hdr.get("screen")) or {"w": 1920, "h": 1080, "hz": 60}, "scale": number(part("screen").get("scale"), 50, 600),
+                "mode": hdr["mode"] if hdr.get("mode") in ("auto", "sharp", "light") else "auto", "tune": tune,
+                "link": {"kind": kind, "mbit": number(link.get("mbit"), .1, 1e6), "stalls": number(link.get("stalls"), 0, 1000) or 0}}
 
     def forget(self, peer):
         """A device that isn't paired with WinLink any more mustn't get in here either."""
@@ -457,9 +493,10 @@ class Screens:
     def state(self):
         v, w = self.viewer, self.view
         chip = self.settings["screen_chip"]
+        may = here.mac_may() if self.host is not None and self.settings["share_screen"] else {"record": True, "control": True}
         return {
             "can_show": self.moonlight_at is not None, "leave": stream_view.LEAVE, "mode": self.settings["screen_mode"],
-            "share": {"available": self.host is not None, "on": bool(self.settings["share_screen"]), "trying": self.trying, "problem": self.problem,
+            "share": {"available": self.host is not None, "on": bool(self.settings["share_screen"]), "trying": self.trying, "problem": self.problem, "may": may,
                       "chip": {"name": stream_host.CHIPS.get(chip["id"], chip["id"]), "card": chip.get("card", ""), "none": chip["id"] == "software"} if chip else None,
                       "setup": self.setup, "setting_up": self.setting_up, "extra": None if self.extra is None else "alone" if self.extra.alone else "beside",
                       "viewer": {"id": v["id"], "name": v["name"], "since": v["since"], "picture": v["picture"]} if v else None},
@@ -479,8 +516,8 @@ class _Extra:
 
 
 def extra_settings(which, alone=True):
-    """Sunshine's settings for sending the extra screen (stream_setup.py) in the size and rate it's asked for."""
-    return {"output_name": which, "dd_configuration_option": "ensure_only_display" if alone else "ensure_active", "dd_resolution_option": "auto", "dd_refresh_rate_option": "auto",
+    """Sunshine's settings for sending the extra screen (stream_setup.py). It comes with just one size and rate, so there's none to set."""
+    return {"output_name": which, "dd_configuration_option": "ensure_only_display" if alone else "ensure_active", "dd_resolution_option": "disabled", "dd_refresh_rate_option": "disabled",
             "dd_hdr_option": "disabled", "dd_config_revert_on_disconnect": "enabled", "dd_config_revert_delay": 300}
 
 
@@ -639,9 +676,11 @@ class View:
         self._say("busy", f"Asking {name}…")
         chan = self.chan = s.node.dial(self.peer, "screen")
         chan.settimeout(20)                      # (it says every few seconds that it's still at it)
-        mine = here.screen() or {"w": 1920, "h": 1080, "hz": 60}
-        chan.send_json({"want": "open", "app": self.app, "screen": mine, "mode": self.mode})
+        chan.send_json({"want": "open", "app": self.app, "screen": here.screen() or {"w": 1920, "h": 1080, "hz": 60}, "mode": self.mode,
+                        "link": {k: (link or {}).get(k) for k in ("mbit", "stalls", "wifi")},
+                        "tunes": {kind: tunes.get(f"{self.peer.id} {kind}") for kind in ("cable", "wifi", "far")}})
         there = self._answer("ok")
+        picture = self.picture = clean_picture(there.get("picture"))
         identity = Identity(os.path.join(folder, "me"))
         address = self._reach(there)
         server = Server(address, there["port"], identity, (known.get(there["id"]) or {}).get("cert"))
@@ -656,15 +695,10 @@ class View:
             _keep(os.path.join(folder, "known.json"), known)
         cert = known[there["id"]]["cert"]
 
-        link = link or {}
-        kind = "far" if link.get("route") == "tailscale" or is_tailscale(address) else "cable" if link.get("wifi") is False and there.get("wifi") is False else "wifi"
-        tune_for = f"{self.peer.id} {kind}"
-        sender = clean_sender({**(self.peer.shared.get("screen") or {}), **(there.get("sender") or {})})
-        picture = self.picture = stream_pick.choose(mine, sender, {"kind": kind, "mbit": link.get("mbit"), "stalls": link.get("stalls", 0)},
-                                                    tunes.get(tune_for), self.mode)
+        tune_for = f"{self.peer.id} {there.get('kind')}"
         self.picture_words, self.limits = stream_pick.words(picture), picture["limits"]
-        log.info("screen: %s over %s %s: %s, kept down by %s", name, kind, link, self.picture_words, picture["limits"] or "nothing")
-        chan.send_json({"picture": {k: picture[k] for k in ("w", "h", "hz", "kbit")}})
+        log.info("screen: %s over %s %s: %s, kept down by %s", name, there.get("kind"), link, self.picture_words, picture["limits"] or "nothing")
+        chan.send_json({"go": True})
         self._answer("ready")
 
         self.up = True

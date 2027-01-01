@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 IS_WIN, IS_MAC = sys.platform == "win32", sys.platform == "darwin"
 
@@ -180,6 +181,27 @@ def _wifi_win(address):
             unicast = ctypes.c_void_p.from_address(unicast + 8).value
         at = ctypes.c_void_p.from_address(at + 8).value
     return None
+
+
+_may = [None, 0.0]
+
+
+def mac_may(ask=False):
+    """A Mac: what macOS lets WinLink do: {"record": see this screen, "control": use its mouse and keyboard}. (Sunshine runs as a part
+    of WinLink, so for macOS it's WinLink that does both.) ask: have macOS ask the person, which it does once. Elsewhere: all of it."""
+    if not IS_MAC:
+        return {"record": True, "control": True}
+    if _may[0] is None or time.monotonic() - _may[1] > 4 or ask:
+        import kvm
+        try:
+            import Quartz
+            record = bool(Quartz.CGPreflightScreenCaptureAccess())
+            if ask and not record:
+                record = bool(Quartz.CGRequestScreenCaptureAccess())
+        except (ImportError, AttributeError):
+            record = True                        # (can't tell: then Sunshine will)
+        _may[:] = {"record": record, "control": kvm.mac_accessibility_ok() is not False}, time.monotonic()
+    return _may[0]
 
 
 def locked():
