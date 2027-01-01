@@ -838,6 +838,8 @@ class App:
                  (f"Connected: {', '.join(p.name for p in on)}" if on else "No devices connected", None, None)]
         if self.receiving:
             items.append((f"Playing sound from {self.receiving}", None, None))
+        if self.screens.viewer:
+            items.append((f"{self.screens.viewer['name']} is looking at this screen: stop", self.screens.stop_viewer, None))
         if self.sender is not None:
             items.append((f"Share this {self._kind()}'s sound", lambda: self.toggle_audio(not self.settings["audio"]),
                           bool(self.settings["audio"])))

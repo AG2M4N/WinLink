@@ -361,7 +361,7 @@ h2 .spacer { flex: 1; }
 kbd { font: inherit; font-size: 11px; font-weight: 700; line-height: 20px; padding: 0 7px; box-shadow: inset 0 0 0 1px currentColor, inset 0 -3px 0 color-mix(in srgb, currentColor 22%, transparent); }
 .view + div:not(:empty), #view:not(:empty) { margin-bottom: 14px; } .view.open .scene { animation: scene 3.2s ease-in-out infinite; } @keyframes scene { 50% { fill: var(--yellow); } }
 .view.busy .front { animation: nudge 1.6s var(--glide) infinite; } @keyframes nudge { 50% { transform: translate(-5px, -3px); } }
-.game-list { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 15px 16px 64px; } .game-list .chip:hover { box-shadow: inset 0 0 0 1px var(--green); } .games + .games { margin-top: 14px; }
+.search[hidden] { display: none; } .game-list { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 15px 16px 64px; } .game-list .chip:hover { box-shadow: inset 0 0 0 1px var(--green); } .games + .games { margin-top: 14px; }
 .hero .bad { color: var(--bad); } .hero.lite .bad { color: #6d1230; font-weight: 700; }
 
 /* ---- clipboard */
@@ -1500,7 +1500,7 @@ function renderScreens(s) {
   // this one's
   const h = d.share, w = h.viewer;
   $("screen-title").textContent = `This ${thisOne()}'s screen`;
-  const does = h.chip ? (h.chip.none ? `It has no video chip, so its processor does the work: good for the desktop, less so for games.` : `${esc(h.chip.card || h.chip.name + " graphics")} does the work.`) : "";
+  const does = h.chip ? (h.chip.none ? `It has no video chip, so its processor does the work: good for the desktop, less so for games.` : `Its ${esc(h.chip.card || (h.chip.name === "Apple" ? "Apple chip" : h.chip.name + " graphics chip"))} makes the picture.`) : "";
   paint("screen-share", (w ? `<div class="row" data-key="viewer">${icon("screens", true, "green")}<div class="grow"><div class="name">${esc(w.name)} is looking at it</div>
       <div class="sub good"><i class="dot live" style="--dot:var(--good)"></i>${[w.picture ? esc(w.picture) : "Opening…", minutes(w.since)].join(" · ")}</div></div><button class="btn primary" data-act="screen_stop_viewer">Stop</button></div>` : "")
     + `<div class="row" data-key="share">${icon("screens", h.on, "indigo")}<div class="grow"><div class="name">Share this computer's screen</div>

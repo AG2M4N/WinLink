@@ -372,6 +372,12 @@ class Screens:
         }
 
 
+def extra_settings(which):
+    """Sunshine's settings for sending the extra screen (stream_setup.py), and only that, in the size and rate it's asked for."""
+    return {"output_name": which, "dd_configuration_option": "ensure_only_display", "dd_resolution_option": "auto", "dd_refresh_rate_option": "auto",
+            "dd_hdr_option": "disabled", "dd_config_revert_on_disconnect": "enabled", "dd_config_revert_delay": 300}
+
+
 def _name_for(peer):
     """What the sending program calls a device: its name can change, or be the same as another's, so its number is in it."""
     return f"{peer.name[:40]} ({peer.id[:8]})"
@@ -467,10 +473,11 @@ class View:
 
     def stop(self):
         self.stopped = True
-        if self.moonlight is not None:
-            self.moonlight.stop()
-        if self.chan is not None:
-            self.chan.close()
+        m, chan = self.moonlight, self.chan
+        if m is not None:
+            m.stop()
+        if chan is not None:
+            chan.close()
 
     def _say(self, stage, text=""):
         self.stage, self.text = stage, text
@@ -478,67 +485,20 @@ class View:
 
     # ---- the steps
     def _run(self):
-        s, name, told = self.screens, self.peer.name, False
+        s, name = self.screens, self.peer.name
         folder = os.path.join(s.folder, "view")
+        plain = os.path.join(folder, "draw-plainly")     # (a file: this computer's graphics don't take the other way)
         try:
             os.makedirs(folder, mode=0o700, exist_ok=True)
-            links, known, tunes = (_kept(os.path.join(folder, n)) for n in ("links.json", "known.json", "tunes.json"))
-            link = self._link(links, folder)
-            if self.stopped:
-                return
-            self._say("busy", f"Asking {name}…")
-            chan = self.chan = s.node.dial(self.peer, "screen")
-            chan.settimeout(45)                  # (the sending program tries out every video chip when it starts)
-            chan.send_json({"want": "open", "app": self.app})
-            there = self._answer("ok")
-            identity = Identity(os.path.join(folder, "me"))
-            address = self._reach(there)
-            server = Server(address, there["port"], identity, (known.get(there["id"]) or {}).get("cert"))
-            if not server.info()["paired"]:
-                self._say("busy", f"Getting to know {name}…")
-                digits = f"{secrets.randbelow(10000):04d}"
-                chan.send_json({"pair": digits})
-                cert = server.pair(digits)
-                if not self._answer("paired")["paired"]:
-                    raise StreamError(f"{name} didn't let this computer in. Try again")
-                known[there["id"]] = {"cert": cert, "device": self.peer.id}
-                _keep(os.path.join(folder, "known.json"), known)
-            cert = known[there["id"]]["cert"]
-
-            kind = "far" if (link or {}).get("route") == "tailscale" or is_tailscale(address) else "cable" if link and link["wifi"] is False and there.get("wifi") is False else "wifi"
-            tune_for = f"{self.peer.id} {kind}"
-            sender = clean_sender({**(self.peer.shared.get("screen") or {}), **(there.get("sender") or {})})
-            picture = self.picture = stream_pick.choose(here.screen() or {"w": 1920, "h": 1080, "hz": 60}, sender,
-                                                        {"kind": kind, "mbit": (link or {}).get("mbit"), "stalls": (link or {}).get("stalls", 0)},
-                                                        tunes.get(tune_for), self.mode)
-            self.picture_words, self.limits = stream_pick.words(picture), picture["limits"]
-            log.info("screen: %s over %s %s: %s, kept down by %s", name, kind, link, self.picture_words, picture["limits"] or "nothing")
-            chan.send_json({"picture": {k: picture[k] for k in ("w", "h", "hz", "kbit")}})
-            self._answer("ready")
-
-            self.up = told = True
-            s.busy(self.peer, True)
-            threading.Thread(target=self._listen, daemon=True, name="screen link").start()
-            m = self.moonlight = stream_view.Moonlight(s.moonlight_at, os.path.join(folder, "moonlight"), identity)
-            host = {"id": there["id"], "name": name, "address": address, "port": there["port"], "cert": cert}
-            plain = os.path.join(folder, "draw-plainly")                     # (a file: this computer's graphics don't take the other way)
-            for simple in ([True] if os.path.exists(plain) else [False, True] if IS_MAC else [False]):
-                self._say("busy", "Opening…")
-                m.remember([host], simple)
-                m.start(f"{address}:{there['port']}", there["app"], picture)
-                self._show(m)
-                crashed = not m.running and m.child.proc.returncode < 0 and not self.stopped and not self.why
-                if simple or not crashed or self.since and time.time() - self.since > 20:
+            link = self._link(folder)
+            while not self.stopped:
+                simple = os.path.exists(plain)
+                crashed = self._open(folder, link, simple)
+                if not crashed or simple or not IS_MAC or self.since and time.time() - self.since > 20:
                     break
-                log.warning("screen: Moonlight crashed (%s); once more, drawing the plain way", m.child.proc.returncode)
+                log.warning("screen: Moonlight crashed; once more from the beginning, drawing the plain way")
                 with open(plain, "w"):
                     pass
-            m.stop()
-            if self.since:
-                self._learn(m.report().get("numbers"), tunes, tune_for, folder)
-            elif not self.stopped and not self.why:
-                log.warning("screen: no picture. Moonlight's last words: %s", m.last_words())
-                raise StreamError(f"{name} sent no picture. Its firewall may be in the way")
         except StreamError as e:
             self._failed(str(e))
         except TimeoutError:
@@ -550,27 +510,86 @@ class View:
             log.exception("screen")
             self._failed("Something went wrong. Activity says more")
         finally:
-            if self.moonlight is not None:
-                self.moonlight.stop()
-            if self.chan is not None:
-                self.chan.close()
-            self.up = self.sound = False
-            if told:
-                s.busy(self.peer, False)
+            self._end()
             if self.stage != "failed":
                 if self.why and not self.stopped:
                     s.tell(self.why + ".")
                 self._say("closed", self.why + "." if self.why and not self.stopped else "")
+
+    def _end(self):
+        if self.moonlight is not None:
+            self.moonlight.stop()
+        chan, self.chan = self.chan, None
+        if chan is not None:
+            chan.close()
+        was, self.up, self.sound = self.up, False, False
+        if was:
+            self.screens.busy(self.peer, False)
+
+    def _open(self, folder, link, simple):
+        """Everything from the first question to the end of the stream. True if Moonlight crashed."""
+        s, name = self.screens, self.peer.name
+        known, tunes = (_kept(os.path.join(folder, n)) for n in ("known.json", "tunes.json"))
+        self._say("busy", f"Asking {name}…")
+        chan = self.chan = s.node.dial(self.peer, "screen")
+        chan.settimeout(20)                      # (it says every few seconds that it's still at it)
+        mine = here.screen() or {"w": 1920, "h": 1080, "hz": 60}
+        chan.send_json({"want": "open", "app": self.app, "screen": mine, "mode": self.mode})
+        there = self._answer("ok")
+        identity = Identity(os.path.join(folder, "me"))
+        address = self._reach(there)
+        server = Server(address, there["port"], identity, (known.get(there["id"]) or {}).get("cert"))
+        if not server.info()["paired"]:
+            self._say("busy", f"Getting to know {name}…")
+            digits = f"{secrets.randbelow(10000):04d}"
+            chan.send_json({"pair": digits})
+            cert = server.pair(digits)
+            if not self._answer("paired")["paired"]:
+                raise StreamError(f"{name} didn't let this computer in. Try again")
+            known[there["id"]] = {"cert": cert, "device": self.peer.id}
+            _keep(os.path.join(folder, "known.json"), known)
+        cert = known[there["id"]]["cert"]
+
+        link = link or {}
+        kind = "far" if link.get("route") == "tailscale" or is_tailscale(address) else "cable" if link.get("wifi") is False and there.get("wifi") is False else "wifi"
+        tune_for = f"{self.peer.id} {kind}"
+        sender = clean_sender({**(self.peer.shared.get("screen") or {}), **(there.get("sender") or {})})
+        picture = self.picture = stream_pick.choose(mine, sender, {"kind": kind, "mbit": link.get("mbit"), "stalls": link.get("stalls", 0)},
+                                                    tunes.get(tune_for), self.mode)
+        self.picture_words, self.limits = stream_pick.words(picture), picture["limits"]
+        log.info("screen: %s over %s %s: %s, kept down by %s", name, kind, link, self.picture_words, picture["limits"] or "nothing")
+        chan.send_json({"picture": {k: picture[k] for k in ("w", "h", "hz", "kbit")}})
+        self._answer("ready")
+
+        self.up = True
+        s.busy(self.peer, True)
+        threading.Thread(target=self._listen, args=(chan,), daemon=True, name="screen link").start()
+        m = self.moonlight = stream_view.Moonlight(s.moonlight_at, os.path.join(folder, "moonlight"), identity)
+        self._say("busy", "Opening…")
+        m.remember([{"id": there["id"], "name": name, "address": address, "port": there["port"], "cert": cert}], simple)
+        m.start(f"{address}:{there['port']}", there["app"], picture)
+        self._show(m)
+        crashed = not m.running and m.child.proc.returncode < 0 and not self.stopped and not self.why
+        m.stop()
+        report = m.report()
+        if self.since:
+            self._learn(report.get("numbers"), picture, tunes, tune_for, folder)
+        elif not crashed and not self.stopped and not self.why:
+            log.warning("screen: no picture. Moonlight's last words: %s", m.last_words())
+            raise StreamError(f"{name} sent no picture. Its firewall may be in the way")
+        self._end()
+        return crashed
 
     def _show(self, m):
         """From Moonlight's start to its end."""
         self.since, end = 0, time.monotonic() + 40
         while m.running and not self.stopped and not self.why:
             if not self.since:
-                if m.report().get("shown"):
+                report = m.report()
+                if report.get("shown"):
                     self.since = time.time()
                     self._say("open")
-                elif time.monotonic() > end:
+                elif report.get("gave_up") or time.monotonic() > end:
                     return
             elif not self.sound and time.time() - self.since < 30 and m.report().get("sound"):
                 self.sound = True
@@ -597,9 +616,10 @@ class View:
                     raise StreamError(str(msg.get("error") or "no")[:240])
                 return msg
 
-    def _link(self, links, folder):
+    def _link(self, folder):
         """How good the connection is: measured now, or not long ago on the same one."""
         import net
+        links = _kept(os.path.join(folder, "links.json"))
         old = links.get(self.peer.id)
         network = net.local_ipv4()
         if old and time.time() - old.get("at", 0) < LINK_LASTS and old.get("network") == network:
@@ -626,13 +646,12 @@ class View:
                 continue
         raise StreamError(f"{self.peer.name}'s firewall doesn't let the picture through")
 
-    def _listen(self):
+    def _listen(self, chan):
         """Signs of life, both ways, while the screen is open."""
-        chan = self.chan
         chan.settimeout(GONE)
 
         def beat():
-            while self.running:
+            while self.chan is chan:
                 try:
                     chan.send_json({"still": 1})
                 except (OSError, ValueError):
@@ -646,13 +665,13 @@ class View:
                     self.why = str(msg["bye"])[:200]
                     return
         except (OSError, ValueError, ConnectionError):
-            if self.running and not self.stopped and not self.why:
+            if self.chan is chan and not self.stopped and not self.why:
                 self.why = f"The connection to {self.peer.name} broke"
 
-    def _learn(self, numbers, tunes, tune_for, folder):
+    def _learn(self, numbers, picture, tunes, tune_for, folder):
         if not numbers:
             return
         log.info("screen: how it went: %s", numbers)
         if time.time() - self.since > 20:        # (a short look says nothing)
-            tunes[tune_for] = stream_pick.learn(tunes.get(tune_for), self.picture, numbers)
+            tunes[tune_for] = stream_pick.learn(tunes.get(tune_for), picture, numbers)
             _keep(os.path.join(folder, "tunes.json"), tunes)

@@ -59,7 +59,7 @@ class Moonlight:
                 ("yuv444" if picture.get("sharp") else "no-yuv444", None),
                 ("absolute-mouse" if picture.get("office") else "no-absolute-mouse", None),
                 ("capture-system-keys", "never" if picture.get("window") else "fullscreen"),
-                ("no-game-optimization", None), ("no-audio-on-host", None), ("quit-after", None), ("keep-awake", None),
+                ("game-optimization", None), ("no-audio-on-host", None), ("quit-after", None), ("keep-awake", None),
                 ("no-mute-on-focus-loss", None)]
         if picture.get("window"):
             want.append(("display-mode", "windowed"))
@@ -159,6 +159,8 @@ def read_log(text):
     m = re.search(r"(?:First|Received first) (?:video )?(?:packet|frame)|Received first video packet", text)
     if m or "Global video stats" in text:
         out["shown"] = True
+    if "Qt Critical:" in text:                   # (it shows a box about it, and waits for somebody to close that)
+        out["gave_up"] = True
     if "Received first audio packet" in text:
         out["sound"] = True
     m = re.search(r"Using (?:FFmpeg )?(?:video )?decoder:? *([\w.+-]+)|FFmpeg-based video decoder chosen: *([\w .+-]+)", text)

@@ -2,13 +2,13 @@
 """A stand-in for Moonlight: started like it, it reads the settings file WinLink wrote, asks the sending program for its list with the
 certificate from there (so a mistake in any of it shows), and then says what the real one says. It draws nothing.
 
-FAKE_VIEW: "" (works), "crash" (dies drawing with Vulkan, works with Metal), "blind" (no picture ever comes), "short" (ends by itself)."""
+FAKE_VIEW: "" (works), "crash" (dies drawing with Vulkan, works with Metal), "blind" (no picture ever comes), "refused" (says so), "short" (ends by itself)."""
 import glob, os, re, signal, ssl, sys, tempfile, time, http.client, xml.etree.ElementTree as ET
 
 if "--help" in sys.argv:
     print("Usage: moonlight stream [options] <host> \"<app>\"\n" + "\n".join("  --" + o for o in (
         "resolution <WIDTHxHEIGHT>", "fps <FPS>", "bitrate <KBPS>", "video-codec <codec>", "yuv444", "no-yuv444", "absolute-mouse", "no-absolute-mouse", "capture-system-keys <when>",
-        "display-mode <mode>", "quit-after", "no-quit-after", "keep-awake", "no-audio-on-host", "no-game-optimization", "no-mute-on-focus-loss"))); sys.exit()
+        "display-mode <mode>", "quit-after", "no-quit-after", "keep-awake", "no-audio-on-host", "game-optimization", "no-game-optimization", "no-mute-on-focus-loss"))); sys.exit()
 assert sys.argv[1] == "stream" and os.path.exists("portable.dat"), sys.argv
 address, app, options = sys.argv[2], sys.argv[3], dict(zip(sys.argv, sys.argv[1:] + [""]))
 t0, kind = time.time(), os.environ.get("FAKE_VIEW", "")
@@ -25,7 +25,8 @@ if app not in names: say(f"Qt Warning: Failed to find application: {app} (there 
 if kind == "crash" and "renderer=2" not in ini: say("SDL Info (0): Using Vulkan renderer"); os.kill(os.getpid(), signal.SIGSEGV if hasattr(signal, "SIGSEGV") else signal.SIGABRT)
 going = [True]
 signal.signal(signal.SIGTERM, lambda *_: going.clear())
-if kind == "blind":
+if kind == "refused": say("Qt Critical: Failed to connect to " + address)
+if kind in ("blind", "refused"):
     while going: time.sleep(0.05)
     sys.exit()
 say(f"SDL Info (0): Video stream is {options['--resolution']}x{options['--fps']} (format 0x100)"); say("SDL Info (0): Received first video packet after 100 ms")

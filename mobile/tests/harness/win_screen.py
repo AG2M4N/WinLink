@@ -1,0 +1,58 @@
+"""Windows: the one-time set-up (src/stream_setup.py) for real, and a stream from the screen that isn't there. For CI machines only:
+it installs drivers, changes the firewall and the desktop, and takes it all away again.
+
+  python win_screen.py <bin/stream> <folder for logs>"""
+import json, logging, os, subprocess, sys, threading, time
+
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "src"))
+os.environ["WINLINK_STREAM"] = os.path.abspath(sys.argv[1]); OUT = os.path.abspath(sys.argv[2]); os.makedirs(OUT, exist_ok=True)
+import stream, stream_host, stream_pair, stream_setup as setup, stream_view
+logging.basicConfig(level=logging.INFO, format="      %(message)s", stream=sys.stdout)
+results = []
+def check(name, ok, info=""):
+    results.append(bool(ok)); print(("PASS " if ok else "FAIL ") + name, info, flush=True); return bool(ok)
+def until(f, t):
+    end = time.time() + t
+    while time.time() < end:
+        if f(): return True
+        time.sleep(0.1)
+    return False
+extra = lambda: next((m for m in setup.monitors() if m["extra"]), None); own = lambda: next((m for m in setup.monitors() if not m["extra"] and m["on"]), None)
+program = stream.program("sunshine")
+print("before:", setup.state(program), setup.monitors(), flush=True); before = own()
+began = time.time(); code = setup.main("install", setup.my_sid()); print(open(os.path.join(setup.folder(), "setup.log"), encoding="utf-8").read()); check("one set-up for everything", code == 0, f"{code}, {time.time() - began:.1f} s")
+check("it's all there", all(setup.state(program).values()), setup.state(program)); check("and the extra screen is off", until(lambda: not extra(), 10), setup.monitors())
+again = time.time(); check("doing it twice changes nothing", setup.main("install", setup.my_sid()) == 0 and setup.device() == r"ROOT\DISPLAY\0000", f"{setup.device()}, {time.time() - again:.1f} s"); until(lambda: not extra(), 10)
+trusted = subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-ChildItem Cert:\\LocalMachine\\TrustedPublisher | Where-Object Subject -match SignPath).Count"], capture_output=True, text=True).stdout.strip(); check("nobody is trusted more than before", trusted in ("", "0"), trusted)
+
+sizes, rates = [(1600, 1000), (1152, 720)], [75, 60]
+try:
+    began = time.time(); check("it comes when it's needed", setup.screen_on(sizes, rates), f"{time.time() - began:.1f} s, {setup.monitors()}")
+    host = stream_host.Sunshine(program, os.path.join(OUT, "home", "host")); host.start("ZZ Test PC"); which = setup.extra_id(host._log()); check("Sunshine sees it", which, which)
+    began = time.time(); host.start("ZZ Test PC", [], **stream.extra_settings(which)); check("and can be told to send it", host.running, f"{time.time() - began:.1f} s")
+    me = stream_pair.Identity(os.path.join(OUT, "home", "me")); server = stream_pair.Server("127.0.0.1", host.port, me); threading.Thread(target=lambda: host.let_in("1234", "ZZ Laptop"), daemon=True).start(); cert = server.pair("1234"); server = stream_pair.Server("127.0.0.1", host.port, me, cert)
+    view = stream_view.Moonlight(stream.program("moonlight"), os.path.join(OUT, "home", "view"), me); view.remember([{"id": server.info()["id"], "name": "ZZ Test PC", "address": "127.0.0.1", "port": host.port, "cert": cert}])
+    view.start(f"127.0.0.1:{host.port}", "Desktop", {"w": 1600, "h": 1000, "hz": 75, "kbit": 12000, "codec": "h264", "window": True}); check("a stream of it", until(lambda: view.report().get("shown"), 30), view.report()); time.sleep(3)
+    e = extra(); check("in the other computer's size and rate", e and (e.get("w"), e.get("h"), e.get("hz")) == (1600, 1000, 75), setup.monitors()); check("the PC's own screen is dark meanwhile", own() is None, setup.monitors())
+    from PIL import ImageGrab
+    ImageGrab.grab().save(os.path.join(OUT, "extra.png")); view.stop(); print("how it went:", view.report(), flush=True)
+    began = time.time(); host.stop(); check("afterwards its own screen is as it was", until(lambda: own() and (own()["w"], own()["h"]) == (before["w"], before["h"]), 15), f"{time.time() - began:.1f} s, {setup.monitors()}")
+    setup.screen_off(); check("and the extra one is gone", not extra() and own()["main"], setup.monitors())
+    # What a program without administrator rights may do: start those two tasks, and nothing else with them
+    plain = lambda *c: subprocess.run(["runas", "/trustlevel:0x20000", subprocess.list2cmdline(c)], capture_output=True, text=True)
+    plain("schtasks", "/run", "/tn", setup.TASK_ON); check("no administrator needed to switch it on", until(extra, 15), setup.monitors()); plain("schtasks", "/run", "/tn", setup.TASK_OFF); check("or off", until(lambda: not extra(), 15), setup.monitors())
+    plain("schtasks", "/delete", "/f", "/tn", setup.TASK_ON); time.sleep(3); check("but the task itself can't be changed", subprocess.run(["schtasks", "/query", "/tn", setup.TASK_ON], capture_output=True).returncode == 0)
+except Exception:                               # noqa: BLE001
+    import traceback; traceback.print_exc(); results.append(False)
+finally:
+    try: view.stop()
+    except NameError: pass
+    host.stop()
+code = setup.main("remove", setup.my_sid()); left = setup.state(program); check("all of it can be taken away again", code == 0 and not left["firewall"] and not left["screen"] and setup.device() is None and not os.path.exists(setup.folder()), (code, left, setup.device()))
+drivers = subprocess.run(["pnputil", "/enum-drivers", "/class", "Display"], capture_output=True, text=True).stdout; check("with its driver", "mttvdd" not in drivers.lower(), drivers[-400:] if "mttvdd" in drivers.lower() else "")
+import shutil
+for f in ("sunshine.log", "output.log"):
+    p = os.path.join(OUT, "home", "host", f)
+    if os.path.exists(p): shutil.copy(p, os.path.join(OUT, "extra-" + f))
+shutil.rmtree(os.path.join(OUT, "home"), ignore_errors=True)
+print(f"{sum(results)}/{len(results)} passed", flush=True); os._exit(0 if all(results) else 1)
