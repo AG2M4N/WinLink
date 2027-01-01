@@ -167,9 +167,9 @@ def drive(app):
             pc("send", "ZZ Test PC", os.path.join(other, n), "--no-wait")
         if IS_WIN:
             user.stdin.write("full\n"); user.stdin.flush()
-            check("a program fills the screen: noticed", until(corner.busy_screen, 6) == "files", corner.busy_screen())
+            check("a program fills the screen: noticed", until(corner.full_screen, 6)); ImageGrab.grab().save(os.path.join(OUT, "corner-full.png"))
             small("quiet.bin"); until(lambda: os.path.exists(os.path.join(home, "in", "quiet.bin")), 10); time.sleep(1.2); check("files don't disturb it", not c.shown, text())
-            user.stdin.write("window\n"); user.stdin.flush(); until(lambda: not corner.busy_screen(), 6); time.sleep(6.5)
+            user.stdin.write("window\n"); user.stdin.flush(); check("and when it doesn't any more", until(lambda: not corner.full_screen(), 6)); time.sleep(6.5)
         app._show_window(); until(lambda: app._in_front(), 6)
         if app._in_front():
             small("infront.bin"); until(lambda: os.path.exists(os.path.join(home, "in", "infront.bin")), 10); time.sleep(1.2); check("WinLink's own window is in front: no pop-up", not c.shown, text()); time.sleep(6)

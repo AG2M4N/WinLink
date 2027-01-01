@@ -1769,7 +1769,7 @@ class App:
         if on and self.corner is None and corner.available() and not self.headless:
             self.corner = corner.Corner(
                 self.page, lambda: {**self._notch_live(), "on": [p.id for p in self.node.connected()]}, self._notch_act, self._notch_click,
-                lambda: "all" if self._in_front() else corner.busy_screen())
+                lambda: self._in_front() or corner.full_screen())
             self.corner.refresh()
         elif not on and self.corner is not None:
             self.corner.close()

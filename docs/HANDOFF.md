@@ -161,9 +161,10 @@ Three releases came out of it: [2026.11.9](https://github.com/AG2M4N/WinLink/rel
 - **The corner (`src/corner.py`, Windows, and Linux under X11):** the same as the notch, as pop-ups at the bottom right.
   They're the page itself (`corner` in `index.html`, with the class "corner" on the body) in a second window without a
   frame, made the first time there's something to show. The page decides what shows and for how long, and says how high
-  its panel is (`pop_size`); `corner.py` shows that much of the window (a window region) and never activates it. Nothing
-  shows while WinLink's window is in front or a game or presentation fills the screen. Minimised (`mini`), it's a bar that
-  stays until what it's about is over, somebody clicks it, or a new device asks. In a browser: `index.html#corner`.
+  its panel is (`pop_size`); `corner.py` shows that much of the window (a window region; on Linux the rest is see-through)
+  and never activates it. Nothing shows while WinLink's window is in front or a game or presentation fills the screen.
+  Minimised (`mini`), it's a bar that stays until what it's about is over, somebody clicks it, or a new device asks. In a
+  browser: `index.html#corner`.
 - The keyboard-and-mouse arrangement scales (`putAt`).
 - The KVM tile shows a short status, with notes underneath.
 - The *Detailed logging* switch layout is fixed, and there's a *Work over admin windows* row.

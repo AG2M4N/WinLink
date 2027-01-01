@@ -146,7 +146,7 @@ function samplePad(key, t) {                     // somebody playing (or, in a s
 // ---- the pop-ups at the bottom right (index.html#corner): a stand-in for corner.py
 if (window.corner) {
   const C = window.C = {asks: [], moves: [], on: []}, size = (x) => `${(x * 48.1).toFixed(1)} MB`;
-  const tell = window.popTell = (hush = "") => corner.live(structuredClone(C), hush);
+  const tell = window.popTell = (hush = false) => corner.live(structuredClone(C), hush);
   window.popAsk = (more) => { C.asks.push({id: "7", name: "Studio Laptop", os: "windows", code: "4821", repair: false, ...more}); tell(); };
   window.popFile = (more, seconds = 4) => {
     const m = {key: "k" + Math.random(), out: false, name: "Board files.zip", peer: "Studio PC", frac: 0, state: "active", detail: "", here: false, ...more};

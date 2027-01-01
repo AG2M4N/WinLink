@@ -463,7 +463,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px;
    (corner.py), with the class "corner" on the body. The panel stands at the bottom; a new card comes in on top. Minimised,
    it's a small bar that says what's going on. */
 #corner { display: none; }
-body.corner > :not(#corner) { display: none; }
+body.corner > :not(#corner) { display: none; } html:has(> .clear), body.clear { background: transparent; }
 .corner #corner { display: block; position: fixed; right: 0; bottom: 0; width: 384px; overflow: hidden; background: var(--bg); box-shadow: inset 0 0 0 1px var(--edge);
   transform: translateY(101%); transition: transform .4s var(--glide), width .4s var(--glide); }
 .corner #corner.mini { width: 236px; cursor: pointer; } #pops { float: right; width: 364px; margin-right: 10px; }      /* (the cards keep their width while the panel gets narrower) */
@@ -1772,7 +1772,7 @@ function toast(text, seconds = 5) {
 const corner = (() => {
   const MOVE = 6000, DONE = 6000, PAIRED = 1900, CONNECT = 12000, LEAVE = 900, SOON = 500, SHOWN = 3, HEAD = 38, WIDE = 384, SMALL = 236;
   const files = new Map(), put = new Set();        // transfers: {m, came, until, over}; requests that were answered or put away
-  let news = {asks: [], moves: [], on: []}, quiet = "", asked = null, allowed = 0, paired = 0, note = null, inside = false, left = -1e9, fresh = 0, high = 0, wide = WIDE, timer = 0, n = 0;
+  let news = {asks: [], moves: [], on: []}, quiet = false, asked = null, allowed = 0, paired = 0, note = null, inside = false, left = -1e9, fresh = 0, high = 0, wide = WIDE, timer = 0, n = 0;
   let mini = false, known = "";                    // minimised; the request there was at that time
   const now = () => performance.now(), id = (a) => `${a.id} ${a.code || ""}`;
   const RINGS = `<svg viewBox="0 0 24 24">${document.querySelector(".logo svg").innerHTML.replace(/upper|lower/g, "pop-$&")}</svg>`;
@@ -1803,11 +1803,11 @@ const corner = (() => {
     if (!allowed) asked = news.asks.find((a) => !put.has(id(a))) || null;
     if (mini && asked && id(asked) !== known) mini = false;                      // (somebody new: that needs an answer)
     const stay = on_it || !!asked || mini;         // (while there's a request, nothing else leaves; nor does what was minimised, until it's over)
-    if (quiet === "all" && !high) return [[], 0];
+    if (quiet && !high) return [[], 0];
     if (asked) out.push([`ask ${id(asked)}`, askCard(asked, paired ? "paired" : allowed ? "wait" : "ask")]);
     const on = [...files.values()].filter((f) => !f.away && (t < f.until || (stay && !(mini && f.over) || nearly(f)) && f.up)).sort((a, b) => !!a.over - !!b.over || a.came - b.came);
     for (const f of files.values()) f.up = false;
-    for (const f of on) if (!quiet || f.was) (out.filter(([k]) => k.startsWith("file")).length < SHOWN ? (f.up = f.was = true, out) : more).push([`file ${f.m.key}`, moveCard(f.m)]);
+    for (const f of on) (out.filter(([k]) => k.startsWith("file")).length < SHOWN ? (f.up = f.was = true, out) : more).push([`file ${f.m.key}`, moveCard(f.m)]);
     if (note && (t < note.until || stay && note.up) && !quiet) { note.up = true; out.push(["note " + note.text, noteCard(note.text)]); } else if (note && t >= note.until) note = null;
     return [out, more.length];
   }
@@ -1826,7 +1826,7 @@ const corner = (() => {
       const end = () => { e.remove(); delete last[e.firstChild.id]; };
       if (want.length) { e.classList.remove("in"); setTimeout(end, 420); } else setTimeout(end, 460);      // (the last ones go down with the panel)
     }
-    if (!want.length) mini = false;
+    if (!want.length) { mini = inside = false; left = -1e9; }                  // (it goes from under the pointer, and nobody tells the page that)
     let h = want.length ? HEAD : 0;
     for (const [key, html] of want) {
       let e = have.get(key);
@@ -1852,7 +1852,7 @@ const corner = (() => {
     const t = now(), ends = [...files.values()].map((f) => f.until).concat(note?.until, paired && paired + PAIRED, allowed && !paired && allowed + CONNECT, left + LEAVE).filter((x) => x > t);
     if (ends.length && !inside) timer = setTimeout(draw, Math.min(...ends) - t + 20);
   }
-  function live(what, hush = "") {
+  function live(what, hush = false) {
     const t = now();
     for (const m of what.moves) {
       let f = files.get(m.key);

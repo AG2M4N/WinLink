@@ -4,8 +4,8 @@ want to pair, files on the move and WinLink's messages, while its window isn't i
 
 They're drawn by WinLink's own page (index.html, "the corner") in a small window without a frame. It's always on top, has
 no taskbar button, and never takes the focus from what the person is doing. The window has one size. The page's panel
-stands at its bottom and says how high it is; only that much of the window exists for the eye and the mouse (a window
-region), and it grows and shrinks along with the panel.
+stands at its bottom and says how high it is; only that much of the window exists for the eye and the mouse, and it grows
+and shrinks along with the panel. (Windows: a window region. Linux: the rest is see-through, and lets clicks through.)
 """
 
 import ctypes
@@ -65,12 +65,12 @@ class Api:
 
 class Corner:
     """page: WinLink's page. live() -> {"asks": [...], "moves": [...], "on": [ids of connected devices]} (see App._live).
-    act(what, id), open(page or None): what the person does there. hush() -> "" (show everything), "files" (only devices
-    that want to pair) or "all" (nothing: WinLink's window is in front, or a game or presentation fills the screen)."""
+    act(what, id), open(page or None): what the person does there. hush(): show nothing now (WinLink's window is in front,
+    or a game or presentation fills the screen)."""
 
     def __init__(self, page, live, act, open_, hush):
         assert page.count("<body>") == 1
-        self.page = page.replace("<body>", '<body class="corner">')
+        self.page = page.replace("<body>", '<body class="corner">' if IS_WIN else '<body class="corner clear">')
         self.live, self.act, self.open, self.hush = live, act, open_, hush
         self.window = self.place = None
         self.loaded = threading.Event()         # its page is there
@@ -120,9 +120,9 @@ class Corner:
         something = bool(live["asks"] or live["moves"])
         if self.closed or not (something or told or self.window):
             return False
-        hush = self.hush()
+        hush = bool(self.hush())
         if self.window is None:
-            if hush == "all" or (hush and not live["asks"]):
+            if hush:
                 self.told = None
                 return something                # (look again: it may still be there when the game is over)
             self._make()
@@ -140,7 +140,7 @@ class Corner:
         import webview
         self.window = webview.create_window(
             "WinLink pop-ups", html=self.page, js_api=Api(self), width=WIDE, height=TALL, frameless=True, easy_drag=False,
-            shadow=False, focus=False, hidden=True, resizable=False, background_color="#0E0E0E", text_select=False)
+            shadow=False, focus=False, hidden=True, resizable=False, background_color="#0E0E0E", text_select=False, transparent=not IS_WIN)
         self.window.events.before_show += self._set_up
         if self.window.native is not None:      # (made and shown already: this ran on the window system's own thread)
             self._set_up()
@@ -236,27 +236,44 @@ class _Windows:
         self.user32.ShowWindow(self.hwnd, 0)
 
 
-def busy_screen():
-    """"all" while a game or a presentation has the whole screen, "files" while another program does, else ""."""
+def full_screen():
+    """A game, a film or a presentation has the whole screen."""
     if not IS_WIN:
-        return ""
-    state = ctypes.c_int(5)
+        return False
+    P, state = ctypes.c_void_p, ctypes.c_int(0)
     try:
         ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(state))
     except (AttributeError, OSError):
-        return ""
-    return {2: "files", 3: "all", 4: "all"}.get(state.value, "")
+        pass
+    if state.value in (2, 3, 4):
+        return True
+    # (in the first hours of a new account Windows only says "quiet time", so look at the program in front as well)
+    u = ctypes.WinDLL("user32")
+    u.GetForegroundWindow.restype = u.MonitorFromWindow.restype = P
+    u.GetWindowLongW.argtypes, u.GetClassNameW.argtypes = [P, ctypes.c_int], [P, ctypes.c_wchar_p, ctypes.c_int]
+    u.GetWindowRect.argtypes = u.GetMonitorInfoW.argtypes = [P, P]
+    u.MonitorFromWindow.argtypes = [P, ctypes.c_uint]
+    front, kind = u.GetForegroundWindow(), ctypes.create_unicode_buffer(40)
+    if not front or u.GetWindowLongW(front, -16) & 0xC00000 == 0xC00000:          # (one with a title bar is only maximised)
+        return False
+    u.GetClassNameW(front, kind, 40)
+    rect, info = (ctypes.c_long * 4)(), (ctypes.c_long * 10)(40)                  # MONITORINFO: size, the whole screen, ...
+    if kind.value in ("WorkerW", "Progman") or not u.GetWindowRect(front, rect) or not u.GetMonitorInfoW(u.MonitorFromWindow(front, 2), info):
+        return False
+    return rect[0] <= info[1] and rect[1] <= info[2] and rect[2] >= info[3] and rect[3] >= info[4]
 
 
 class _X11:
-    """GTK. Everything happens on its own thread."""
+    """GTK. Everything happens on its own thread. The window is see-through (so this needs a desktop with effects, as
+    nearly all have); the page moves the panel, and here only the mouse is told where it is."""
 
     def __init__(self, window):
-        from gi.repository import Gdk, GLib
+        from gi.repository import Gdk, GLib, Gtk
         self.Gdk, self.GLib, self.win, self.h = Gdk, GLib, window.native, TALL
 
         def set_up():
             self.win.set_type_hint(Gdk.WindowTypeHint.NOTIFICATION)
+            self.win.set_position(Gtk.WindowPosition.NONE)
             self.win.set_skip_taskbar_hint(True)
             self.win.set_skip_pager_hint(True)
             self.win.set_keep_above(True)
@@ -280,27 +297,29 @@ class _X11:
 
     def show(self):
         def go():
+            if not self.win.get_screen().is_composited():
+                net.log.info("no pop-ups: this desktop has no effects")
+                return
             screen = self.Gdk.Display.get_default()
-            monitor = screen.get_primary_monitor() or screen.get_monitor(0)
-            work = monitor.get_workarea()
+            work = (screen.get_primary_monitor() or screen.get_monitor(0)).get_workarea()
             self.h = min(TALL, work.height - 2 * MARGIN)
+            at = work.x + work.width - WIDE - MARGIN, work.y + work.height - self.h - MARGIN
             self.win.resize(WIDE, self.h)
-            self.win.move(work.x + work.width - WIDE - MARGIN, work.y + work.height - self.h - MARGIN)
+            self.win.move(*at)
             self.win.show_all()
-            self._shape(0)
+            self.win.move(*at)                  # (some window managers only listen now)
+            self._mouse(0, WIDE)
         self._do(go)
 
-    def _shape(self, height, width=WIDE):
+    def _mouse(self, height, width):
         import cairo
-        region = cairo.Region(cairo.RectangleInt(WIDE - round(width), self.h - round(height), round(width), max(1, round(height))))
         surface = self.win.get_window()
         if surface is not None:
-            surface.shape_combine_region(region, 0, 0)
-            surface.input_shape_combine_region(region, 0, 0)
-            self.win.queue_draw()               # (what has just been uncovered stays black otherwise)
+            surface.input_shape_combine_region(cairo.Region(cairo.RectangleInt(
+                WIDE - round(width), self.h - round(height), round(width), round(height))), 0, 0)
 
     def clip(self, height, width=WIDE):
-        self._do(lambda: self._shape(height, width))
+        self._do(lambda: self._mouse(height, width))
 
     def hide(self):
         self._do(self.win.hide)
