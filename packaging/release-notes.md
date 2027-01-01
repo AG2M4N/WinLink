@@ -1,10 +1,16 @@
-**Mac: updates no longer cost you WinLink's permissions.**
+**New: open any computer's screen on another one, or on your phone.**
 
-**Mac**
-- Until now, macOS took every new version for an unknown app. Sharing the keyboard and mouse then stopped until you allowed WinLink again. From this version on it's always the same app for macOS, and its permissions stay.
-- **After this update, allow it one last time:** in System Settings → Privacy & Security → Accessibility, remove WinLink with **–** and add it again with **+**, then switch "Share this Mac's keyboard and mouse" off and on. If you share this Mac's sound, do the same under Screen & System Audio Recording. Later updates don't need this.
+**Screens**
+- Open a computer's whole desktop, or one of its games, full screen on another computer or in the Android app, with its sound, keyboard, mouse and controllers, fast enough to play.
+- One click, and nothing else to install: no codes, no addresses, no settings. WinLink looks at both screens, the graphics chips and the connection, chooses the best picture (up to 4K or 240 pictures a second) and learns from every time.
+- It's **off until you switch it on**: on the computer whose screen you want elsewhere, **Screens → Share this computer's screen**. Only devices you've paired can open it, always encrypted, and it says who's looking.
+- **Windows** has one more step there, **Set up**, and asks you once. It gives the PC an extra screen in the other computer's size and speed, so you get a sharp picture whatever monitor it has. Its own monitor is dark meanwhile; **Ctrl+Alt+Shift+Q** brings it back.
+- Works at home and, with *Connect from anywhere*, from other networks.
+- To leave: **Ctrl+Alt+Shift+Q** (on a Mac Control-Option-Shift-Q), or go back on the phone.
 
-Everything else is as in [2027.1.5](https://github.com/AG2M4N/WinLink/releases/tag/v2027.1.5). Coming from an older version than 2026.12.11? On Android, uninstall the old WinLink first (its name inside Android changed).
+Inside are [Sunshine](https://github.com/SunshineStream/Sunshine) and [Moonlight](https://github.com/moonlight-stream), unchanged. They make the downloads larger. Their new versions come with WinLink's updates.
+
+Everything else is as in [2027.1.6](https://github.com/AG2M4N/WinLink/releases/tag/v2027.1.6). Coming from an older version than 2026.12.11? On Android, uninstall the old WinLink first (its name inside Android changed).
 
 **Downloads**
 | System | File | How |
@@ -16,4 +22,4 @@ Everything else is as in [2027.1.5](https://github.com/AG2M4N/WinLink/releases/t
 | Fedora | `winlink-*.x86_64.rpm` / `.aarch64.rpm` | `sudo dnf install ./winlink-*.rpm` |
 | Android 10+ | `WinLink-Basic.apk` or `WinLink-Full.apk` | Open it on the phone. **Full** also lets your computer's mouse and keyboard control the phone; **Basic** never asks for Accessibility. |
 
-On Linux, install Deskflow 1.27+ for keyboard and mouse sharing (see the [Linux guide](https://github.com/AG2M4N/winlink/blob/main/docs/linux.md)). The Mac and Windows downloads include Deskflow's engine (GPL-2.0), built from its unmodified source: https://github.com/deskflow/deskflow/tree/v1.27.0, and libopus (BSD-3-Clause).
+On Linux, install Deskflow 1.27+ for keyboard and mouse sharing (see the [Linux guide](https://github.com/AG2M4N/winlink/blob/main/docs/linux.md)). The Mac and Windows downloads include Deskflow's engine (GPL-2.0), built from its unmodified source: https://github.com/deskflow/deskflow/tree/v1.27.0, and libopus (BSD-3-Clause). All downloads include Sunshine and Moonlight (GPL-3.0), and the one for Windows the Virtual Display Driver (MIT), as their developers released them; `SOURCES.txt` beside them says which versions and where their source is.

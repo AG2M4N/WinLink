@@ -177,6 +177,19 @@ Three releases came out of it: [2026.11.9](https://github.com/AG2M4N/WinLink/rel
 
 ---
 
+### 2.6 Screens (`src/stream*.py`, from 2027.1.7)
+Another computer's screen, opened here, on a phone, or from another network. **[docs/streaming.md](streaming.md)** explains all of it: what's
+inside, how new versions of Sunshine and Moonlight come in, the extra screen on Windows, and what to do when something changes.
+- `stream.py` brings it together: `Screens` (this computer's screen for others, `serve`) and `View` (another one's, here). `app.py` only ties it
+  in: `_screen_busy` (keyboard sharing and sound keep out of the way), `_can_update_now`, `_awake_loop`, `_quit`.
+- `stream_host.py` is the only file that knows Sunshine, `stream_view.py` the only one that knows Moonlight, `stream_pair.py` the handshake
+  between the two, `stream_pick.py` chooses the picture, `stream_here.py` says what this computer has, `stream_games.py` finds the games,
+  `stream_setup.py` is Windows' one-time set-up, `stream_child.py` runs programs that end with WinLink.
+- Phone: `mobile/src/core/screen.ts`, `mobile/modules/winlink-moonlight` (Moonlight's own source is fetched, not in this repository).
+- From anywhere: `helper/screen.go`.
+- A program started on Linux ends when the *thread* that started it does (`PR_SET_PDEATHSIG`), so they're all started by one thread that stays.
+- Names in `index.html`'s script must not be ones that pywebview uses in the page (`keys`, for example): the whole window stops working then.
+
 ## 3. Builds, tests, docs
 
 - **`packaging/build_opus.sh`:** curl retries, plus `--ssl-revoke-best-effort` on Windows runners,
@@ -195,7 +208,11 @@ Three releases came out of it: [2026.11.9](https://github.com/AG2M4N/WinLink/rel
   - `mac-permission`: `mobile/tests/harness/mac_permission.sh` gives a tiny WinLink.app the Accessibility permission and
     updates it: signed with a key it keeps it, signed ad hoc it loses it.
   - `phone-app` (only when started with *phone* ticked): builds the Android app and runs it on an emulator, paired with a
-    real WinLink (`mobile/tests/harness/android_app.py`), filming it.
+    real WinLink (`mobile/tests/harness/android_app.py`), filming it. It also opens that computer's screen, sent by a real Sunshine.
+  - `screens`: three WinLinks open each other's screens, and a phone does, with stand-ins for Sunshine and Moonlight.
+  - `tailscale-helper`: the built-in Tailscale's tests, among them a screen's connections over a tailnet of its own.
+- **`.github/workflows/stream.yml`** streams a real picture with the real programs on Windows, Mac and Linux, and does Windows' set-up for real
+  (drivers, firewall, the extra screen, a crash in the middle). **`stream-updates.yml`** looks for new versions every Monday.
   - `linux-trackpad`: `mobile/tests/harness/linux_trackpad.py` creates the real uinput device and
     reads its events back, 10 checks.
   - `phone-socket-threads`: `mobile/tests/harness/TcpThreadsTest.java` shows that 1,000 connections
@@ -216,6 +233,8 @@ Three releases came out of it: [2026.11.9](https://github.com/AG2M4N/WinLink/rel
 
 ## 4. Not verified, and open questions
 
+- Screens: GitHub's machines have no real graphics chips, controllers, loudspeakers or Wi-Fi. How fast it is on real ones, sound from PCs
+  whose only sound is in the monitor, and controllers over a stream have to be tried at home.
 - The real UAC prompt for *Work over admin windows*. The helper was tested end to end with a stand-in
   program.
 - The Linux trackpad on a real Wayland desktop. CI proves the kernel gets the right events.
