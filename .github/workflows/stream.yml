@@ -9,7 +9,7 @@ on:
       upstream: {description: "another upstream.json to test (its contents)", type: string, default: ""}
   push:
     branches: [main, test-opus]
-    paths: ["src/stream*.py", "packaging/stream/**", "mobile/tests/harness/stream_*.py", ".github/workflows/stream.yml"]
+    paths: ["src/stream*.py", "packaging/stream/**", "mobile/tests/harness/stream_*.py", "mobile/tests/harness/win_screen.py", ".github/workflows/stream.yml"]
 
 permissions:
   contents: read
