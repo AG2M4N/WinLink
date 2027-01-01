@@ -1,12 +1,13 @@
 # Opening another computer's screen
 
 WinLink shows one computer's screen on another, with its sound, keyboard, mouse and controllers, fast enough for games.
-Inside are two programs by other people, unchanged:
+Inside are programs by other people, unchanged:
 
 | Job | Program | Where it runs |
 |---|---|---|
-| Sends the screen | [Sunshine](https://github.com/LizardByte/Sunshine) (GPL-3.0) | the computer whose screen is opened |
+| Sends the screen | [Sunshine](https://github.com/SunshineStream/Sunshine) (GPL-3.0) | the computer whose screen is opened |
 | Shows it | [Moonlight](https://github.com/moonlight-stream/moonlight-qt) (GPL-3.0) | the computer in front of you |
+| Shows it on a phone | [Moonlight for Android](https://github.com/moonlight-stream/moonlight-android) (GPL-3.0), built from its source | WinLink's Android app |
 | A screen that isn't there | [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) (MIT, signed) | Windows, when the monitor can't do what the other side can |
 
 They come with WinLink. Nobody installs them, types a code, or sees their settings.
@@ -21,7 +22,8 @@ They come with WinLink. Nobody installs them, types a code, or sees their settin
 
 `packaging/stream/upstream.json` says which version of each program is inside, with the checksum of every file.
 
-- `packaging/stream/fetch.py` fetches them for one system, checks them and unpacks them into `bin/stream/`.
+- `packaging/stream/fetch.py` fetches them for one system, checks them and unpacks them into `bin/stream/`. For the phone app
+  (`fetch.py android`) it fetches Moonlight's source, and its commit has to be the one in the list.
 - `packaging/stream/updates.py` asks GitHub for newer versions and for security advisories that touch the ones inside.
   With `--write` it puts the newer ones into the list.
 - `.github/workflows/stream-updates.yml` does that every Monday: it builds the new list, **streams a real picture with it**
@@ -39,30 +41,55 @@ critical; fixed in Sunshine 2026.516). When there's a release without that hole,
 ```
   the computer in front of you                      the computer whose screen is opened
   ----------------------------                      -----------------------------------
-  page "Screens" -> stream.View   == WinLink's ==>  stream.serve    (allowed? which picture?)
+  page "Screens" -> stream.View   == WinLink's ==>  stream.Screens.serve    allowed? which picture? the extra screen?
                         |          encrypted link        |
-                        |   <== port, code, who ==       |-- stream_host.Sunshine   starts it, waits, hands in the code
+                        |   <== port, picture ==         |-- stream_host.Sunshine   starts it, waits, hands in the code
   stream_pair.pair  ----|------- GameStream ----------->|        (its own folder, ports 46984-47010, login)
   stream_view.Moonlight |------- picture, sound ------->|
 ```
 
-- **The link** is an ordinary WinLink connection of its own kind (`screen`, like `pad` for controllers), so only paired
-  devices get that far. While it's open, the screen is; when it closes, for whatever reason, Sunshine stops.
-- **Sunshine only runs while somebody looks.** Its folder is `<WinLink's folder>/stream/host`. It uses ports of its own, so
-  it gets along with a Sunshine or Apollo somebody installed.
-- **Pairing** is the GameStream handshake (`stream_pair.py`). The four digits travel over WinLink's encrypted link, and
-  WinLink hands them in on the other side.
+- **The link** is an ordinary WinLink connection of its own kind (`screen`, like `pad` for controllers), so only paired devices get
+  that far. The first lines of `src/stream.py` say what travels over it. While it's open, the screen is; when it closes, for
+  whatever reason, Sunshine stops soon after. A phone does the same in `mobile/src/core/screen.ts`.
+- **Off at first.** Nobody can open a screen until "Share this computer's screen" is switched on there.
+- **Sunshine only runs while somebody looks** (and once for a moment when sharing is switched on, to see what the computer can do).
+  Its folder is `<WinLink's folder>/stream/host`. It uses ports of its own, so it gets along with a Sunshine or Apollo somebody installed.
+- **Pairing** is the GameStream handshake (`stream_pair.py`). The four digits travel over WinLink's encrypted link, and WinLink hands
+  them in on the other side. Whoever is forgotten in WinLink is forgotten there too.
 - **Moonlight** runs in `<WinLink's folder>/stream/view`, in its own "portable" mode, so it never mixes with an installed one.
+- **Games** come from Steam and the Epic Games launcher (`stream_games.py`), and are opened the way Sunshine's documentation says.
+- **Out of the way:** while a screen is open, WinLink doesn't share that computer's keyboard and mouse (`kvm.Sharing.pause`), doesn't play
+  its sound a second time, doesn't update itself, and doesn't let the computer sleep.
+
+## Windows: the extra screen
+
+A PC can only send what its own monitor shows. So "Set up" on the Screens page (`stream_setup.py`) does once, after one question of
+Windows' own, what needs an administrator: a firewall rule for Sunshine (from local networks and Tailscale only), the Virtual Display
+Driver, ViGEmBus for controllers, and Steam's silent speakers where Steam is. "Undo" and the uninstaller take it away again.
+
+- The driver's screen is a device that's **switched off**. Two scheduled tasks switch it on and off without an administrator. All they
+  do is run `pnputil` on that one device, and nobody but an administrator can change them.
+- The PC chooses the picture first and then adds a screen of just that size and rate. It becomes the only one, and the PC's own monitor is
+  dark meanwhile. If the PC's only sound is in that monitor, the monitor stays on beside it: then the windows come over, and the two
+  screens only touch at a corner so that the pointer doesn't slip away.
+- Text on it is as large as the one who looks is used to (`stream_setup.scale`).
+- **The own monitor always comes back:** when the screen is closed, with Ctrl+Alt+Shift+Q on the PC itself, by itself within a second or
+  two if WinLink crashes (the task waits for that), and at every start of Windows.
 
 ## The picture
 
-`stream_pick.py` decides resolution, refresh rate, bitrate and codec from what's known:
-the receiving screen, the sender's chip, the connection, and how the last streams between these two went. Moonlight writes
-down after every stream how long encoding, the network and decoding took; what was too slow is lowered next time, what had
-room is raised.
+`stream_pick.py` decides resolution, refresh rate, bitrate and codec, on the computer that sends, from what's known:
+the receiving screen, the sender's chip, the connection (measured by whoever opens it, and again after 12 hours or on another
+network), and how the last streams between these two went. Moonlight writes down after every stream how long encoding, the
+network and decoding took; what was too slow is lowered next time, what had room is raised.
 
 ## When something changes
 
 - `src/stream_host.py` and `src/stream_view.py` are the only files that know these programs. Each asks first: Sunshine's
   API whether it lists waiting devices (since 2026.906), Moonlight's `--help` which options there are.
-- The tests in `mobile/tests/harness/stream_*.py` say which door has moved.
+- The tests say which door has moved: `stream_real.py` (one stream with the real programs), `stream_two.py` (two whole WinLinks, with the
+  real programs or with stand-ins), `win_screen.py` (Windows' set-up and the extra screen), all run by `stream.yml`; and
+  `android_app.py` (the phone), run by `tests.yml`.
+- **Known, and worked around:** Sunshine 2026.9 looks for a paid controller driver for 24 seconds when it starts (`stream_host._Door`);
+  on a Mac it ends itself 10 seconds after a stream (`stream.REST`); Moonlight's Vulkan drawing crashes on some Macs (then Metal is used).
+  When a new version is without one of these, the workaround can go.

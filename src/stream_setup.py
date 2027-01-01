@@ -349,11 +349,14 @@ def arrange(size, hz, alone=True, tries=8):
     it at a corner, so that the pointer doesn't get lost on a screen that nobody sees over there. True once it's so."""
     def right():
         extra, others = _in_place()
-        return bool(extra) and (extra["w"], extra["h"]) == tuple(size) and abs(extra["hz"] - hz) <= 1 and extra["main"] \
-            and (not others if alone else all(o["at"][0] >= extra["w"] and o["at"][1] >= extra["h"] for o in others))
+        return bool(extra and (extra["w"], extra["h"]) == tuple(size) and abs(extra["hz"] - hz) <= 1 and extra["main"] \
+            and (not others if alone else others and all(o["at"][0] >= extra["w"] and o["at"][1] >= extra["h"] for o in others)))
     for n in range(tries):
         if right():
             return True
+        if not alone and not _in_place()[1]:     # (Windows remembers the last time, when the PC's own was dark)
+            ctypes.WinDLL("user32").SetDisplayConfig(0, None, 0, None, 0x80 | 0x4)                        # APPLY, TOPOLOGY_EXTEND
+            time.sleep(0.5)
         said = _config(size, hz, alone) if n % 2 == 0 or alone and n < tries // 2 else _settings(size, hz)
         time.sleep(0.4)
         if not right():                          # (right after a change Windows may say no, and a moment later yes)
