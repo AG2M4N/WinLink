@@ -37,7 +37,12 @@ if sys.argv[3:4] == ["picture"]:                # four coloured fields, and a ba
 
 program = {k: stream.program(k) for k in ("sunshine", "moonlight")}; print(program, flush=True)
 print("inside:", open(os.path.join(PROGRAMS, "versions.json"), encoding="utf-8").read(), flush=True)
-home = os.path.join(OUT, "Jörg Ωmega & Söhne"); shutil.rmtree(home, ignore_errors=True)          # (people have such names, and so have their folders)
+who = os.path.join(OUT, "Jörg Ωmega & Söhne"); home = os.path.join(who, "home"); shutil.rmtree(home, ignore_errors=True); os.makedirs(who, exist_ok=True)          # (people have such names, and so have their folders)
+if IS_WIN:                                      # there, the programs are in that folder too
+    import _winapi
+    there = os.path.join(who, "stream")
+    if not os.path.exists(there): _winapi.CreateJunction(PROGRAMS, there)
+    program = {k: os.path.join(there, os.path.relpath(v, PROGRAMS)) for k, v in program.items()}; print(program, flush=True)
 picture = subprocess.Popen([sys.executable, os.path.abspath(__file__), PROGRAMS, OUT, "picture"], stdout=subprocess.PIPE, text=True); size = picture.stdout.readline().strip(); print("the picture to send:", size, flush=True); time.sleep(1.5)
 host = stream_host.Sunshine(program["sunshine"], os.path.join(home, "host")); ok = False
 view = None

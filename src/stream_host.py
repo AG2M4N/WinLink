@@ -107,6 +107,22 @@ class Sunshine:
         folder = os.path.dirname(self.program)
         return os.path.dirname(os.path.dirname(folder)) if folder.endswith(os.path.join("usr", "bin")) else folder
 
+    def _plain(self, path):
+        """Windows: Sunshine gets its argument the old way, in which letters that aren't in this PC's alphabet are lost (C:\\Users\\Jörg,
+        or worse). Seen from its own folder, the path usually doesn't have them: both lie in the same person's folder."""
+        if not IS_WIN or path.isascii():
+            return path
+        try:
+            seen = os.path.relpath(path, self._home())
+            if seen.isascii():
+                return seen
+        except ValueError:                       # (on another drive)
+            pass
+        import ctypes
+        short = ctypes.create_unicode_buffer(1000)
+        ctypes.WinDLL("kernel32").GetShortPathNameW(path, short, 1000)
+        return short.value if short.value and short.value.isascii() else path
+
     def settings(self, name, more):
         """Its settings file. Only names from its documentation (docs/configuration.md there)."""
         return {"sunshine_name": name, "port": self.port, "address_family": "ipv4", "upnp": "disabled", "origin_web_ui_allowed": "pc",
@@ -141,7 +157,7 @@ class Sunshine:
                 pass
             door, began = _Door(), time.monotonic()
             with open(self._path("output.log"), "wb") as out:
-                self.child = stream_child.Child([self.program, self._path("sunshine.conf")], self._home(), self._path("running"), output=out,
+                self.child = stream_child.Child([self.program, self._plain(self._path("sunshine.conf"))], self._home(), self._path("running"), output=out,
                                                 goodbye=lambda pid: stream_child.tell_windows(pid, 0x16, 1, "SunshineSessionMonitorClass"))
                 # (WM_ENDSESSION: "Windows is closing", which it ends cleanly for, and puts the screens back as they were)
             try:
