@@ -189,10 +189,27 @@ def drive(app):
         except Exception: pass
     pc("quit"); daemon.kill()
     if user: user.kill()
-    print(f"\n{sum(results)}/{len(results)} passed", flush=True); os._exit(0 if all(results) else 1)
+    print(f"\n{sum(results)}/{len(results)} passed", flush=True)
+    if not all(results) and STRANGERS and "again" not in sys.argv:            # (nobody's fault but this machine's)
+        print(f"A window of this machine's own came in front: {STRANGERS}. Once more, without it.", flush=True); os._exit(subprocess.call([sys.executable, *sys.argv, "again"]))
+    os._exit(0 if all(results) else 1)
+
+
+STRANGERS = []
+
+
+def strangers():
+    """GitHub's Windows 11 now and then opens a window of its own (wsl.exe, which updates itself) and puts it in front of everything."""
+    u = ctypes.windll.user32
+    while True:
+        b = ctypes.create_unicode_buffer(300); u.GetWindowTextW(u.GetForegroundWindow(), b, 300)
+        if b.value.lower().endswith("wsl.exe"):
+            STRANGERS.append(b.value); subprocess.run(["taskkill", "/f", "/im", "wsl.exe"], capture_output=True)
+        time.sleep(0.3)
 
 
 app = A.App()
+if IS_WIN: threading.Thread(target=strangers, daemon=True).start()
 threading.Thread(target=drive, args=(app,), daemon=True).start()
 late = threading.Timer(250, lambda: (print("FAIL it took too long", flush=True), os._exit(3))); late.daemon = True; late.start()
 app.run()
