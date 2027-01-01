@@ -27,7 +27,7 @@ import time
 
 from stream_here import run
 
-log = logging.getLogger("link")
+log = logging.getLogger("winlink")
 IS_MAC = sys.platform == "darwin"
 NAME = "local.winlink.wifi"
 PLIST = f"/Library/LaunchDaemons/{NAME}.plist"
