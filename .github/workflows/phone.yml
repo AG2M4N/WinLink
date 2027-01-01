@@ -61,7 +61,7 @@ jobs:
       # The computer whose screen the phone opens: a real Sunshine, with a screen that isn't there
       - run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb openbox python3-tk pulseaudio libva2 libva-drm2 libvdpau1 libegl1 libgl1 libopengl0 libpipewire-0.3-0t64
+          sudo apt-get install -y -qq xvfb openbox x11-xserver-utils python3-tk pulseaudio libva2 libva-drm2 libvdpau1 libegl1 libgl1 libopengl0 libpipewire-0.3-0t64
           python3 packaging/stream/fetch.py linux-x86_64
           Xvfb :1 -screen 0 1280x720x24 > /dev/null 2>&1 &
           sleep 2; DISPLAY=:1 openbox > /dev/null 2>&1 &
