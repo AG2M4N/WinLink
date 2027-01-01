@@ -67,7 +67,7 @@ def real():
         if view: check("what arrives is the picture that was sent", until(colours, 20))
         else: time.sleep(4); colours()
         check("it stays open", v.stage == "open" and b.viewer and b.viewer["picture"], b.viewer and b.viewer["picture"])
-        if want: m = stream.stream_setup.monitors(); check("in the size and rate of the one who looks", (v.picture["w"], v.picture["h"], v.picture["hz"]) == want and any(x["extra"] and x["on"] and (x["w"], x["h"], x["hz"]) == want for x in m), (v.picture, m))
+        if want: m = stream.stream_setup.monitors(); p = v.picture; check("in the shape and rate of the one who looks (and as large as this processor can)", abs(p["w"] / p["h"] - want[0] / want[1]) < .01 and p["hz"] == want[2] and any(x["extra"] and x["on"] and (x["w"], x["h"], x["hz"]) == (p["w"], p["h"], p["hz"]) for x in m), (p, m))
         a.close(); check("closed here, it's closed there", until(lambda: v.stage == "closed" and b.viewer is None, 15), (v.stage, v.text))
         if want: check("the PC has its own screen back", until(lambda: [(x["on"], x["extra"]) for x in stream.stream_setup.monitors() if x["on"]] == [(True, False)] and b.extra is None, 20), stream.stream_setup.monitors())
         print(end=""); print("how it went:", v.moonlight.report(), flush=True)

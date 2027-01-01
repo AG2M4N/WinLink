@@ -1,0 +1,81 @@
+# Every Monday: is there a newer Sunshine, Moonlight or extra-screen driver than the ones inside WinLink, or a security
+# warning about those? Then a real picture is streamed with the new ones on every system (stream.yml), and a pull request
+# says what's new and whether that worked. Merging it is the whole update. See docs/streaming.md.
+name: Stream updates
+
+on:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    name: Look for new versions
+    runs-on: ubuntu-24.04
+    outputs:
+      todo: ${{ steps.look.outputs.todo }}
+      changed: ${{ steps.look.outputs.changed }}
+      list: ${{ steps.look.outputs.list }}
+      report: ${{ steps.look.outputs.report }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: look
+        env: {GITHUB_TOKEN: "${{ github.token }}"}
+        run: |
+          if python3 packaging/stream/updates.py; then todo=false; else todo=true; fi
+          python3 packaging/stream/updates.py --write --report report.md
+          if git diff --quiet packaging/stream/upstream.json; then changed=false; else changed=true; fi
+          { echo "todo=$todo"; echo "changed=$changed"
+            echo "list<<END-OF-THE-LIST"; cat packaging/stream/upstream.json; echo "END-OF-THE-LIST"
+            echo "report<<END-OF-THE-REPORT"; cat report.md; echo "END-OF-THE-REPORT"; } >> "$GITHUB_OUTPUT"
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+
+  test:
+    name: Stream with them
+    needs: look
+    if: needs.look.outputs.changed == 'true'
+    uses: ./.github/workflows/stream.yml
+    with:
+      upstream: ${{ needs.look.outputs.list }}
+
+  tell:
+    name: Pull request
+    needs: [look, test]
+    if: always() && needs.look.outputs.todo == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v5
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          LIST: ${{ needs.look.outputs.list }}
+          REPORT: ${{ needs.look.outputs.report }}
+          CHANGED: ${{ needs.look.outputs.changed }}
+          PASSED: ${{ needs.test.result }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="New versions for opening screens"
+          { echo "$REPORT"; echo
+            case "$CHANGED $PASSED" in
+              "true success") echo "✅ A real picture was streamed with them on Windows, Mac and Linux ([the run]($RUN)). Merge this, then release WinLink.";;
+              "true "*) echo "❌ Streaming a real picture with them didn't work everywhere ([the run]($RUN)). One of the doors WinLink uses has moved: docs/streaming.md, \"When something changes\".";;
+              *) echo "There's no newer version that fixes this yet.";;
+            esac; } > body.md
+          if [ "$CHANGED" = true ]; then
+            printf '%s\n' "$LIST" > packaging/stream/upstream.json
+            git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git switch -C stream-updates; git commit -qam "$title"; git push -qf origin stream-updates
+            n=$(gh pr list --head stream-updates --state open --json number --jq '.[0].number // empty')
+            if [ -n "$n" ]; then gh pr edit "$n" --body-file body.md; exit 0; fi
+            gh pr create --head stream-updates --title "$title" --body-file body.md && exit 0
+            # (pull requests by workflows are off in this repository's settings: then an issue with a link to the same change)
+            printf '\nThe change: %s/%s/compare/stream-updates?expand=1\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" >> body.md
+          fi
+          n=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
+          if [ -n "$n" ]; then gh issue edit "$n" --body-file body.md; else gh issue create --title "$title" --body-file body.md; fi

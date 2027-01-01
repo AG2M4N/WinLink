@@ -76,6 +76,9 @@ function inPage() {
       sound: () => { Object.assign(s.sound.recv, {playing: some(.5), text: text()}); Object.assign(s.sound, {latency: any(["auto", "low", "smooth"]), quality: any(["auto", "cd"])}); Object.assign(s.sound.send, {enabled: some(.5), target: any(["1", "2", "5"]), fix: some(.3) ? "privacy" : null}); },
       printers: () => Object.assign(d, {printers: [1, 2, 3].filter(() => some(.5)).map((i) => ({peer: String(i), peer_name: "P" + i, name: "Printer " + i, default: some(.5)})), print_pending: some(.3) ? "a.pdf" : null, print_status: some(.3) ? text() : "", share_printers: some(.6)}),
       pads: () => { d.pads = [1, 2].filter(() => some(.6)).map((i) => ({peer: "1", peer_name: "Msi", id: "x" + i, name: "Pad " + i, key: "1/x" + i, using: some(.5), status: "In use", error: some(.3) ? text() : "", driver: some(.3)})); d.here.pads = [1, 2, 3].filter(() => some(.5)).map((i) => ({id: "m" + i, key: "here/m" + i, name: "Mine " + i, used_by: any(["", "Msi"]), shared: some(.5)})); d.can_use_pads = some(.7); d.pads_why_not = "Because"; },
+      view: () => { s.screens.view = some(.3) ? null : {id: any(["1", "2", "3"]), name: "Studio PC", app: any(["Desktop", "Hades"]), stage: any(["busy", "open", "failed", "closed"]), text: some(.7) ? text() : "", picture: "2560 × 1440, 60 Hz, 36 Mbit/s", limits: ["monitor", "chip", "network", "pauses"].filter(() => some(.3)), since: 1}; s.screens.mode = any(["auto", "sharp", "light"]); },
+      lookers: () => { s.screens.computers = [1, 2, 3].filter(() => some(.6)).map((i) => ({id: String(i), name: "PC " + i, os: any(["windows", "mac", "linux"]), shares: some(.7), ready: some(.7), games: ["Celeste", "Hades", "Portal 2", "Öko™ & <Räuber>"].filter(() => some(.5)), chip: any(["nvenc", "software"]), card: some(.5) ? "NVIDIA GeForce RTX 5060 Ti" : "", monitor: some(.8) ? {w: 2560, h: 1440, hz: 165} : null})); s.screens.can_show = some(.9); },
+      shown: () => Object.assign(s.screens.share, {available: some(.9), on: some(.7), trying: some(.2), problem: some(.2) ? text() : "", chip: some(.6) ? {name: "Intel", card: "", none: some(.3)} : null, viewer: some(.4) ? {id: "1", name: "Msi", since: 1, picture: some(.7) ? "1920 × 1080, 60 Hz, 20 Mbit/s" : ""} : null, setup: some(.5) ? {firewall: some(.5), screen: some(.5), pads: some(.5)} : null, setting_up: some(.2), extra: some(.3)}),
       test: () => { const all = [...d.pads, ...d.here.pads]; d.test = all.length && some(.75) ? {key: any(all).key, live: some(.7), error: some(.15) ? text() : "", rumble: some(.7), battery: any([null, 5, 70])} : null; },
       update: () => Object.assign(s.update, {available: some(.5), can_install: some(.7), state: any(["idle", "checking", "downloading", "installing", "failed"]), progress: rnd(), error: text(), auto: some(.5)}),
       settings: () => { Object.assign(s.startup, {login: some(.5), tray: some(.5), tray_note: some(.3) ? text() : ""}); Object.assign(s.notch, {available: some(.7), enabled: some(.5)}); s.debug_log = some(.5); s.sendto.available = some(.3); },
@@ -84,7 +87,7 @@ function inPage() {
       for (let k = 1 + Math.floor(rnd() * 3); k--;) change[any(Object.keys(change))]();
       winlink.render(structuredClone(s));
       if (d.test?.live && some(.5)) winlink.pad(d.test.key, {b: Math.floor(rnd() * 65535), a: [1, 2, 3, 4].map(() => Math.floor(rnd() * 65535 - 32768)), t: [Math.floor(rnd() * 255), 0]});
-      if (some(.14)) winlink.go(any(["devices", "files", "clipboard", "sound", "controllers", "activity", "settings"]));
+      if (some(.14)) winlink.go(any(["devices", "files", "clipboard", "sound", "screens", "controllers", "activity", "settings"]));
       if (some(.1)) document.getElementById("main").scrollTop = rnd() * 900;
       await wait(rnd() * (seed % 2 ? 60 : 200));
     }
@@ -120,6 +123,8 @@ const PARTS = {
     ["a screen is placed", "devices", "sampleApi.kvm_grid(JSON.stringify({1: [1, 0], 2: [2, 0], 6: [0, 1], 7: [0, -1]}))"],
     ["a file starts sending", "files", "sampleApi.choose_files()"],
     ["something is copied", "clipboard", "sampleApi.clip_copy('2')"],
+    ["another computer's screen is opened", "screens", "sampleApi.screen_open('2', 'Hades')"],
+    ["somebody looks at this screen", "screens", "S.screens.share.viewer = {id: '1', name: 'Msi', since: Date.now() / 1000, picture: '1920 × 1080, 60 Hz, 20 Mbit/s'}; push(0)"],
     ["the controller is unplugged", "controllers", "S.shared.test = null; S.shared.here.pads = []; S.shared.pads = []; push(0)"],
   ].map(([name, page, change]) => async (say) => {
     const p = await open(); await p.evaluate((page) => winlink.go(page), page); await p.waitForTimeout(900);
