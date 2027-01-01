@@ -6,6 +6,8 @@ Windows' own, and only when the person clicks "Set up":
   an extra screen    the Virtual Display Driver. With it the other computer gets a picture in its own size and refresh rate, whatever
                      this PC's monitor can do, and even without one. The screen is a device that's switched off; two scheduled tasks
                      switch it on and off, so that needs no administrator any more. All they do is run Windows' pnputil on that one device.
+                     While it's on, this PC's own monitor is dark. So it also goes off by itself as soon as WinLink is gone, however that
+                     happened, and whenever Windows starts.
   controllers        ViGEmBus, the driver for virtual controllers (the same that the Controllers page installs).
   sound              where Steam is: its "Steam Streaming Speakers". With them this PC stays quiet while the other one plays its sound.
 
@@ -24,6 +26,7 @@ import tempfile
 import threading
 import time
 import uuid
+from xml.sax.saxutils import escape
 
 log = logging.getLogger("winlink")
 NO_WINDOW = 0x08000000
@@ -191,11 +194,16 @@ def write_settings(sizes, rates, template=None):
     os.replace(path + ".new", path)
 
 
+_held = []                                      # the file that says WinLink is there (see LIFE)
+
+
 def screen_on(sizes, rates, wait=15):
     """Adds the extra screen, able to show those. True once Windows has it."""
     write_settings(sizes, rates)
     if any(m["extra"] for m in monitors()):      # (still on from before, with what it could show then)
         screen_off()
+    if not _held:
+        _held.append(open(os.path.join(folder(), "in-use"), "w"))  # noqa: SIM115  (open until it goes off)
     code, said = _run("schtasks", "/run", "/tn", TASK_ON)
     if code:
         log.warning("screen: the extra screen's task doesn't start: %s", said)
@@ -210,6 +218,8 @@ def screen_on(sizes, rates, wait=15):
 
 
 def screen_off(wait=10):
+    while _held:
+        _held.pop().close()
     if not any(m["extra"] for m in monitors()):
         return
     code, said = _run("schtasks", "/run", "/tn", TASK_OFF)
@@ -284,7 +294,7 @@ def _in_place():
 
 
 def _config(size, hz, alone):
-    """Everything in one step, with Windows' newer functions. Not kept: it's as before once the extra screen is gone."""
+    """Everything in one step, with Windows' newer functions."""
     u, full = ctypes.WinDLL("user32"), ctypes.c_uint32
     paths, modes = full(), full()
     u.GetDisplayConfigBufferSizes(2, ctypes.byref(paths), ctypes.byref(modes))                            # QDC_ONLY_ACTIVE_PATHS
@@ -309,7 +319,9 @@ def _config(size, hz, alone):
             x += source[4]
         keep.append(bytes(p[at:at + 72]))
     use = (ctypes.c_ubyte * (72 * len(keep)))(*b"".join(keep))
-    return u.SetDisplayConfig(len(keep), use, modes.value, m, 0x20 | 0x80 | 0x400)                        # SUPPLIED | APPLY | ALLOW_CHANGES
+    # SUPPLIED | APPLY | ALLOW_CHANGES | SAVE_TO_DATABASE. (Kept for the time these screens are together: a game that leaves full screen
+    # makes Windows go back to what's kept)
+    return u.SetDisplayConfig(len(keep), use, modes.value, m, 0x20 | 0x80 | 0x400 | 0x200)
 
 
 def _settings(size, hz):
@@ -494,11 +506,17 @@ def ask_to_remove():
 TASK = """<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo><Description>{text}</Description><SecurityDescriptor>D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;GRGX;;;{sid})</SecurityDescriptor></RegistrationInfo>
+  <Triggers>{when}</Triggers>
   <Principals><Principal id="Author"><UserId>S-1-5-18</UserId><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
-  <Settings><MultipleInstancesPolicy>Queue</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
-    <AllowStartOnDemand>true</AllowStartOnDemand><Enabled>true</Enabled><ExecutionTimeLimit>PT1M</ExecutionTimeLimit></Settings>
-  <Actions Context="Author"><Exec><Command>{pnputil}</Command><Arguments>{does} "{device}"</Arguments></Exec></Actions>
+  <Settings><MultipleInstancesPolicy>StopExisting</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowStartOnDemand>true</AllowStartOnDemand><Enabled>true</Enabled><ExecutionTimeLimit>PT0S</ExecutionTimeLimit></Settings>
+  <Actions Context="Author">{does}</Actions>
 </Task>"""
+RUN = "<Exec><Command>{}</Command><Arguments>{}</Arguments></Exec>"
+# After switching it on: waits until nobody holds that file open any more, then switches it off. (It only looks at the file: what's in
+# that folder belongs to the person, and this runs as Windows itself.)
+LIFE = ("while ($true) {{ try {{ [IO.File]::Open('{file}', 'Open', 'Read', 'None').Close(); break }} "
+        "catch {{ if (-not (Test-Path -LiteralPath '{file}')) {{ break }}; Start-Sleep -Milliseconds 800 }} }}; & '{pnputil}' /disable-device '{device}'")
 
 
 class _DevInfo(ctypes.Structure):                # SP_DEVINFO_DATA
@@ -577,15 +595,15 @@ def _publisher(catalog, say):
     return lambda: say(f"publisher forgotten: {_run('certutil', '-delstore', 'TrustedPublisher', number)[0]}")
 
 
-def _task(name, text, does, where, sid, say):
+def _task(name, text, does, sid, say, when=""):
     with tempfile.TemporaryDirectory(dir=os.path.join(os.environ["SYSTEMROOT"], "Temp")) as t:            # (where only an administrator can change it)
         path = os.path.join(t, "task.xml")
         with open(path, "w", encoding="utf-16") as f:
-            f.write(TASK.format(text=text, sid=sid, pnputil=_pnputil(), does=does, device=where))
+            f.write(TASK.format(text=text, sid=sid, when=when, does="".join(RUN.format(escape(c), escape(a)) for c, a in does)))
         code, said = _run("schtasks", "/create", "/tn", name, "/xml", path, "/f")
     if code:
         raise OSError(f"the task {name}: {said}")
-    say(f"task {name}: {does} {where}")
+    say(f"task {name}: {does}")
 
 
 def _install_screen(files, sid, say):
@@ -601,8 +619,12 @@ def _install_screen(files, sid, say):
             where = _add_device(os.path.join(files, "MttVDD.inf"), say)
         finally:
             undo()
-    _task(TASK_ON, "Adds the extra screen that another computer sees when it opens this PC in WinLink.", "/enable-device", where, sid, say)
-    _task(TASK_OFF, "Takes that extra screen away again.", "/disable-device", where, sid, say)
+    shell = os.path.join(os.environ["SYSTEMROOT"], "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+    life = LIFE.format(file=os.path.join(folder(), "in-use").replace("'", "''"), pnputil=_pnputil(), device=where)
+    _task(TASK_ON, "Adds the extra screen that another computer sees when it opens this PC in WinLink, for as long as WinLink wants it.",
+          [(_pnputil(), f'/enable-device "{where}"'), (shell, f'-NoProfile -NonInteractive -WindowStyle Hidden -Command "{life}"')], sid, say)
+    _task(TASK_OFF, "Takes that extra screen away again. Also whenever Windows starts.", [(_pnputil(), f'/disable-device "{where}"')], sid, say,
+          "<BootTrigger><Enabled>true</Enabled></BootTrigger>")
     code, said = _run(_pnputil(), "/disable-device", where)
     say(f"switched off: {code} {said}")
     with open(os.path.join(folder(), "ready"), "w"):
@@ -610,6 +632,7 @@ def _install_screen(files, sid, say):
 
 
 def _remove_screen(say):
+    _run("schtasks", "/end", "/tn", TASK_ON)
     for name in (TASK_ON, TASK_OFF):
         say(f"task {name}: {_run('schtasks', '/delete', '/tn', name, '/f')}")
     if not has_ours():

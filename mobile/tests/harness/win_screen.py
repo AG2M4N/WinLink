@@ -46,6 +46,7 @@ try:
     was = setup.scale(e["name"]); now = setup.scale(e["name"], 175); check("what's on it can be as large as elsewhere", now and now >= 125 and setup.scale(e["name"]) == now, (was, now, setup.scale(e["name"]))); setup.scale(e["name"], 100)
     from PIL import ImageGrab
     ImageGrab.grab().save(os.path.join(OUT, "extra.png")); view.stop(); print("how it went:", view.report(), flush=True)
+    import ctypes; ctypes.windll.user32.ChangeDisplaySettingsExW(None, None, None, 0, None); time.sleep(1.5); e = extra(); check("a game leaves full screen: it stays as it is", e and (e.get("w"), e.get("h"), e["main"]) == (1600, 1000, True) and own() is None, setup.monitors())
     began = time.time(); host.stop(); setup.screen_off(); check("afterwards its own screen is as it was", until(lambda: own() and (own()["w"], own()["h"]) == (before["w"], before["h"]), 15), f"{time.time() - began:.1f} s, {setup.monitors()}")
     check("and the extra one is gone", not extra() and own()["main"], setup.monitors())
     # The other way: its own screen stays on beside it, because its sound comes from there
@@ -57,6 +58,9 @@ try:
     # What a program without administrator rights may do: start those two tasks, and nothing else with them
     plain = lambda *c: subprocess.run(["runas", "/trustlevel:0x20000", subprocess.list2cmdline(c)], capture_output=True, text=True)
     plain("schtasks", "/run", "/tn", setup.TASK_ON); check("no administrator needed to switch it on", until(extra, 15), setup.monitors()); plain("schtasks", "/run", "/tn", setup.TASK_OFF); check("or off", until(lambda: not extra(), 15), setup.monitors())
+    # WinLink is gone in the middle of it, without a chance to tidy up
+    crash = subprocess.Popen([sys.executable, "-c", f"import sys, os, time; sys.path.insert(0, {os.path.dirname(os.path.abspath(setup.__file__))!r}); import stream_setup as s; s.screen_on({sizes}, {rates}); s.arrange({sizes[0]}, {rates[0]}); print('on', flush=True); time.sleep(60)"], stdout=subprocess.PIPE, text=True); crash.stdout.readline(); time.sleep(2)
+    dark = own() is None and extra(); crash.kill(); began = time.time(); check("WinLink crashes: the PC's own screen comes back by itself", dark and until(lambda: own() and own()["main"] and not extra(), 20), f"{time.time() - began:.1f} s, {setup.monitors()}")
     plain("schtasks", "/delete", "/f", "/tn", setup.TASK_ON); time.sleep(3); check("but the task itself can't be changed", subprocess.run(["schtasks", "/query", "/tn", setup.TASK_ON], capture_output=True).returncode == 0)
 except Exception:                               # noqa: BLE001
     import traceback; traceback.print_exc(); results.append(False)
