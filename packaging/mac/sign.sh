@@ -38,6 +38,6 @@ sign --deep "$APP"
 codesign --verify --deep "$APP"
 if [ -n "$K" ]; then                                         # the same one as always, or macOS takes it for another app
   CERT=$(cat "${MAC_CERTIFICATE:-$(dirname "$0")/certificate.txt}")
-  codesign --verify -R="=identifier \"local.winlink\" and certificate leaf = H\"$CERT\"" "$APP"
+  codesign --verify -R="identifier \"local.winlink\" and certificate leaf = H\"$CERT\"" "$APP"
   echo "Signed as WinLink ($CERT)"
 fi
