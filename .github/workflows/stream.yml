@@ -45,7 +45,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb openbox x11-xserver-utils pulseaudio python3-tk python3-venv libxcb-cursor0 libva2 libva-drm2 libva-x11-2 libvdpau1 libegl1 libgl1 libopengl0
+          sudo apt-get install -y -qq xvfb openbox x11-xserver-utils pulseaudio python3-tk python3-venv libxcb-cursor0 libva2 libva-drm2 libva-x11-2 libvdpau1 libegl1 libgl1 libopengl0 libpipewire-0.3-0t64
           python3 -m venv --system-site-packages "$RUNNER_TEMP/v"
           "$RUNNER_TEMP/v/bin/pip" -q install cryptography pillow
           pulseaudio --start --exit-idle-time=-1 || true

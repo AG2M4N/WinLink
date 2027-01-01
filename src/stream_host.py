@@ -50,6 +50,16 @@ def free_ports(port):
     raise StreamError("other programs use all the network ports this needs")
 
 
+def vigembus():
+    """Windows: is the driver for virtual controllers there (gamepad.py installs it)?"""
+    import winreg
+    try:
+        winreg.CloseKey(winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Services\ViGEmBus"))
+        return True
+    except OSError:
+        return False
+
+
 class Sunshine:
     name = "sunshine"
 
@@ -67,6 +77,8 @@ class Sunshine:
         return {"sunshine_name": name, "port": self.port, "address_family": "ipv4", "upnp": "disabled", "origin_web_ui_allowed": "pc",
                 "system_tray": "disabled", "notify_pre_releases": "disabled", "min_log_level": "info",
                 "lan_encryption_mode": 2, "wan_encryption_mode": 2,          # the picture is always encrypted
+                # Controllers: with the driver WinLink has anyway. (Without this it looks for one that costs money, for a long time)
+                **({"gamepad_driver": "vigembus" if vigembus() else "none"} if IS_WIN else {"gamepad_driver": "none"} if IS_MAC else {}),
                 "log_path": self._path("sunshine.log"), "file_state": self._path("state.json"), "credentials_file": self._path("login.json"),
                 "file_apps": self._path("apps.json"), "pkey": self._path("server.key"), "cert": self._path("server.crt"), **more}
 

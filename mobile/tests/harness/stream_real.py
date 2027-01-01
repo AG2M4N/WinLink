@@ -78,6 +78,9 @@ try:
     time.sleep(3)
     began = time.time(); view.child.proc.terminate() if not IS_WIN else subprocess.run(["taskkill", "/PID", str(view.child.proc.pid)], capture_output=True); until(lambda: not view.running, 12)
     r = view.report(); check("closed, it says how it went", not view.running and r.get("numbers", {}).get("arrived", 0) > 5, (f"{time.time() - began:.1f} s", r))
+    time.sleep(12 if IS_MAC else 1)             # (on a Mac, Sunshine 2026.914 ends itself 10 s after a stream: it waits for its sound in vain)
+    if not host.running: print("NOTE Sunshine ended by itself after the stream", flush=True); host.start("ZZ Test PC", [], **more)
+    check("the next time it still knows the device", server.info()["paired"])
     host.forget("ZZ Laptop"); check("a forgotten device is out", not server.info()["paired"], host.devices())
     host.stop(); check("Sunshine stops, and its ports are free", not host.running and stream_host.free_ports(host.port) == host.port); ok = True
 except Exception:                                                             # noqa: BLE001

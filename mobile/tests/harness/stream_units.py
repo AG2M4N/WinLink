@@ -14,7 +14,7 @@ a, p = pick(S(2560, 1440, 165), RTX, CABLE); check("a gaming PC to a 165 Hz lapt
 a, p = pick(S(2560, 1440, 165), {**RTX, "virtual": False}, CABLE); check("without a virtual screen: what its monitor shows", a[:3] == (1920, 1080, 60) and p["limits"] == ["monitor"], (a, p))
 a, p = pick(S(3840, 2160, 120), RTX, CABLE); check("4K at 120 works with such a card", a[:3] == (3840, 2160, 120), (a, p))
 a, p = pick(S(3840, 2160, 240), RTX, CABLE); check("4K at 240 is too much for it: fewer pictures, not a smaller one", a[:2] == (3840, 2160) and 100 < a[2] < 240 and "chip" in p["limits"], (a, p))
-a, p = pick(S(2560, 1600, 60), RTX, {"kind": "wifi", "mbit": 80, "stalls": 9}); check("a MacBook on a weak Wi-Fi with pauses gets something that fits through it", a[2] == 60 and a[3] * P.REPAIR <= 80 * .46 and a[1] >= 1080, (a, p))
+a, p = pick(S(2560, 1600, 60), RTX, {"kind": "wifi", "mbit": 80, "stalls": 9}); check("a MacBook on a weak Wi-Fi with pauses gets something that fits through it", a[2] == 60 and a[3] <= 80 * .46 and a[1] >= 1080, (a, p))
 a, p = pick(S(2560, 1440, 165), RTX, {"kind": "wifi", "mbit": 400, "stalls": 12}); check("with pauses, more than 60 pictures a second are for nothing", a[2] == 60 and "pauses" in p["limits"], (a, p))
 M4 = {"chip": "videotoolbox", "card": "Apple M4", "cores": 10, "monitor": S(2560, 1664, 60), "virtual": False}
 a, p = pick(S(2560, 1440, 165), M4, WIFI); check("a MacBook Air as sender: its 60 Hz", a[2] == 60 and a[0] <= 2560 and p["codec"] == "auto", (a, p))

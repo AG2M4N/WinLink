@@ -15,7 +15,6 @@ import math
 FULL = 1920 * 1080
 RATES = (240, 165, 144, 120, 90, 75, 60, 30)
 SIZES = (2160, 1440, 1080, 720)                  # heights to step down to
-REPAIR = 1.2                                     # Sunshine adds 20 % to mend losses
 MOST = {"cable": 150_000, "wifi": 100_000, "far": 40_000}           # kbit/s; more isn't seen (and Moonlight's own limit is 150)
 ROOM = 0.6                                       # of what the chip can do at best: games need the rest, and it gets warm
 
@@ -87,7 +86,7 @@ def choose(screen, sender, link, tune=None, mode="auto"):
     kind = link.get("kind", "wifi")
     most = MOST[kind] * min(1.0, tune.get("net", 1.0))
     if link.get("mbit"):
-        most = min(most, link["mbit"] * 1000 * (0.6 if kind == "cable" else 0.45) / REPAIR * tune.get("net", 1.0))
+        most = min(most, link["mbit"] * 1000 * (0.6 if kind == "cable" else 0.45) * tune.get("net", 1.0))          # (20 % of it is Sunshine's, to mend losses)
     rates = [hz] + [r for r in RATES if r < hz]
     best = None
     for size in _sizes(w, h):                    # first fewer pictures, down to 60; then a smaller one; 30 only at the very end
