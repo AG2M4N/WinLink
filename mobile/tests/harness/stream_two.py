@@ -134,7 +134,11 @@ try:
     os.environ["FAKE_VIEW"] = "short"; a.open(B.node.id); check("Moonlight is closed by its own keys", until(lambda: "open" in [s for s, _ in A.stages[-2:]] and a.view.stage == "closed", 20) and not a.view.text, A.stages[-3:]); os.environ["FAKE_VIEW"] = ""
 
     locked[0] = True; a.open(B.node.id); check("a locked computer says so", until(lambda: a.view.stage == "failed") and "is locked" in a.view.text, a.view.text); locked[0] = False
-    may["record"] = False; B.changed(); check("macOS doesn't allow it yet: the others see that", until(lambda: there()["ready"] is False)); a.open(B.node.id); check("and are told", until(lambda: a.view.stage == "failed") and "allow it first" in a.view.text, a.view.text); may["record"] = True; B.changed()
+    may["record"] = False; B.changed(); check("macOS doesn't allow it yet: the others see that", until(lambda: there()["ready"] is False)); a.open(B.node.id); check("and are told", until(lambda: a.view.stage == "failed") and "allow it first" in a.view.text, a.view.text)
+    import types, commands; line = types.SimpleNamespace(screens=B.screens); said = commands.screen(line, [])[1]
+    try: commands.screen(line, ["share", "on"]); told = ""
+    except LookupError as e: told = str(e)
+    check("the command line says so too", "macOS has to allow it first" in said and "macOS has to allow it first" in told, (said, told)); may["record"] = True; B.changed(); check("and no more once it's allowed", "allow" not in commands.screen(line, [])[1])
     a.open(B.node.id); until(lambda: a.view.stage == "open", 20); b.set_share(False); check("switched off there, it closes", until(lambda: a.view.stage == "closed" and not b.host.running) and "doesn't share" in a.view.text, a.view.text); check("and nobody is offered it any more", until(lambda: not there()["shares"]))
     b.set_share(True); until(lambda: there()["shares"] and not b.trying, 20)
 

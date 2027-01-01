@@ -417,6 +417,7 @@ class Controller {
     Native.addListener("onClipboardShare", (clip) => this.shareClip(clip));
     if (RN.OS === "android") Native.addListener("onPrintJob", (e) => void this.onPrintJob(e));
     Native.addListener("onNetwork", (e) => this.onNetwork(e.up, e.wifi));
+    if (RN.OS === "android") Native.addListener("onBeacon", (e) => this.onBeacon(e.text, e.from));
     Native.addListener("onTick", () => runDue());
     Native.addListener("onAutoClip", () => {
       this.autoClipAt = 0;
@@ -448,14 +449,35 @@ class Controller {
     if (RN.OS === "android") {
       PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS).catch(() => undefined);
       Native.holdMulticast(true);
+      this.beacons(AppState.currentState === "active");
     }
     this.changed();
+  }
+
+  /** Besides Bonjour, whose answers often get lost over Wi‑Fi: computers tell the whole network every 1.5 seconds that they're there. */
+  private beacons(on: boolean) {
+    const node = this.node;
+    if (RN.OS !== "android" || !node) return;
+    Native.beacons(on ? JSON.stringify({ app: "link", id: node.id, name: node.name.slice(0, 60), os: RN.OS, port: node.serverPort }) : null);
+  }
+
+  private onBeacon(text: string, from: string) {
+    let b: any;
+    try {
+      b = JSON.parse(text);
+    } catch {
+      return;
+    }
+    if (b?.app !== "link" || typeof b.id !== "string" || typeof b.name !== "string") return;
+    const port = Number(b.port);
+    this.node?.seen({ id: b.id, name: b.name, os: String(b.os), port: Number.isInteger(port) && port > 0 && port < 65536 ? port : PORT }, [from]);
   }
 
   private onAppState(s: string) {
     setOnScreen(s === "active");
     this.setTicking(s !== "active");
     if (!this.node) return;
+    this.beacons(s === "active");
     if (s === "active") {
       this.node.start(PORT);
       this.startBonjour();
@@ -567,6 +589,7 @@ class Controller {
     }
     const want = `${node.name}\n${node.serverPort}`;
     if (want === this.announced && !again) return;
+    this.beacons(AppState.currentState === "active");
     const zc = this.zc;
     const old = this.announcedAs;
     this.announced = want;

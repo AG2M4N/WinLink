@@ -163,6 +163,14 @@ class Screens:
         return {"chip": chip.get("id"), "card": chip.get("card", ""), "cores": os.cpu_count() or 4, "monitor": self._screen, "virtual": bool(setup.get("screen")),
                 "ready": setup.get("firewall") is not False and here.mac_may()["record"], "games": [g["name"] for g in self.games()]}
 
+    def missing(self):
+        """What this computer's system still has to allow before anybody can see its screen, in words; "" when that's done."""
+        if (self.setup or {}).get("firewall") is False:
+            return "Windows has to allow it first. Open WinLink, Screens, and click Set up"
+        if not here.mac_may()["record"]:
+            return "macOS has to allow it first: turn WinLink on in System Settings, Privacy & Security, Screen & System Audio Recording"
+        return ""
+
     def games(self):
         if time.monotonic() - self._games_at > 300 or not self._games_at:
             try:

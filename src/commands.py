@@ -218,8 +218,8 @@ def screen(app, args):
         end = time.time() + 70
         while on and s.trying and time.time() < end:        # (it tries itself once)
             time.sleep(0.2)
-        if on and s.problem:
-            raise LookupError(s.problem)
+        if on and (s.problem or s.missing()):
+            raise LookupError(s.problem or s.missing())
         chip = s.settings["screen_chip"]
         return True, ("Your paired computers can open this screen now" + (f" ({chip['card'] or chip['name']})." if chip else ".") if on
                       else "This screen isn't shared any more.")
@@ -243,6 +243,8 @@ def screen(app, args):
     if what == "status":
         st, v = s.state(), s.viewer
         out = ["This screen is shared." if st["share"]["on"] else "This screen isn't shared."]
+        if st["share"]["on"] and s.missing():
+            out.append(f"But nobody can see it yet: {s.missing()}.")
         if v:
             out.append(f"{v['name']} is looking at it ({v['picture'] or 'opening it'}).")
         out += [f"{c['name']} shares its screen" + (f" and {len(c['games'])} games" if c.get("games") else "") + "." for c in st["computers"] if c["shares"]]

@@ -34,6 +34,7 @@ class WinlinkNativeModule : Module() {
   private val player = SoundPlayer()
   private var capturePromise: Promise? = null
   private var multicast: WifiManager.MulticastLock? = null
+  private val beacons = Beacons { text, from -> try { sendEvent("onBeacon", mapOf("text" to text, "from" to from)) } catch (e: Throwable) {} }
   private var netCallback: ConnectivityManager.NetworkCallback? = null
 
   // Main thread: it keeps running with WinLink in the background (the service's wake lock keeps the
@@ -53,7 +54,7 @@ class WinlinkNativeModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("WinlinkNative")
-    Events("onPcm", "onCapture", "onClipboardShare", "onNetwork", "onTick", "onScreen", "onAutoClip", "onWake", "onRemoteStatus", "onUpdateProgress", "onPrintJob")
+    Events("onPcm", "onCapture", "onClipboardShare", "onNetwork", "onTick", "onScreen", "onAutoClip", "onWake", "onRemoteStatus", "onUpdateProgress", "onPrintJob", "onBeacon")
 
     OnCreate {
       Bridge.module = this@WinlinkNativeModule
@@ -69,6 +70,7 @@ class WinlinkNativeModule : Module() {
       ticking = false
       tickHandler.removeCallbacksAndMessages(null)
       player.stop()
+      beacons.stop()
       netCallback?.let { cb ->
         try { (context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(cb) } catch (e: Throwable) {}
       }
@@ -166,6 +168,9 @@ class WinlinkNativeModule : Module() {
         multicast = null
       }
     }
+
+    // Hear the computers' announcements, and make this phone's own; null: no more of that.
+    Function("beacons") { mine: String? -> if (mine == null) beacons.stop() else beacons.start(mine) }
 
     // ---- Tailscale (the app does the networking; WinLink only needs to know whether it's on)
     Function("tailscaleState") {

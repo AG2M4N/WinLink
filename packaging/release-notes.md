@@ -8,6 +8,8 @@
 - Works at home and, with *Connect from anywhere*, from other networks.
 - To leave: **Ctrl+Alt+Shift+Q** (on a Mac Control-Option-Shift-Q), or go back on the phone.
 
+**Android:** computers nearby show up sooner and stay in the list. The app now also hears what they announce all the time, and no longer depends on Bonjour alone, whose answers often get lost over Wi‑Fi.
+
 Inside are [Sunshine](https://github.com/SunshineStream/Sunshine) and [Moonlight](https://github.com/moonlight-stream), unchanged. They make the downloads larger. Their new versions come with WinLink's updates.
 
 Everything else is as in [2027.1.6](https://github.com/AG2M4N/WinLink/releases/tag/v2027.1.6). Coming from an older version than 2026.12.11? On Android, uninstall the old WinLink first (its name inside Android changed).

@@ -205,6 +205,10 @@ with Film("settings"):
     scroll(1000); scroll(1000); tap(find("Show")); time.sleep(1.4); tap(find("Hide")); time.sleep(1.2)
 picture("11-settings")
 
+# Bonjour's answers often get lost over Wi-Fi: a computer is also found by what it tells the whole network all the time
+tab("devices"); sh("echo '" + '{"app":"link","id":"' + "5e" * 16 + '","name":"Only Heard PC","os":"windows","port":50555}' + "' | nc -u -w 1 127.0.0.1 50556", timeout=15)
+check("a computer that's only heard shows up, ready to pair", wait("Only Heard PC", 8) and wait("Pair", 3))
+
 # ---------------------------------------------------------------- the computer's screen on the phone, with the real Sunshine and Moonlight
 # (WINLINK_STREAM: where Sunshine is. DISPLAY: a screen with the four-coloured picture of stream_real.py)
 if os.environ.get("WINLINK_STREAM"):
@@ -221,7 +225,8 @@ if os.environ.get("WINLINK_STREAM"):
         check("its screen opens on the phone", until(front, 60), (pc("screen"), [n.text for n in screen()][:20])); right = until(colours, 40)
     check("with the picture that's on the computer", right); check("the computer says who's looking", "is looking at it" in pc("screen"), pc("screen"))
     time.sleep(6); check("it stays", front() and "is looking at it" in pc("screen"), pc("screen"))
-    sh("input keyevent 4"); check("going back leaves it", until(lambda: not front(), 15) and wait("your computers", 15)); check("and the computer hears it", until(lambda: "is looking" not in pc("screen"), 20), pc("screen"))
+    for _ in range(2): sh("input swipe 2 500 620 500 120"); time.sleep(0.8)          # as a hand does it: in a full screen the first one only brings the bars back
+    check("going back leaves it", until(lambda: not front(), 15) and wait("your computers", 15)); check("and the computer hears it", until(lambda: "is looking" not in pc("screen"), 20), pc("screen"))
     tap(wait("Screen", 10)); tap(wait("Its desktop", 8)); again = until(front, 60); time.sleep(4); pc("screen", "stop"); check("ended on the computer, it's gone here too, and says why", again and until(lambda: not front(), 15) and wait("closed on", 15)); picture("14-screen-ended")
     shown.kill()
 

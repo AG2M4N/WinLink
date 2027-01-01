@@ -16,6 +16,7 @@ type Events = {
   /** Android: how much of a new version's APK has downloaded (0..1). */
   onUpdateProgress(e: { frac: number }): void;
   /** Android: an app printed to one of a computer's printers (PrintToComputer); answer with printJobDone. */
+  onBeacon(e: { text: string; from: string }): void;
   onPrintJob(e: { id: string; computer: string; printer: string; path: string; name: string; copies: number }): void;
 };
 
@@ -51,6 +52,8 @@ declare class WinlinkNativeModule extends NativeModule<Events> {
   startKeepAlive(text: string): boolean;
   stopKeepAlive(): void;
   holdMulticast(on: boolean): void;
+  /** Android: hear computers say that they're there (onBeacon), and say the same of this phone; null stops both. */
+  beacons(mine: string | null): void;
   /** installed is only known on Android. */
   tailscaleState(): { installed?: boolean; ips: string[] };
   /** Opens the Tailscale app (true) or its store page (false). iOS: always false. */
