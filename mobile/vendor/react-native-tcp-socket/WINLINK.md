@@ -14,5 +14,6 @@ see LICENSE), used by the phone app through `"file:./vendor/react-native-tcp-soc
   that's already gone; a write to one reports an error to its callback instead.
 - A socket destroyed before its `connect()` started is closed as soon as it connects.
 - The network-request timeout's thread is ended.
+- BouncyCastle is the build that Moonlight uses (`modules/winlink-moonlight`): two of them can't be in one app.
 
 To update the library: copy the new version here, then re-apply these changes.
