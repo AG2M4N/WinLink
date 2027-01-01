@@ -104,6 +104,9 @@ Three releases came out of it: [2026.11.9](https://github.com/AG2M4N/WinLink/rel
 - **"Starting" forever after an update** (PermissionError on `deskflow-core.exe`): `portable_core`
   stops stray `deskflow-core` processes from its own folder (`_stop_strays`) and renames locked old
   files to `.old-*` (`_old_copies`).
+- **On a Mac it needs Accessibility.** Without it `deskflow-core` ends at once with "assistive devices does not trust this
+  process". macOS gives the permission to WinLink's signature, not to its name: signed ad hoc, as until 2027.1.5, every
+  update lost it, although WinLink was still ticked in the list. See "The Mac app's signature" below.
 - **Certificate mismatch between two computers:** detected in Deskflow's output and fixed by swapping
   fingerprints again with a `rejoin` op (`_reswap`, `RESWAP_*`). Dial-backs are limited to 6 a minute,
   and only while the server runs.
@@ -183,12 +186,14 @@ Three releases came out of it: [2026.11.9](https://github.com/AG2M4N/WinLink/rel
     driver and the real window: which controllers are listed, the tester, vibration, the black title bar, and a contrast
     theme switched on and off again. It leaves pictures of the window with the run. Then the pop-ups
     (`corner_window.py`): a second WinLink pairs and sends files, real clicks press the buttons, and the program in front
-    must keep the focus. `linux-popups` does the same under X11.
+    must keep the focus. On Windows Server also on a screen scaled to 150%. `linux-popups` does the same under X11.
   - `page-motion`: `mobile/tests/harness/page_motion.mjs` opens the page in WebKit and Chromium: random changes end up as
     if drawn afresh, nothing moves far in one frame, what you look at stays put, screens can be dragged around, and
     (Chromium) everything can still be told with a contrast theme.
   - `mac-notch`: `mobile/tests/harness/mac_notch.py` runs the notch panel with made-up events and clicks. Add `pill` to see
     it as on a Mac without a notch (GitHub's have none), `calm` for reduced motion.
+  - `mac-permission`: `mobile/tests/harness/mac_permission.sh` gives a tiny WinLink.app the Accessibility permission and
+    updates it: signed with a key it keeps it, signed ad hoc it loses it.
   - `phone-app` (only when started with *phone* ticked): builds the Android app and runs it on an emulator, paired with a
     real WinLink (`mobile/tests/harness/android_app.py`), filming it.
   - `linux-trackpad`: `mobile/tests/harness/linux_trackpad.py` creates the real uinput device and
@@ -202,6 +207,10 @@ Three releases came out of it: [2026.11.9](https://github.com/AG2M4N/WinLink/rel
     named by system.
   - **Screenshots:** `docs/screenshots/` was re-rendered, including replicas of the Android app.
   - **Linux guide:** notes on Wayland, uinput, Opus and apt's harmless "unsandboxed" message.
+- **The Mac app's signature** (`packaging/mac/sign.sh`): releases are signed with a certificate WinLink made for itself
+  (`packaging/mac/make_signing_key.sh`), so macOS takes every version for the same app and keeps its permissions. The key is
+  only in the repository's secrets (`MAC_SIGNING_KEY_BASE64`, `MAC_SIGNING_KEY_PASSWORD`), and `certificate.txt` says which
+  one it is: the build stops if it's another one. It isn't a certificate from Apple, so macOS still asks the first time.
 - **Releases:** pushing a `v<version>` tag (matching `VERSION` in `src/net.py`) builds a draft with 8
   downloads; it was published with `gh release edit <tag> --draft=false --latest`.
 

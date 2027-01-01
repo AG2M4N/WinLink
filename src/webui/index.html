@@ -1075,7 +1075,7 @@ function renderKvm(s) {
       <div class="grow"><div class="name">Share this ${s.me.kind === "mac" ? "Mac" : "PC"}'s keyboard and mouse</div><div class="sub ${k.role === "client" ? "good" : ""}">${sub}</div>
       ${k.problem ? `<div class="sub bad">${esc(k.problem)}</div>` : ""}</div>${sw("kvm_share", k.share)}</div>`;
     if (k.needs_accessibility && (k.share || k.role)) h += `<div class="row" data-key="permission">${icon("keyboard", true, "pink")}
-      <div class="grow"><div class="name">macOS needs your permission</div><div class="sub bad">Turn WinLink on under Privacy &amp; Security › Accessibility so it can use the keyboard and mouse.</div></div>
+      <div class="grow"><div class="name">macOS needs your permission</div><div class="sub bad">Turn WinLink on under Privacy &amp; Security › Accessibility so it can use the keyboard and mouse. Is it on there already? Then remove it with – and add it again.</div></div>
       <button class="btn" data-act="kvm_accessibility">Open settings</button></div>`;
     if (k.share) {
       placed = k.computers.filter((c) => c.pos);
