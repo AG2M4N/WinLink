@@ -209,6 +209,8 @@ inside, how new versions of Sunshine and Moonlight come in, the extra screen on 
     updates it: signed with a key it keeps it, signed ad hoc it loses it.
   - `phone` (only when started with *phone* ticked; `phone.yml`): builds the Android app and runs it on an emulator, paired with a
     real WinLink (`mobile/tests/harness/android_app.py`), filming it. It also opens that computer's screen, sent by a real Sunshine.
+  - `mac-wifi`: puts the service for a Mac's Wi-Fi without pauses there for real (`mobile/tests/harness/mac_air.py --for-real`), uses it, crashes
+    WinLink with it, and takes it away.
   - `screens`: three WinLinks open each other's screens, and a phone does, with stand-ins for Sunshine and Moonlight.
   - `tailscale-helper`: the built-in Tailscale's tests, among them a screen's connections over a tailnet of its own.
 - **`.github/workflows/stream.yml`** streams a real picture with the real programs on Windows, Mac and Linux, and does Windows' set-up for real

@@ -5,8 +5,9 @@
 - One click, and nothing else to install: no codes, no addresses, no settings. WinLink looks at both screens, the graphics chips and the connection, chooses the best picture (up to 4K or 240 pictures a second) and learns from every time.
 - It's **off until you switch it on**: on the computer whose screen you want elsewhere, **Screens → Share this computer's screen**. Only devices you've paired can open it, always encrypted, and it says who's looking.
 - **Windows** has one more step there, **Set up**, and asks you once. It gives the PC an extra screen in the other computer's size and speed, so you get a sharp picture whatever monitor it has. Its own monitor is dark meanwhile; **Ctrl+Alt+Shift+Q** brings it back.
+- **A Mac** asks for *Screen & System Audio Recording* the first time. On Wi‑Fi it may also offer **Set up**: its Wi‑Fi pauses twice a second to look for AirDrop devices, and WinLink can stop that while a screen is open.
 - Works at home and, with *Connect from anywhere*, from other networks.
-- To leave: **Ctrl+Alt+Shift+Q** (on a Mac Control-Option-Shift-Q), or go back on the phone.
+- To leave: **Ctrl+Alt+Shift+Q** (on a Mac Control-Option-Shift-Q). On the phone, swipe back twice.
 
 **Android:** computers nearby show up sooner and stay in the list. The app now also hears what they announce all the time, and no longer depends on Bonjour alone, whose answers often get lost over Wi‑Fi.
 

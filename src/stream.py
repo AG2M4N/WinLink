@@ -29,6 +29,7 @@ import sys
 import threading
 import time
 
+import stream_air
 import stream_child
 import stream_games
 import stream_here as here
@@ -120,7 +121,7 @@ class Screens:
             except Exception:  # noqa: BLE001  (sound, the keyboard: nothing to end a stream for)
                 log.exception("screen: getting out of its way")
         self.busy = careful
-        for key, value in (("share_screen", False), ("screen_mode", "auto"), ("screen_chip", None), ("screen_extra", None)):
+        for key, value in (("share_screen", False), ("screen_mode", "auto"), ("screen_chip", None), ("screen_extra", None), ("mac_asked_afresh", False)):
             settings.data.setdefault(key, value)
         send, show = program("sunshine"), program("moonlight")
         self.host = stream_host.Sunshine(send, os.path.join(folder, "host")) if send else None
@@ -137,6 +138,7 @@ class Screens:
         self.setup = None                        # Windows: what's been set up (stream_setup.state)
         self.setting_up = False
         self.extra = None                        # Windows: _Extra while the extra screen is the one that's sent
+        self.air = stream_air.Air(on_change) if IS_MAC else None                # a Mac: its Wi-Fi without pauses
 
     def start(self):
         """WinLink has started: tidies up after one that crashed, and looks at what Windows allows."""
@@ -151,6 +153,8 @@ class Screens:
             except Exception:  # noqa: BLE001
                 log.exception("screen: at the start")
         threading.Thread(target=work, daemon=True, name="screen at the start").start()
+        if self.air is not None:
+            self.air.look(after=20)
 
     # ================================================================ this computer's screen, for others
     def shared(self):
@@ -196,7 +200,7 @@ class Screens:
             self.trying = True
             self.on_change()
             try:
-                if not here.mac_may(ask=True)["record"]:
+                if not here.mac_ask(self.settings)["record"]:
                     return                       # (the page says what to do)
                 if not self.host.running:
                     # (reachable from this computer only: Windows would ask about its firewall)
@@ -212,6 +216,8 @@ class Screens:
             finally:
                 self.trying = False
                 self.on_change()
+                if self.air is not None:
+                    self.air.look()
 
     # ---- Windows: the one-time set-up, and the extra screen
     def _look_at_windows(self, first=False):
@@ -221,7 +227,9 @@ class Screens:
         self.on_change()
 
     def set_up(self, what="install"):
-        """After a click. Windows asks the person for administrator rights once."""
+        """After a click. Windows asks the person for administrator rights once; a Mac does too, for its Wi-Fi."""
+        if self.air is not None:
+            self.air.set_up(what)
         if not IS_WIN or self.setting_up:
             return
         self.setting_up, self.problem = True, ""
@@ -381,6 +389,7 @@ class Screens:
             if old is not None and old["id"] != peer.id:
                 return no(f"{old['name']} has that screen open already")
             mine = self.viewer = {"id": peer.id, "name": peer.name, "since": time.time(), "picture": "", "chan": chan}
+            self._hold("shown", True)
         if old is not None:                      # the same device again: its first connection is dead
             old["chan"].close()
         app, opened, tunnel = str(hdr.get("app") or "Desktop"), False, None
@@ -445,12 +454,18 @@ class Screens:
                 last = self.viewer is mine
                 if last:
                     self.viewer = None
+                    self._hold("shown", False)
             if last:
                 self.busy(peer, False)
                 if opened:
                     log.info("screen: %s closed it", peer.name)
                 self._later()
             self.on_change()
+
+    def _hold(self, why, on):
+        """A Mac's Wi-Fi doesn't pause while a screen is open, if the person has allowed that."""
+        if self.air is not None:
+            self.air.hold(why, on)
 
     def _asked(self, hdr, here_ip, route):
         """What somebody said who wants to look, checked: {"screen", "scale", "mode", "link", "tune"}"""
@@ -545,6 +560,7 @@ class Screens:
         may = here.mac_may() if self.host is not None and self.settings["share_screen"] else {"record": True, "control": True}
         return {
             "can_show": self.moonlight_at is not None, "leave": stream_view.LEAVE, "mode": self.settings["screen_mode"],
+            "air": self.air.state() if self.air is not None else None,
             "share": {"available": self.host is not None, "on": bool(self.settings["share_screen"]), "trying": self.trying, "problem": self.problem, "may": may,
                       "chip": {"name": stream_host.CHIPS.get(chip["id"], chip["id"]), "card": chip.get("card", ""), "none": chip["id"] == "software"} if chip else None,
                       "setup": self.setup, "setting_up": self.setting_up, "extra": None if self.extra is None else "alone" if self.extra.alone else "beside",
@@ -683,6 +699,7 @@ class View:
         plain = os.path.join(folder, "draw-plainly")     # (a file: this computer's graphics don't take the other way)
         try:
             os.makedirs(folder, mode=0o700, exist_ok=True)
+            s._hold(self, True)
             link = self._link(folder)
             while not self.stopped:
                 simple = os.path.exists(plain)
@@ -704,6 +721,7 @@ class View:
             self._failed("Something went wrong. Activity says more")
         finally:
             self._end()
+            s._hold(self, False)
             if self.stage != "failed":
                 if self.why and not self.stopped:
                     s.tell(self.why + ".")
@@ -814,13 +832,16 @@ class View:
         import net
         links = _kept(os.path.join(folder, "links.json"))
         old = links.get(self.peer.id)
-        network = net.local_ipv4()
-        if old and time.time() - old.get("at", 0) < LINK_LASTS and old.get("network") == network:
+        network, air = net.local_ipv4(), self.screens.air
+        calm = air is not None and air.on        # (a Mac's Wi-Fi without its pauses is another connection)
+        if old and time.time() - old.get("at", 0) < LINK_LASTS and old.get("network") == network and bool(old.get("calm")) == calm:
             return old
         self._say("busy", "Testing the connection…")
+        if calm:
+            air.settle()
         new = measure(self.screens.node, self.peer)
         if new:
-            links[self.peer.id] = {**new, "network": network}
+            links[self.peer.id] = {**new, "network": network, "calm": calm}
             _keep(os.path.join(folder, "links.json"), links)
         return new
 

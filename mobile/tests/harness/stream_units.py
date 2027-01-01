@@ -76,4 +76,13 @@ with tempfile.TemporaryDirectory() as t:
     k.pause(True); k.refresh(); k.set_share(True); check("nothing starts it meanwhile", k.role is None and runs.count("server") == 1 and sent == ["join", "leave"], (runs, sent))
     k.pause(False); check("it closes: the other computer is asked again", sent[-1] == "join", sent); k.clients["b"].update(fp="ab" * 32); k.refresh(); check("and it goes on", k.role == "server" and runs[-1] == "server", runs)
     k.set_share(False); n = len(sent); k.pause(True); k.pause(False); check("somebody who doesn't share it notices nothing", len(sent) == n and k.role is None and not k.status, (sent, k.status))
+# ---- macOS's permission to record the screen: an entry from before the lasting signature is cleared out, once
+import stream_here as H
+was, did, may = (H.IS_MAC, H.run, H.mac_may), [], {"record": False, "control": True}
+H.IS_MAC, H.run, H.mac_may = True, lambda *c, **k: did.append(c[0].split("/")[-1]) or "", lambda ask=False: (did.append("ask") if ask else None, dict(may))[1]
+st = {"mac_asked_afresh": False}; H.mac_ask(st); check("run from its source, it leaves macOS's list alone", did == ["ask"] and not st["mac_asked_afresh"], did)
+sys.frozen, did[:] = True, []; H.mac_ask(st); H.mac_ask(st); check("the app clears its old entry out before it asks, and only once", did == ["tccutil", "ask", "ask"] and st["mac_asked_afresh"], did)
+did[:] = []; may["record"] = True; st["mac_asked_afresh"] = False; H.mac_ask(st); check("never when it's allowed already", not did and not st["mac_asked_afresh"], did)
+del sys.frozen; H.IS_MAC, H.run, H.mac_may = was
+
 print(f"\n{sum(results)}/{len(results)} passed"); sys.exit(0 if all(results) else 1)

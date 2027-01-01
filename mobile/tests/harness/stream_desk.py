@@ -24,6 +24,7 @@ T = sys.argv[1]; os.makedirs(T, exist_ok=True)
 import net, stream
 fake = os.path.join(T, "sunshine"); open(fake, "w").write(f'#!/bin/sh\nexec "{sys.executable}" "{os.path.join(HERE, "stream_fake.py")}" "$@"\n'); os.chmod(fake, 0o755)
 stream.program = lambda name: fake if name == "sunshine" else None
+stream.stream_air.installed = lambda: False; stream.stream_air.pauses = lambda *a: None           # (this Mac's own Wi-Fi: mac_air.py)
 stream.stream_games.find = lambda: [{"name": "Hades", "cmd": "x"}]
 stream.here.screen = lambda: {"w": 2560, "h": 1440, "hz": 60}; stream.here.locked = lambda: False; stream.here.mac_may = lambda ask=False: {"record": True, "control": True}; stream.REST = 1
 def event(kind, *a):

@@ -204,6 +204,17 @@ def mac_may(ask=False):
     return _may[0]
 
 
+def mac_ask(settings):
+    """Has macOS ask whether WinLink may record the screen and its sound, after a click. An entry from a WinLink with another signature (until
+    2027.1.5 every version had its own) never counts for this one, and macOS doesn't even ask while it's there. So it's cleared out, once."""
+    if not IS_MAC or mac_may()["record"]:
+        return mac_may()
+    if getattr(sys, "frozen", False) and not settings["mac_asked_afresh"]:
+        settings["mac_asked_afresh"] = True
+        run("/usr/bin/tccutil", "reset", "ScreenCapture", "local.winlink")
+    return mac_may(ask=True)
+
+
 def locked():
     """Windows: nobody is signed in, or the screen is locked. Then there's nothing to see for a program of the person's."""
     if not IS_WIN:

@@ -122,6 +122,16 @@ jobs:
       - uses: actions/checkout@v5
       - run: sh mobile/tests/harness/mac_permission.sh
 
+  # A Mac's Wi-Fi without pauses while a screen is open: the small service for it, for real
+  mac-wifi:
+    name: Wi-Fi without pauses (Mac)
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 mobile/tests/harness/mac_air.py
+      - run: python3 mobile/tests/harness/mac_air.py --for-real
+
   # The built-in Tailscale: its store, and what carries pictures, over a tailnet of its own on this machine
   tailscale-helper:
     name: Built-in Tailscale
@@ -150,6 +160,7 @@ jobs:
         with: {python-version: "3.12"}
       - run: pip install -q cryptography
       - run: python mobile/tests/harness/stream_units.py
+      - run: python mobile/tests/harness/mac_air.py
       - run: python mobile/tests/harness/stream_two.py "$RUNNER_TEMP/two"
       # the same from a phone
       - uses: actions/setup-node@v5

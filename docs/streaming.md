@@ -79,6 +79,18 @@ Driver, ViGEmBus for controllers, and Steam's silent speakers where Steam is. "U
 - **The own monitor always comes back:** when the screen is closed, with Ctrl+Alt+Shift+Q on the PC itself, by itself within a second or
   two if WinLink crashes (the task waits for that), and at every start of Windows.
 
+## A Mac: its Wi-Fi without pauses
+
+To look for AirDrop, AirPlay and Handoff devices (AWDL), a Mac's only Wi-Fi radio leaves the network twice a second, for up to a tenth of a
+second. `stream_air.py` recognises that by its rhythm (every 524 ms, towards the router) and offers "Set up" on the Screens page. After
+macOS has asked for the password once, there's a small service of the system: `/Library/LaunchDaemons/local.winlink.wifi.plist` and
+`/Library/Application Support/WinLink/winlink-wifi`, six lines of shell that only root can change.
+
+- macOS starts it when WinLink connects to its socket, as it does with ssh. It switches the search off for as long as WinLink sends a line every
+  second. When a screen is closed, or WinLink ends or crashes, the connection is gone and the search is back at once.
+- It does nothing else, and only the person who set it up can connect to it. "Undo" takes it away.
+- Measured on a MacBook Air (M-series, 5 GHz): before, 12 pauses in 6 seconds, the longest 99 ms; after, none, and no answer above 14 ms.
+
 ## The picture
 
 `stream_pick.py` decides resolution, refresh rate, bitrate and codec, on the computer that sends, from what's known:
@@ -91,7 +103,7 @@ network and decoding took; what was too slow is lowered next time, what had room
 - `src/stream_host.py` and `src/stream_view.py` are the only files that know these programs. Each asks first: Sunshine's
   API whether it lists waiting devices (since 2026.906), Moonlight's `--help` which options there are.
 - The tests say which door has moved: `stream_real.py` (one stream with the real programs), `stream_two.py` (two whole WinLinks, with the
-  real programs or with stand-ins), `win_screen.py` (Windows' set-up and the extra screen), all run by `stream.yml`; and
+  real programs or with stand-ins), `win_screen.py` (Windows' set-up and the extra screen), all run by `stream.yml`; `mac_air.py` (a Mac's Wi-Fi); and
   `android_app.py` (the phone), run by `phone.yml` (from `tests.yml`, with *phone* ticked).
 - **Known, and worked around:** Sunshine 2026.9 looks for a paid controller driver for 24 seconds when it starts (`stream_host._Door`);
   on a Mac it ends itself 10 seconds after a stream (`stream.REST`); Moonlight's Vulkan drawing crashes on some Macs (then Metal is used).

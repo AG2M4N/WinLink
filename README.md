@@ -343,9 +343,9 @@ between any of the apps, the Android app included.
 <p align="center"><img src="docs/screenshots/screens.png" width="680" alt="The Screens page: a game from another PC open here, two PCs whose screens can be opened, and the choice of picture"></p>
 
 1. On the computer whose screen you want elsewhere: **Screens → Share this computer's screen**. (Windows then has one more step,
-   **Set up**, and asks you once. A Mac asks for *Screen & System Audio Recording*.)
+   **Set up**, and asks you once. A Mac asks for *Screen & System Audio Recording*: turn WinLink on there, then **Quit & Reopen**.)
 2. On the other computer: **Screens → Open its screen**, or pick one of its games. In the Android app: **Screen** on the computer's card.
-3. To leave: **Ctrl+Alt+Shift+Q** (on a Mac **Control-Option-Shift-Q**), or go back on the phone.
+3. To leave: **Ctrl+Alt+Shift+Q** (on a Mac **Control-Option-Shift-Q**). On the phone, swipe back twice.
 
 Nothing else to install, no codes to type, and nothing to adjust:
 
@@ -357,7 +357,9 @@ Nothing else to install, no codes to type, and nothing to adjust:
 - **Sound, keyboard, mouse and controllers** go along. Games come from Steam and the Epic Games launcher.
 - **Private:** off until you switch it on, only for devices you've paired, always encrypted. The computer says who's looking, and
   **Stop** ends it.
-- **A cable is best.** On Wi‑Fi, 5 GHz works well; a Mac's AirDrop makes its Wi‑Fi pause for moments, which a cable or Wi‑Fi 6E doesn't.
+- **A cable is best.** On Wi‑Fi, 5 GHz works well.
+- **A Mac's Wi‑Fi pauses** twice a second to look for AirDrop and AirPlay devices, and then pictures jump. WinLink notices that and offers
+  **Set up**: after one question for your password, it stops that searching whenever a screen is open, and only then.
 - **From anywhere** too, with *Connect from anywhere* on. The picture then uses less data.
 - Windows' own sign-in and administrator questions can't be seen from elsewhere.
 

@@ -730,7 +730,7 @@ function ScreenChoice({ d, touch, close }: { d: DeviceView; touch: Snapshot["scr
       </View>
       <Text style={[st.cap, { marginTop: 16, marginBottom: 2 }]}>Your finger</Text>
       <Chips options={[["pad", "Moves the pointer"], ["direct", "Touches the spot"]]} value={touch} onChange={(v) => controller.setScreenTouch(v as Snapshot["screenTouch"])} />
-      <Text style={[st.soft, { marginTop: 10 }]}>There, tap with three fingers for the keyboard, and go back to leave.</Text>
+      <Text style={[st.soft, { marginTop: 10 }]}>There, tap with three fingers for the keyboard. To leave, swipe back twice.</Text>
     </Part>
   );
 }

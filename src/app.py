@@ -1711,6 +1711,7 @@ class App:
 
     def open_privacy(self):
         if IS_MAC:
+            stream.here.mac_ask(self.settings)       # (so that WinLink is in that list)
             subprocess.Popen(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"])
 
     def _audio_target(self):

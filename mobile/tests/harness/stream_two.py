@@ -29,6 +29,7 @@ if not REAL:
     stream.program = lambda name: {"sunshine": SEND, "moonlight": SHOW}[name]
     stream.here.locked = lambda: locked[0]
     stream.here.mac_may = lambda ask=False: dict(may)               # (the real one makes macOS ask whoever runs this)
+stream.stream_air.installed = lambda: False; stream.stream_air.pauses = lambda *a: None           # (this Mac's own Wi-Fi: mac_air.py)
 stream.stream_games.find = lambda: [{"name": "Hades", "detached": ["steam://rungameid/1145360"]}, {"name": "Öko™ & <Räuber>", "cmd": "x"}]
 locked, may = [False], {"record": True, "control": True}
 logging.basicConfig(filename=os.path.join(T, "log.txt"), level=logging.INFO, format="%(asctime)s %(threadName)s %(message)s")

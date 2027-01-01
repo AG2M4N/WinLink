@@ -221,7 +221,7 @@ def screen(app, args):
         if on and (s.problem or s.missing()):
             raise LookupError(s.problem or s.missing())
         chip = s.settings["screen_chip"]
-        return True, ("Your paired computers can open this screen now" + (f" ({chip['card'] or chip['name']})." if chip else ".") if on
+        return True, ("Your paired devices can open this screen now" + (f" ({chip['card'] or chip['name']})." if chip else ".") if on
                       else "This screen isn't shared any more.")
     if what == "open":
         _need(rest, 1, usage)
