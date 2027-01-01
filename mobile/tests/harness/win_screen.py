@@ -46,8 +46,8 @@ try:
     was = setup.scale(e["name"]); now = setup.scale(e["name"], 175); check("what's on it can be as large as elsewhere", now and now >= 125 and setup.scale(e["name"]) == now, (was, now, setup.scale(e["name"]))); setup.scale(e["name"], 100)
     from PIL import ImageGrab
     ImageGrab.grab().save(os.path.join(OUT, "extra.png")); view.stop(); print("how it went:", view.report(), flush=True)
-    began = time.time(); host.stop(); check("afterwards its own screen is as it was", until(lambda: own() and (own()["w"], own()["h"]) == (before["w"], before["h"]), 15), f"{time.time() - began:.1f} s, {setup.monitors()}")
-    setup.screen_off(); check("and the extra one is gone", not extra() and own()["main"], setup.monitors())
+    began = time.time(); host.stop(); setup.screen_off(); check("afterwards its own screen is as it was", until(lambda: own() and (own()["w"], own()["h"]) == (before["w"], before["h"]), 15), f"{time.time() - began:.1f} s, {setup.monitors()}")
+    check("and the extra one is gone", not extra() and own()["main"], setup.monitors())
     # The other way: its own screen stays on beside it, because its sound comes from there
     setup.screen_on(sizes, rates); ok = setup.arrange(sizes[0], rates[0], False); check("beside its own, touching at a corner", ok, setup.monitors()); host.start("ZZ Test PC", [], output_name=which); pad = subprocess.Popen(["notepad.exe"]); time.sleep(2)
     view.start(f"127.0.0.1:{host.port}", "Desktop", {"w": 1600, "h": 1000, "hz": 75, "kbit": 12000, "codec": "h264", "window": True}); until(lambda: view.report().get("shown") and extra().get("w") == 1600, 30); n = setup.gather(); time.sleep(1); print("gathered", n, setup.monitors(), view.report(), flush=True)

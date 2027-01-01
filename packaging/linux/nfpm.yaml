@@ -72,6 +72,19 @@ overrides:
       - libsecret-tools
       - libnotify-bin
       - deskflow
+      # for Sunshine and Moonlight (screens); stream.yml prints what they take from the system
+      - libpipewire-0.3-0t64 | libpipewire-0.3-0
+      - libegl1
+      - libgl1
+      - libopengl0
+      - libgbm1
+      - libdrm2
+      - libwayland-client0
+      - libva2
+      - libva-drm2
+      - libva-x11-2
+      - libvdpau1
+      - libxcb-cursor0
   rpm:
     depends:
       - python3 >= 3.10
@@ -95,6 +108,17 @@ overrides:
       - libsecret
       - libnotify
       - deskflow
+      # for Sunshine and Moonlight (screens)
+      - pipewire-libs
+      - libglvnd-egl
+      - libglvnd-glx
+      - libglvnd-opengl
+      - mesa-libgbm
+      - libdrm
+      - libwayland-client
+      - libva
+      - libvdpau
+      - xcb-util-cursor
 
 scripts:
   postinstall: ./packaging/linux/postinstall.sh

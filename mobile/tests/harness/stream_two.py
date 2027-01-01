@@ -40,7 +40,7 @@ class Side:
         mod = importlib.reload(net); self.events, self.said, self.busy = [], [], []
         self.node = mod.Node(mod.Settings(), lambda kind, *a: self.events.append((kind, a))); self.node.start(); self.port = port
         self.screens = stream.Screens(self.node, self.node.settings, os.path.join(home, "stream"), self.changed, self.said.append, lambda p, on: self.busy.append((p.name, on)))
-        self.node.on_screen = self.screens.serve; self.stages = []
+        self.node.on_screen = self.screens.serve; self.stages = []; self.screens.start()
     def changed(self):
         if hasattr(self, "screens"):
             self.node.set_shared([], [], self.screens.shared()); v = self.screens.view

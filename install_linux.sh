@@ -107,6 +107,13 @@ fi
 "$APP/venv/bin/python" -m pip install --quiet --upgrade pip
 "$APP/venv/bin/python" -m pip install --quiet -r "$HERE/requirements-linux.txt"
 
+# Screens: Sunshine and Moonlight, as their developers released them, checked (packaging/stream)
+if [ -n "$ARCH" ] && ask "Fetch Sunshine and Moonlight too, to open one computer's screen on another (about 90 MB)?"; then
+  [ "$ARCH" = amd64 ] && SYSTEM=linux-x86_64 || SYSTEM=linux-aarch64
+  STREAM_CACHE="$APP/stream-cache" "$APP/venv/bin/python" "$HERE/packaging/stream/fetch.py" "$SYSTEM" "$APP/app/stream" \
+    || echo "That didn't work; everything else does. Run this script again to try it again."
+fi
+
 cat > "$BIN/winlink" <<EOF
 #!/bin/sh
 exec "$APP/venv/bin/python" "$APP/app/src/link.py" "\$@"

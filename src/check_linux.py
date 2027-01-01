@@ -93,6 +93,20 @@ def check():
     except Exception as e:  # noqa: BLE001
         row(WARN, "Phone trackpad", f"{e}. The packages set this up; from source, run install_linux.sh again")
 
+    # screens (the programs bring most of what they need along; the rest is the system's)
+    try:
+        import stream
+        for name, what in (("sunshine", "Sharing this screen"), ("moonlight", "Opening screens")):
+            path = stream.program(name)
+            if path is None:
+                row(WARN, what, "not in this install" + (" (there's no Moonlight for ARM computers yet)" if name == "moonlight" and os.uname().machine == "aarch64" else ""))
+                continue
+            real = os.path.join(os.path.dirname(path), "usr", "bin", name) if path.endswith("AppRun") else path
+            lacks = [line.split()[0] for line in subprocess.run(["ldd", real], capture_output=True, text=True, timeout=10).stdout.splitlines() if "not found" in line]
+            row(BAD if lacks else OK, what, f"this system lacks {', '.join(lacks)}" if lacks else f"{name.capitalize()}, included")
+    except Exception as e:  # noqa: BLE001
+        row(WARN, "Screens", str(e))
+
     # network
     try:
         import zeroconf  # noqa: F401
@@ -108,7 +122,7 @@ def check():
     finally:
         s.close()
     if shutil.which("ufw") or shutil.which("firewall-cmd"):
-        row(WARN, "Firewall", "if devices can't connect, allow TCP 50555 and UDP 50556 (see the README)")
+        row(WARN, "Firewall", "if devices can't connect, allow TCP 50555 and UDP 50556, and for sharing this screen TCP and UDP 46984-47010 (see the README)")
 
     # Tailscale
     import tsembed

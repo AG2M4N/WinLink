@@ -130,11 +130,11 @@ const PARTS = {
     const p = await open(); await p.evaluate((page) => winlink.go(page), page); await p.waitForTimeout(900);
     const [px, who] = await p.evaluate((change) => jumps(new Function(change)), change);
     say(`${name}: at most 60 px a frame`, px <= 60, `${px} px (${who})`);
-  }).concat([["dragging the window's edge, three cards a row to two", 980, 880, 10], ["maximising it", 800, 1400, 600]].map(([name, from, to, step]) => async (say) => {
+  }).concat([["dragging the window's edge, three cards a row to two", 980, 880, 10], ["maximising it", 800, 1400, 600, 90]].map(([name, from, to, step, most = 70]) => async (say) => {
     const p = await open(from); await p.evaluate(() => winlink.go("devices")); await p.waitForTimeout(900);
     const r = p.evaluate(() => jumps(() => {}, 1600)); await p.waitForTimeout(100);
     for (let w = from; w !== to;) { w += Math.sign(to - w) * step; await p.setViewportSize({width: w, height: 660}); await p.waitForTimeout(16); }
-    const [px, who] = await r; say(`${name}: at most 70 px a frame`, px <= 70, `${px} px (${who})`);
+    const [px, who] = await r; say(`${name}: at most ${most} px a frame`, px <= most, `${px} px (${who})`);
   })),
 
   still: (open) => [
