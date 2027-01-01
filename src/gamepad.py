@@ -32,6 +32,7 @@ import glob
 import json
 import logging
 import os
+import random
 import struct
 import sys
 import threading
@@ -87,12 +88,10 @@ class _Windows:
             raise OSError("XInput isn't available")
 
     def list(self):
-        out, ours = [], _ViGEm.slots()
-        for i in range(4):
-            s = self.STATE()
-            if i not in ours and self.x.XInputGetState(i, ctypes.byref(s)) == 0:
-                out.append({"id": f"x{i}", "name": f"Xbox controller {i + 1}" if i else "Xbox controller"})
-        return out
+        with _ViGEm.lock:                      # not while one of ours is coming or going
+            seen = {i: s for i in range(4) if (s := self.read(f"x{i}")) is not None}
+            return [{"id": f"x{i}", "name": f"Xbox controller {i + 1}" if i else "Xbox controller"}
+                    for i in sorted(set(seen) - _ViGEm.slots(seen))]
 
     def read(self, pid):
         s = self.STATE()
@@ -423,21 +422,22 @@ class _ViGEm:
     NOTIFY = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ubyte, ctypes.c_ubyte,
                               ctypes.c_ubyte, ctypes.c_void_p)
 
+    lock = threading.RLock()        # held while one comes or goes, until XInput agrees
     _client = None
-    _lock = threading.Lock()
     _live = []                      # the virtual controllers in use now
 
     @classmethod
-    def slots(cls):
-        """The XInput slots our virtual controllers took: XInput can't tell them from real ones, and
-        sharing one back (or testing it as this computer's) would only confuse."""
-        out = set()
-        with cls._lock:
-            for pad in cls._live:
-                i = ctypes.c_ulong(99)
-                if pad.lib.vigem_target_x360_get_user_index(pad.client, pad.target, ctypes.byref(i)) == 0x20000000:
-                    out.add(i.value)
-        return out
+    def slots(cls, seen):
+        """Which XInput slots (seen: slot -> its state) are our virtual controllers: sharing one back, or
+        testing it as this computer's, would only confuse. XInput can't tell them from real ones, and the
+        driver's own answer is wrong (slot 0 for the one in slot 1), so each is known by what it shows:
+        what we sent it last, which is never plain zeros (see update). Looked at again every time, as
+        slots can change when the computer wakes up."""
+        for pad in cls._live:
+            for i, s in seen.items():
+                if s == pad.sent:
+                    pad.slot = i
+        return {pad.slot for pad in cls._live}
 
     @classmethod
     def _dll(cls):
@@ -450,8 +450,6 @@ class _ViGEm:
                                 ("vigem_target_x360_register_notification", ctypes.c_uint,
                                  [ctypes.c_void_p, ctypes.c_void_p, cls.NOTIFY, ctypes.c_void_p]),
                                 ("vigem_target_x360_unregister_notification", None, [ctypes.c_void_p]),
-                                ("vigem_target_x360_get_user_index", ctypes.c_uint,
-                                 [ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]),
                                 ("vigem_target_remove", ctypes.c_uint, [ctypes.c_void_p, ctypes.c_void_p]),
                                 ("vigem_target_free", None, [ctypes.c_void_p])):
             fn = getattr(lib, name)
@@ -459,7 +457,7 @@ class _ViGEm:
         return lib
 
     def __init__(self):
-        with self._lock:
+        with self.lock:
             if _ViGEm._client is None:
                 lib = self._dll()
                 client = lib.vigem_alloc()
@@ -467,14 +465,31 @@ class _ViGEm:
                 if err != 0x20000000:                          # VIGEM_ERROR_NONE
                     raise NeedsDriver("the controller driver (ViGEmBus) isn't installed")
                 _ViGEm._client = (lib, client)
-        self.lib, self.client = _ViGEm._client
-        self.target = self.lib.vigem_target_x360_alloc()
-        if self.lib.vigem_target_add(self.client, self.target) != 0x20000000:
-            self.lib.vigem_target_free(self.target)
-            raise OSError("ViGEmBus couldn't add a controller")
-        self._notify = None
-        with self._lock:
+            self.lib, self.client = _ViGEm._client
+            self.target = self.lib.vigem_target_x360_alloc()
+            err = self.lib.vigem_target_add(self.client, self.target)
+            if err != 0x20000000:
+                self.lib.vigem_target_free(self.target)
+                raise OSError(f"ViGEmBus couldn't add a controller ({err:#x})")
+            self._notify = None
+            self.rest = [random.choice((-1, 1)) * random.randint(3, 60) for _ in range(4)]   # of 32767: no game notices
+            self.slot = self.sent = None
             self._live.append(self)
+            self.pads = reader()
+            self._until(self._found, 3)
+
+    def _found(self):
+        """Has it got its slot? (Updated each time: the first can get lost while it's still arriving.)"""
+        self.update(NEUTRAL)
+        if self.pads is not None:
+            self.pads.list()
+        return self.slot is not None or self.pads is None
+
+    @staticmethod
+    def _until(there, seconds):
+        end = time.monotonic() + seconds
+        while not there() and time.monotonic() < end:
+            time.sleep(0.02)
 
     def on_rumble(self, fn):
         """fn(low, high), 0..255, when a game changes the vibration (on ViGEm's own thread)."""
@@ -484,17 +499,19 @@ class _ViGEm:
             log.info("controller: no vibration (ViGEm didn't accept the request)")
 
     def update(self, s):
-        a, t = s["a"], s["t"]
-        self.lib.vigem_target_x360_update(self.client, self.target, self.REPORT(
-            s["b"] & 0xFFFF, t[0], t[1], a[0], a[1], a[2], a[3]))
+        b, t = s["b"] & 0xFFFF, s["t"]
+        a = [v or rest for v, rest in zip(s["a"], self.rest)]
+        self.sent = {"b": b & ~GUIDE, "a": a, "t": list(t)}     # as XInput shows it (without the Guide button)
+        self.lib.vigem_target_x360_update(self.client, self.target, self.REPORT(b, t[0], t[1], *a))
 
     def close(self):
-        with self._lock:
-            self._live.remove(self)
         if self._notify is not None:
             self.lib.vigem_target_x360_unregister_notification(self.target)
-        self.lib.vigem_target_remove(self.client, self.target)
-        self.lib.vigem_target_free(self.target)
+        with self.lock:
+            self.lib.vigem_target_remove(self.client, self.target)
+            self.lib.vigem_target_free(self.target)
+            self._until(lambda: self.slot is None or self.pads.read(f"x{self.slot}") is None, 1)
+            self._live.remove(self)
 
 
 class _UinputPad:

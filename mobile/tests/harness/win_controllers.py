@@ -2,11 +2,11 @@
 the one somebody holds (XInput can't tell them apart): it must be listed, WinLink's own virtual one
 must not, and the Controllers page must show it live and make it vibrate. Also: the title bar is black.
 
-  python win_controllers.py <folder for pictures>
+  python win_controllers.py <folder for pictures> [--controllers]
 
-Needs ViGEmBus (without it, only the window is checked) and a desktop, and opens a window: for a CI
-machine or a spare PC, not one you're working on."""
-import ctypes, json, math, os, subprocess, sys, tempfile, threading, time
+Needs ViGEmBus (without it only the window is checked, or it fails with --controllers) and a desktop,
+and opens a window: for a CI machine or a spare PC, not one you're working on."""
+import ctypes, json, math, os, random, struct, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "src"))
@@ -71,28 +71,45 @@ if player.ok:
 
     lists, watching = [], True
     def watch():                                # what WinLink would share and show, all along
-        while watching: lists.append(tuple(p["id"] for p in reader.list())); time.sleep(0.02)
+        while watching: lists.append(tuple(p["id"] for p in reader.list())); time.sleep(0.01)
     threading.Thread(target=watch, daemon=True).start()
     mine = gamepad.virtual_pad()
     check("games here get WinLink's virtual one as well", until(lambda: len(slots()) == 2), slots())
     slot = (slots() - {int(real[1:])} or {9}).pop()
-    time.sleep(1)
-    check("WinLink knows that one is its own", gamepad._ViGEm.slots() == {slot}, (gamepad._ViGEm.slots(), slot))
-    check("and lists only the other", lists[-1] == (real,), lists[-1])
-    mine.update({"b": gamepad.B, "a": [5, 6, 7, 8], "t": [9, 10]})
-    check("a game reads what WinLink passes on", until(lambda: reader.read(f"x{slot}") == {"b": gamepad.B, "a": [5, 6, 7, 8], "t": [9, 10]}),
-          reader.read(f"x{slot}"))
+    check("WinLink knows which one is its own", mine.slot == slot, (mine.slot, slot))
+    state = {"b": gamepad.B, "a": [5, 6, 7, 8], "t": [9, 10]}
+    mine.update(state)
+    check("a game reads what WinLink passes on", until(lambda: reader.read(f"x{slot}") == state), reader.read(f"x{slot}"))
+    mine.update(REST)
+    check("and as good as nothing when it's let be", until(lambda: max(map(abs, (reader.read(f"x{slot}") or state)["a"])) < 100
+          and reader.read(f"x{slot}")["b"] == 0), reader.read(f"x{slot}"))
     shaken = []
     mine.on_rumble(lambda low, high: shaken.append((low, high)))
     reader.rumble(f"x{slot}", 200, 30)          # the game's side: XInputSetState
-    check("and its vibration comes back", until(lambda: (200, 30) in shaken), shaken)
-    mine.close()
-    check("let go of: gone", until(lambda: slots() == {int(real[1:])}), slots())
-    time.sleep(0.5); watching = False
+    check("its vibration comes back", until(lambda: (200, 30) in shaken), shaken[:3])
+    end = time.time() + 1.5                     # somebody plays: never the same for long
+    while time.time() < end:
+        mine.update({"b": random.choice([0, gamepad.A, gamepad.GUIDE]), "a": [random.choice([0, random.randint(-32768, 32767)]) for _ in range(4)],
+                     "t": [random.randint(0, 255), 0]}); time.sleep(0.003)
+    second = gamepad.virtual_pad()
+    check("two of WinLink's at once", until(lambda: len(slots()) == 3) and second.slot not in (None, mine.slot), (slots(), mine.slot, second.slot))
+    time.sleep(0.5); second.close(); mine.close()
+    check("let go of: gone", slots() == {int(real[1:])}, slots())
+    time.sleep(0.5); watching = False; time.sleep(0.05)
     odd = [x for x in lists if x != (real,)]
-    check("never listed meanwhile", len(odd) <= 2, f"{len(odd)} of {len(lists)} times")     # a blink while Windows adds it is fine
+    check("all along, only the real one was listed", not odd, (len(odd), "of", len(lists), set(odd)))
+    player.leave()
+    check("the real one unplugged: none listed", until(lambda: reader.list() == [] and not slots()), slots())
+
+    mine = gamepad.virtual_pad()                # the other way around: WinLink's own comes first
+    player = Player()
+    check("one plugged in after WinLink's own is listed, WinLink's isn't", until(lambda: len(slots()) == 2)
+          and [p["id"] for p in reader.list()] == [f"x{i}" for i in slots() - {mine.slot}], (reader.list(), mine.slot, slots()))
+    mine.close()
+elif "--controllers" in sys.argv:
+    check("ViGEmBus works here", False)
 else:
-    print("SKIP the controllers: no ViGEmBus here", flush=True)
+    print("SKIP the controllers: ViGEmBus doesn't work here", flush=True)
 
 # ---------------------------------------------------------------- the window
 home = tempfile.mkdtemp()
@@ -124,13 +141,22 @@ def dwm(hwnd, attr):
 
 
 def snap(hwnd, name):
-    """The window as it is on the screen, title bar included; and the title bar's colour."""
-    from PIL import ImageGrab
+    """A picture of the window itself, title bar included, whatever covers it; and the title bar's colour."""
+    from PIL import Image
+    user32, gdi32, H = ctypes.windll.user32, ctypes.windll.gdi32, ctypes.c_void_p
+    for fn in (user32.GetDC, gdi32.CreateCompatibleDC, gdi32.CreateCompatibleBitmap, gdi32.SelectObject): fn.restype = H
     r = (ctypes.c_long * 4)()
-    ctypes.windll.dwmapi.DwmGetWindowAttribute(hwnd, 9, ctypes.byref(r), 16)           # its visible frame
-    im = ImageGrab.grab(bbox=tuple(r), all_screens=True).convert("RGB")
+    user32.GetWindowRect(H(hwnd), ctypes.byref(r)); w, h = r[2] - r[0], r[3] - r[1]
+    screen = user32.GetDC(None); dc = gdi32.CreateCompatibleDC(H(screen)); bmp = gdi32.CreateCompatibleBitmap(H(screen), w, h)
+    was = gdi32.SelectObject(H(dc), H(bmp))
+    user32.PrintWindow(H(hwnd), H(dc), 2)                       # 2: as it's composed, the web page too
+    gdi32.SelectObject(H(dc), H(was))
+    head = ctypes.create_string_buffer(struct.pack("<IiiHHIIiiII", 40, w, -h, 1, 32, 0, 0, 0, 0, 0, 0) + bytes(16))
+    bits = ctypes.create_string_buffer(w * h * 4)
+    gdi32.GetDIBits(H(dc), H(bmp), 0, h, bits, head, 0)
+    im = Image.frombuffer("RGB", (w, h), bits, "raw", "BGRX", 0, 1)
     im.save(os.path.join(OUT, name))
-    strip = [im.getpixel((x, 12)) for x in range(im.width // 3, im.width * 2 // 3, 7)]  # between the title and its buttons
+    strip = [im.getpixel((x, 12)) for x in range(w // 3, w * 2 // 3, 7)]        # between the title and its buttons
     return max(set(strip), key=strip.count)
 
 
@@ -142,8 +168,7 @@ def drive(app):
         js = lambda code: app.window.evaluate_js(code)
         frame = app.window.native
         hwnd = frame.Handle.ToInt32()
-        user32 = ctypes.windll.user32
-        user32.SetWindowPos(hwnd, -1, 40, 20, 0, 0, 0x0041)     # on top of whatever else this desktop shows
+        ctypes.windll.user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0041)     # on top of what else this desktop shows
         time.sleep(1.5)
         js("window.errs=[]; window.addEventListener('error',e=>errs.push(e.message)); window.seen=0;"
            "const was=winlink.pad; winlink.pad=(k,s)=>{seen++; was(k,s)}; 1")
