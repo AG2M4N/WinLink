@@ -1126,7 +1126,7 @@ function drawPad() {
     const x = Math.max(-1, st.a[2 * i] / 32767), y = Math.max(-1, st.a[2 * i + 1] / 32767), reach = tester.reach[i], still = tester.still[i];
     els.knob[i].setAttribute("transform", `translate(${(x * 11).toFixed(1)} ${(-y * 11).toFixed(1)})`);
     els.spot[i].setAttribute("cx", x.toFixed(3)); els.spot[i].setAttribute("cy", (-y).toFixed(3));
-    const num = (v) => (v < 0 ? "−" : " ") + Math.abs(v).toFixed(2);
+    const num = (v) => (v <= -.005 ? "−" : " ") + Math.abs(v).toFixed(2);       // never "−0.00"
     els.xy[i].textContent = `x ${num(x)}  y ${num(y)}`;
     const at = (n, r) => `${(Math.cos(n / SECTORS * 2 * Math.PI) * r).toFixed(3)} ${(-Math.sin(n / SECTORS * 2 * Math.PI) * r).toFixed(3)}`;
     els.reach[i].setAttribute("d", reach.map((r, n) => r ? `M0 0L${at(n, Math.min(r, 1.1))}L${at(n + 1, Math.min(r, 1.1))}Z` : "").join(""));
