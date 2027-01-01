@@ -275,29 +275,40 @@ def scale(name, percent=None):
     return SCALES[want]
 
 
+def _in_place():
+    """-> (the extra screen, the others), where both are on."""
+    there = monitors()
+    return next((m for m in there if m["extra"] and m["on"]), None), [m for m in there if not m["extra"] and m["on"]]
+
+
 def gather():
-    """Where this PC's own screen stays on beside the extra one: its windows come over, and the two only touch at a corner, so
-    that the pointer doesn't get lost on the one that nobody sees over there. Windows itself moves them back at the end."""
+    """Where this PC's own screen stays on beside the extra one: that becomes the main one, windows come over, and the two only
+    touch at a corner, so that the pointer doesn't get lost on the one that nobody sees over there. Windows itself puts
+    everything back at the end, when the extra screen goes. -> how many windows came"""
     from stream_here import _Mode
     u, P = ctypes.WinDLL("user32"), ctypes.c_void_p
-    end = time.monotonic() + 8                   # (Windows takes a moment to put both where they belong)
-    while True:
-        there = monitors()
-        extra, others = next((m for m in there if m["extra"] and m["on"]), None), [m for m in there if not m["extra"] and m["on"]]
-        if extra and extra["main"] and others:
-            break
-        if time.monotonic() > end:
-            return 0
-        time.sleep(0.2)
     u.ChangeDisplaySettingsExW.argtypes = [ctypes.c_wchar_p, P, P, ctypes.c_ulong, P]
-    x, y = extra["w"], extra["h"]
-    for m in others:
+
+    def put(name, x, y, more=0):
         mode = _Mode(fields=0x20)                # DM_POSITION
         mode.size, mode.place[0], mode.place[1] = ctypes.sizeof(_Mode), x, y
-        code = u.ChangeDisplaySettingsExW(m["name"], ctypes.byref(mode), None, 0x10000001, None)          # CDS_NORESET | CDS_UPDATEREGISTRY
-        x += m["w"]
-        log.debug("screen: %s goes to the corner: %s", m["name"], code)
-    u.ChangeDisplaySettingsExW(None, None, None, 0, None)
+        return u.ChangeDisplaySettingsExW(name, ctypes.byref(mode), None, 0x10000001 | more, None)        # CDS_NORESET | CDS_UPDATEREGISTRY
+    for _ in range(6):                           # (right after a change, Windows may say no)
+        extra, others = _in_place()
+        if extra and others:
+            x, codes = extra["w"], [put(extra["name"], 0, 0, 0x10)]                                       # CDS_SET_PRIMARY
+            for m in others:
+                codes.append(put(m["name"], x, extra["h"]))
+                x += m["w"]
+            codes.append(u.ChangeDisplaySettingsExW(None, None, None, 0, None))
+            time.sleep(0.4)
+            extra, others = _in_place()
+            if extra and extra["main"] and others and others[0]["at"][1] >= extra["h"]:
+                break
+            log.debug("screen: putting the screens in place: %s", codes)
+        time.sleep(0.6)
+    if not extra or not others:
+        return 0
 
     class Rect(ctypes.Structure):
         _fields_ = [(k, ctypes.c_long) for k in ("left", "top", "right", "bottom")]
@@ -305,13 +316,13 @@ def gather():
     u.EnumWindows.argtypes, u.IsWindowVisible.argtypes, u.IsIconic.argtypes, u.IsZoomed.argtypes = [each, P], [P], [P], [P]
     u.GetWindowRect.argtypes, u.ShowWindow.argtypes, u.GetWindowTextLengthW.argtypes = [P, ctypes.POINTER(Rect)], [P, ctypes.c_int], [P]
     u.SetWindowPos.argtypes = [P, P, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
-    moved = []
+    moved, (left, top) = [], extra["at"]
 
     def look(w, _):
         r = Rect()
         if not u.IsWindowVisible(w) or u.IsIconic(w) or not u.GetWindowTextLengthW(w) or not u.GetWindowRect(w, ctypes.byref(r)):
             return 1
-        middle = (r.left + r.right) // 2, (r.top + r.bottom) // 2
+        middle = (r.left + r.right) // 2 - left, (r.top + r.bottom) // 2 - top
         if 0 <= middle[0] < extra["w"] and 0 <= middle[1] < extra["h"] or r.right - r.left < 60 or r.bottom - r.top < 30:
             return 1
         full = u.IsZoomed(w)
@@ -319,7 +330,7 @@ def gather():
             u.ShowWindow(w, 4)                   # SW_SHOWNOACTIVATE: as it was before it was maximised
             u.GetWindowRect(w, ctypes.byref(r))
         wide, high = min(r.right - r.left, extra["w"] * 9 // 10), min(r.bottom - r.top, extra["h"] * 8 // 10)
-        u.SetWindowPos(w, None, (extra["w"] - wide) // 2, (extra["h"] - high) // 3, wide, high, 0x4 | 0x10 | 0x4000)     # not above others, not in front, don't wait for it
+        u.SetWindowPos(w, None, left + (extra["w"] - wide) // 2, top + (extra["h"] - high) // 3, wide, high, 0x4 | 0x10 | 0x4000)     # not above others, not in front, don't wait for it
         if full:
             u.ShowWindow(w, 3)
         moved.append(w)

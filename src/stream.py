@@ -480,7 +480,7 @@ class _Extra:
 
 def extra_settings(which, alone=True):
     """Sunshine's settings for sending the extra screen (stream_setup.py) in the size and rate it's asked for."""
-    return {"output_name": which, "dd_configuration_option": "ensure_only_display" if alone else "ensure_primary", "dd_resolution_option": "auto", "dd_refresh_rate_option": "auto",
+    return {"output_name": which, "dd_configuration_option": "ensure_only_display" if alone else "ensure_active", "dd_resolution_option": "auto", "dd_refresh_rate_option": "auto",
             "dd_hdr_option": "disabled", "dd_config_revert_on_disconnect": "enabled", "dd_config_revert_delay": 300}
 
 
