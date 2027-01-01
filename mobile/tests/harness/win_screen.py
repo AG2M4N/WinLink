@@ -35,6 +35,9 @@ known = setup._keys(r"SOFTWARE\Microsoft\SystemCertificates\TrustedPublisher\Cer
 began = time.time(); code = setup.main("install", setup.my_sid()); print(open(os.path.join(setup.folder(), "setup.log"), encoding="utf-8").read()); going[0] = False; check("one set-up for everything", code == 0, f"{code}, {time.time() - began:.1f} s")
 check("it's all there", all(setup.state(program).values()), setup.state(program)); check("WinLink itself can be reached, from your own networks only", setup.firewall_open(setup.ITSELF) and "LocalSubnet" in rule("show", "rule", "name=WinLink"), rule("show", "rule", "name=WinLink")); check("and the extra screen is off", until(lambda: not extra(), 10), setup.monitors())
 again = time.time(); check("doing it twice changes nothing", setup.main("install", setup.my_sid()) == 0 and setup.device() == r"ROOT\DISPLAY\0000", f"{setup.device()}, {time.time() - again:.1f} s"); until(lambda: not extra(), 10)
+# (the first time after Windows has started, pnputil says "not connected" and the task's second step has to do it: only that one, here)
+import html; steps = re.findall(r"<Command>(.*?)</Command>\s*<Arguments>(.*?)</Arguments>", subprocess.run(["schtasks", "/query", "/tn", setup.TASK_ON, "/xml"], capture_output=True, text=True).stdout, re.S); cmd, args = map(html.unescape, steps[-1])
+held = open(os.path.join(setup.folder(), "in-use"), "w"); alone = subprocess.Popen(f'"{cmd}" {args}'); came = until(extra, 40); held.close(); check("the extra screen also comes right after Windows has started", came and len(steps) == 2, steps); check("and goes", until(lambda: not extra(), 15)); alone.wait(20)
 trusted = setup._keys(r"SOFTWARE\Microsoft\SystemCertificates\TrustedPublisher\Certificates"); check("nobody is trusted more than before", trusted == known, (known, trusted))
 
 sizes, rates = [(1600, 1000)], [75]

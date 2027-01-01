@@ -41,6 +41,7 @@ TASK_ON, TASK_OFF = r"WinLink\Screen on", r"WinLink\Screen off"
 DISPLAY_CLASS = uuid.UUID("4d36e968-e325-11ce-bfc1-08002be10318")
 FIREWALL, SCREEN, PADS, SOUND = 1, 2, 4, 8       # the elevated part's exit code: what didn't work
 SPEAKERS = "Steam Streaming Speakers"
+REVISION = "2"                                   # of what _install_screen() does: with another one there, the set-up is offered again
 ITSELF = sys.executable if getattr(sys, "frozen", False) else None             # WinLink.exe: whoever wants to open a screen asks it first
 
 
@@ -112,7 +113,11 @@ def device():
 
 def has_screen():
     """Did WinLink add one (and not somebody else, who wouldn't expect it to come and go)?"""
-    return has_ours() and device() is not None and os.path.exists(os.path.join(folder(), "ready"))
+    try:
+        with open(os.path.join(folder(), "ready"), encoding="ascii") as f:
+            return f.read().strip() == REVISION and has_ours() and device() is not None
+    except OSError:
+        return False
 
 
 def has_ours():
@@ -528,7 +533,8 @@ TASK = """<?xml version="1.0" encoding="UTF-16"?>
 RUN = "<Exec><Command>{}</Command><Arguments>{}</Arguments></Exec>"
 # After switching it on: waits until nobody holds that file open any more, then switches it off. (It only looks at the file: what's in
 # that folder belongs to the person, and this runs as Windows itself.)
-LIFE = ("while ($true) {{ try {{ [IO.File]::Open('{file}', 'Open', 'Read', 'None').Close(); break }} "
+# First: the first time after Windows has started, pnputil says that the device isn't connected. PowerShell's own way works then too.
+LIFE = ("if ((Get-PnpDevice -InstanceId '{device}').Status -ne 'OK') {{ Enable-PnpDevice -InstanceId '{device}' -Confirm:$false }}; while ($true) {{ try {{ [IO.File]::Open('{file}', 'Open', 'Read', 'None').Close(); break }} "
         "catch {{ if (-not (Test-Path -LiteralPath '{file}')) {{ break }}; Start-Sleep -Milliseconds 800 }} }}; & '{pnputil}' /disable-device '{device}'")
 
 
@@ -640,8 +646,8 @@ def _install_screen(files, sid, say):
           "<BootTrigger><Enabled>true</Enabled></BootTrigger>")
     code, said = _run(_pnputil(), "/disable-device", where)
     say(f"switched off: {code} {said}")
-    with open(os.path.join(folder(), "ready"), "w"):
-        pass
+    with open(os.path.join(folder(), "ready"), "w", encoding="ascii") as f:
+        f.write(REVISION)
 
 
 def _remove_screen(say):
