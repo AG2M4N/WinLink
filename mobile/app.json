@@ -76,7 +76,12 @@
             "useLegacyPackaging": true,
             "extraMavenRepos": [
               "https://jitpack.io"
-            ]
+            ],
+            "packagingOptions": {
+              "exclude": [
+                "/META-INF/*.md"
+              ]
+            }
           }
         }
       ]
