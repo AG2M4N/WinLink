@@ -28,11 +28,11 @@ def stuck():                                    # (a window of Windows' that wai
     os._exit(1)
 going = [True]; threading.Thread(target=stuck, daemon=True).start()
 program = stream.program("sunshine")
-print("before:", setup.state(program), setup.monitors(), flush=True); before = own()
+known = setup._keys(r"SOFTWARE\Microsoft\SystemCertificates\TrustedPublisher\Certificates"); print("before:", setup.state(program), setup.monitors(), flush=True); before = own()
 began = time.time(); code = setup.main("install", setup.my_sid()); print(open(os.path.join(setup.folder(), "setup.log"), encoding="utf-8").read()); going[0] = False; check("one set-up for everything", code == 0, f"{code}, {time.time() - began:.1f} s")
 check("it's all there", all(setup.state(program).values()), setup.state(program)); check("and the extra screen is off", until(lambda: not extra(), 10), setup.monitors())
 again = time.time(); check("doing it twice changes nothing", setup.main("install", setup.my_sid()) == 0 and setup.device() == r"ROOT\DISPLAY\0000", f"{setup.device()}, {time.time() - again:.1f} s"); until(lambda: not extra(), 10)
-trusted = subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-ChildItem Cert:\\LocalMachine\\TrustedPublisher | Where-Object Subject -match SignPath).Count"], capture_output=True, text=True).stdout.strip(); check("nobody is trusted more than before", trusted in ("", "0"), trusted)
+trusted = setup._keys(r"SOFTWARE\Microsoft\SystemCertificates\TrustedPublisher\Certificates"); check("nobody is trusted more than before", trusted == known, (known, trusted))
 
 sizes, rates = [(1600, 1000), (1152, 720)], [75, 60]
 try:
@@ -57,6 +57,7 @@ finally:
     try: view.stop()
     except NameError: pass
     host.stop()
+two = subprocess.run([sys.executable, os.path.join(HERE, "stream_two.py"), os.path.join(OUT, "two"), sys.argv[1]], env={**os.environ, "WANT": "1600x1000x75"}, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240); print(two.stdout[-9000:], two.stderr[-1500:]); check("one click: the whole way, in the other computer's size", two.returncode == 0)
 code = setup.main("remove", setup.my_sid()); left = setup.state(program); check("all of it can be taken away again", code == 0 and not left["firewall"] and not left["screen"] and setup.device() is None and not os.path.exists(setup.folder()), (code, left, setup.device()))
 drivers = subprocess.run(["pnputil", "/enum-drivers", "/class", "Display"], capture_output=True, text=True).stdout; check("with its driver", "mttvdd" not in drivers.lower(), drivers[-400:] if "mttvdd" in drivers.lower() else "")
 import shutil

@@ -68,6 +68,15 @@ def _values(path):
         return
 
 
+def _keys(path):
+    winreg = _reg()
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as k:
+            return [winreg.EnumKey(k, i) for i in range(winreg.QueryInfoKey(k)[0])]
+    except OSError:
+        return []
+
+
 def firewall_open(program):
     """Is there a rule that lets `program` be reached, and none against it (or no firewall)?"""
     if all(_value(rf"{FIREWALL_KEY}\{p}Profile", "EnableFirewall") == 0 for p in ("Domain", "Standard", "Public")):
@@ -343,17 +352,40 @@ def _add_device(inf, say):
         s.SetupDiDestroyDeviceInfoList(devices)
 
 
-def _publisher(catalog, say, command):
-    """Trusts the driver's publisher (or stops to). Without that, Windows asks a second question in the middle of it; what it checks is the
-    same either way: that the signature is real. command: "-addstore" or "-delstore"."""
-    path = catalog.replace("'", "''")
-    script = (f"$a = Get-AuthenticodeSignature -LiteralPath '{path}'; if ($a.Status -ne 'Valid') {{ throw 'its signature is ' + $a.Status }}; "
-              "$c = $a.SignerCertificate; $c.Subject; $s = Get-Item Cert:\\LocalMachine\\TrustedPublisher; "
-              "$s.Open('ReadWrite'); " + ("if (-not ($s.Certificates | Where-Object Thumbprint -eq $c.Thumbprint)) { $s.Add($c); 'added' }" if command == "-addstore"
-                                         else "$s.Remove($c); 'removed'"))
-    code, said = _run("powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script)
-    say(f"publisher: {said or code}")
-    return "added" in said
+def _publisher(catalog, say):
+    """Trusts the driver's publisher, so that Windows doesn't ask a second question in the middle of it. (Whether the signature is real,
+    Windows checks either way.) -> undo(), which takes that trust away again, unless it was there before."""
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.serialization import pkcs7
+    from cryptography.x509 import BasicConstraints, ExtendedKeyUsage, ExtensionNotFound
+    from cryptography.x509.oid import ExtendedKeyUsageOID
+
+    def signs(c):                                # the one that signed it: made for signing programs, and not one that makes others
+        try:
+            if ExtendedKeyUsageOID.CODE_SIGNING not in c.extensions.get_extension_for_class(ExtendedKeyUsage).value:
+                return False
+        except ExtensionNotFound:
+            return False
+        try:
+            return not c.extensions.get_extension_for_class(BasicConstraints).value.ca
+        except ExtensionNotFound:
+            return True
+    with open(catalog, "rb") as f:
+        found = [c for c in pkcs7.load_der_pkcs7_certificates(f.read()) if signs(c)]
+    if len(found) != 1:
+        raise OSError(f"the driver's signature has {len(found)} publishers")
+    cert, number = found[0], found[0].fingerprint(hashes.SHA1()).hex().upper()
+    say(f"publisher: {cert.subject.rfc4514_string()}")
+    if any(number in str(k).upper() for k in _keys(r"SOFTWARE\Microsoft\SystemCertificates\TrustedPublisher\Certificates")):
+        return lambda: None
+    with tempfile.TemporaryDirectory() as t:
+        path = os.path.join(t, "publisher.cer")
+        with open(path, "wb") as f:
+            f.write(cert.public_bytes(serialization.Encoding.DER))
+        code, said = _run("certutil", "-f", "-addstore", "TrustedPublisher", path)
+    if code:
+        raise OSError(f"its publisher: {said[-200:]}")
+    return lambda: say(f"publisher forgotten: {_run('certutil', '-delstore', 'TrustedPublisher', number)[0]}")
 
 
 def _task(name, text, does, where, sid, say):
@@ -375,13 +407,11 @@ def _install_screen(files, sid, say):
         winreg.SetValueEx(k, "VDDPATH", 0, winreg.REG_SZ, folder())
     write_settings([(1920, 1080)], [60], os.path.join(files, "vdd_settings.xml"))
     if where is None:
-        catalog = os.path.join(files, "MttVDD.cat")
-        new = _publisher(catalog, say, "-addstore")
+        undo = _publisher(os.path.join(files, "MttVDD.cat"), say)
         try:
             where = _add_device(os.path.join(files, "MttVDD.inf"), say)
         finally:
-            if new:
-                _publisher(catalog, say, "-delstore")
+            undo()
     _task(TASK_ON, "Adds the extra screen that another computer sees when it opens this PC in WinLink.", "/enable-device", where, sid, say)
     _task(TASK_OFF, "Takes that extra screen away again.", "/disable-device", where, sid, say)
     code, said = _run(_pnputil(), "/disable-device", where)
