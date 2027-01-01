@@ -113,6 +113,15 @@ jobs:
       - run: python mobile/tests/harness/mac_notch.py
       - run: python mobile/tests/harness/mac_notch.py calm
 
+  # An update mustn't cost the person WinLink's permissions: the release is signed with a key for that
+  mac-permission:
+    name: Permissions after an update (Mac)
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - run: sh mobile/tests/harness/mac_permission.sh
+
   clipboard-files:
     name: Copied files between computers
     runs-on: ubuntu-24.04
