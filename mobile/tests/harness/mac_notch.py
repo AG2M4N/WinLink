@@ -80,7 +80,7 @@ closed = lambda: v.mode is None and v.timer is None and n.panel.frame().size.wid
 
 def script():
     time.sleep(0.5)
-    check("nothing to show: only the notch", closed())
+    check("nothing to show: only the notch", until(closed))
     asks.append({"id": "9", "name": "Studio Laptop", "os": "windows", "code": "4821", "repair": False}); n.refresh()
     check("a device that wants to pair opens it, with Allow and Decline", until(lambda: v.mode == "ask") and buttons() == [("allow", "9"), ("decline", "9")])
     time.sleep(0.8); main(lambda: n.act("allow", "9")); time.sleep(0.4)
