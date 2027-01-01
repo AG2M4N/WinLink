@@ -31,9 +31,9 @@ function inPage() {
   /** The largest move of anything in one frame (at 60 a second) while `change` plays out. */
   window.jumps = async (change, ms = 1000) => {
     const look = () => { const m = new Map(); for (const e of document.querySelectorAll(".page.on h2, .page.on .card, .page.on .block, .page.on .row, .page.on .batch, .page.on .clip, .page.on .file, .arrange .tile")) { const r = e.getBoundingClientRect(); if (r.height && !e._gone) m.set(e, [r.left, r.top]); } return m; };
-    await frame(); let was = look(), then = performance.now(), worst = 0, who = ""; const end = then + ms; change();
+    let then = await frame(), was = look(), worst = 0, who = ""; const end = performance.now() + ms; change();
     while (performance.now() < end) {
-      await frame(); const now = look(), t = performance.now(), frames = Math.max(1, (t - then) / 16.7);
+      const t = await frame(), now = look(), frames = Math.max(1, (t - then) / 16.7);          // (by the clock the animations go by)
       for (const [e, [x, y]] of now) { const p = was.get(e), d = p ? Math.hypot(x - p[0], y - p[1]) / frames : 0; if (d > worst) { worst = d; who = e.dataset.key || e.id || e.className; } }
       was = now; then = t;
     }
@@ -41,11 +41,14 @@ function inPage() {
   };
   /** How far something got from where it was while `change` plays out. */
   window.strays = async (sel, change) => {
-    const el = document.querySelector(sel), y0 = el.getBoundingClientRect().top; let far = 0;
-    const look = () => { far = Math.max(far, Math.abs(el.getBoundingClientRect().top - y0)); }, real = tick;
+    const el = document.querySelector(sel), m = document.getElementById("main"), t0 = performance.now(), path = []; let y0, far = 0, at;
+    const note = () => { const y = el.getBoundingClientRect().top, line = [Math.round(performance.now() - t0), +(y - (y0 ?? y)).toFixed(1), m.scrollTop, m.scrollHeight, moves.size]; if (`${line.slice(1, 4)}` !== at) { at = `${line.slice(1, 4)}`; path.push(line.join("/")); } return y; };
+    // first until it's at rest: nothing moving, and the same place for a quarter of a second
+    let y = note(), calm = 0; while (calm < 15 && performance.now() < t0 + 8000) { await frame(); const now = note(); calm = now === y && !moves.size ? calm + 1 : 0; y = now; }
+    y0 = y; at = ""; path.push(`| at rest after ${Math.round(performance.now() - t0)} ms |`); const look = () => { far = Math.max(far, Math.abs(note() - y0)); }, real = tick;
     window.tick = (t) => { real(t); look(); };          // (after the page's own step: that's what gets drawn)
     change(); await wait(1100); look(); window.tick = real;
-    return far;
+    return [far, path.join("  ")];
   };
   /** As WebKit does now and then: a moment after the page was scrolled, it's back where it was. */
   window.loseSteps = () => {
@@ -135,8 +138,8 @@ const PARTS = {
     ["the first one connects, and the icon above stops pulsing", "Object.assign(S.devices[0], {state: 'on', route: 'wifi'}); push(0)", "#arrange", "for (const d of S.devices) d.state = 'away'; push(0)"],
   ].map(([name, change, sel = "#arrange", first]) => async (say) => {
     const p = await open(); if (first) { await p.evaluate((first) => new Function(first)(), first); await p.waitForTimeout(700); } await toArrangement(p); if (first) await p.waitForTimeout(500 + Math.random() * 900);
-    const far = await p.evaluate(([sel, change]) => strays(sel, new Function(change)), [sel, change]);
-    say(name, far <= 1.5, `it moved ${far.toFixed(1)} px`);          // (the last step, of one pixel, can still get lost once all is at rest; and heights are rounded)
+    const [far, path] = await p.evaluate(([sel, change]) => strays(sel, new Function(change)), [sel, change]);
+    say(name, far <= 1.5, `it moved ${far.toFixed(1)} px. Each frame: ms/moved/scrolled/page's height/moves  ${path}`.slice(0, 1800));          // (the last step, of one pixel, can still get lost once all is at rest; and heights are rounded)
   }),
 
   drags: (open) => [
