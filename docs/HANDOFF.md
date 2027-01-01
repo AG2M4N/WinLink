@@ -133,6 +133,9 @@ Three releases came out of it: [2026.11.9](https://github.com/AG2M4N/WinLink/rel
   `assets/art/*.png` are pictures of them.
 - **Controllers page:** the tester. `gamepad.Tester` reads one controller 60 times a second, only while the page is
   looked at, and `onPad` draws it. Another computer's controller can be tested without using it (`Use(virtual=False)`).
+- **WinLink's own virtual controllers on Windows** look like real ones to XInput, and ViGEm's own answer for their
+  slot is wrong. `_ViGEm` lets each one rest at tiny stick values of its own, and `_Windows.list()` leaves out the slot
+  that shows exactly what was last sent.
 - Responsive layout: a slimmer sidebar below 760 px, bottom bar below 480 px.
 - The keyboard-and-mouse arrangement scales (`putAt`).
 - The KVM tile shows a short status, with notes underneath.
@@ -145,6 +148,9 @@ Three releases came out of it: [2026.11.9](https://github.com/AG2M4N/WinLink/rel
 - **`packaging/build_opus.sh`:** curl retries, plus `--ssl-revoke-best-effort` on Windows runners,
   fixing CRYPT_E_REVOCATION_OFFLINE.
 - **`.github/workflows/tests.yml`:** new jobs alongside the existing ones:
+  - `windows-controllers`: `mobile/tests/harness/win_controllers.py` on GitHub's Windows 11, with the real ViGEmBus
+    driver and the real window: which controllers are listed, the tester, vibration, the black title bar. It leaves
+    pictures of the window with the run.
   - `linux-trackpad`: `mobile/tests/harness/linux_trackpad.py` creates the real uinput device and
     reads its events back, 10 checks.
   - `phone-socket-threads`: `mobile/tests/harness/TcpThreadsTest.java` shows that 1,000 connections
