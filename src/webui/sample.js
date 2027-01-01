@@ -161,7 +161,7 @@ if (window.corner) {
     return m;
   };
   Object.assign(sampleApi, {
-    pop_size: (h, _calm, w) => { window.popped = h; window.poppedWide = w; if (h) setTimeout(corner.rise, 20); }, pop_open: (page) => { window.opened = page; },
+    pop_up: () => {}, pop_size: (h, _calm, w) => { window.popped = h; window.poppedWide = w; if (h) setTimeout(corner.rise, 20); }, pop_open: (page) => { window.opened = page; },
     pop_act: (what, id) => {
       (window.acted ??= []).push([what, id]);
       if (what === "allow" || what === "decline") C.asks = C.asks.filter((a) => a.id !== id);

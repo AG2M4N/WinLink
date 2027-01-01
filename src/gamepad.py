@@ -496,14 +496,18 @@ class _ViGEm:
                 self.lib.vigem_target_free(self.target)
                 raise OSError(f"ViGEmBus couldn't add a controller ({err:#x})")
             self._notify = None
-            self.rest = [random.choice((-1, 1)) * random.randint(3, 60) for _ in range(4)]   # of 32767: no game notices
             self.slot = self.sent = None
+            self.tried = 0
             self._live.append(self)
             self.pads = reader()
             self._until(self._found, 3)
 
     def _found(self):
-        """Has it got its slot? (Updated each time: the first can get lost while it's still arriving.)"""
+        """Has it got its slot? It's told how it rests until it shows that. Not the same all the time: what it's told
+        while it's still arriving can get lost, and the driver passes the same on only once."""
+        if self.tried % 12 == 0:
+            self.rest = [random.choice((-1, 1)) * random.randint(3, 60) for _ in range(4)]   # of 32767: no game notices
+        self.tried += 1
         self.update(NEUTRAL)
         if self.pads is not None:
             self.pads.list()

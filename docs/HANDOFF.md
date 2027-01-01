@@ -146,7 +146,8 @@ Three releases came out of it: [2026.11.9](https://github.com/AG2M4N/WinLink/rel
   looked at, and `onPad` draws it. Another computer's controller can be tested without using it (`Use(virtual=False)`).
 - **WinLink's own virtual controllers on Windows** look like real ones to XInput, and ViGEm's own answer for their
   slot is wrong. `_ViGEm` lets each one rest at tiny stick values of its own, and `_Windows.list()` leaves out the slot
-  that shows exactly what was last sent.
+  that shows exactly what was last sent. A new one gets another resting position every quarter second until it's found: a
+  report can get lost while the controller is arriving, and the driver passes an unchanged one on only once.
 - **Vibration on a Mac** (`_MacMotor`): an engine stopped while its motor runs leaves the motor running until the
   controller is switched off, so it's stopped first, and every vibration ends by itself after 3 seconds unless it's asked
   for again. macOS squares the strength, so WinLink sends the root. What really reaches the controller (strong and weak

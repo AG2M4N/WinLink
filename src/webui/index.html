@@ -478,7 +478,7 @@ body.corner > :not(#corner) { display: none; } html:has(> .clear), body.clear { 
 .pcard { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .4s var(--glide), opacity .25s; } .pcard.in { grid-template-rows: 1fr; opacity: 1; }
 .pcard > div { min-height: 0; overflow: hidden; } .pcard .block { display: flex; align-items: center; margin-bottom: 10px; cursor: default; }
 .pcard .cap { font-size: 9.5px; } .pcard .big { font-size: 14.5px; margin-top: 2px; } .pcard .soft { font-size: 12px; margin-top: 2px; }
-.pcard .big, .pop-move .soft { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pcard .big, .pop-move .soft, .pop-move .cap { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pop-ask { min-height: 128px; padding: 13px 0; } .pop-ask > .art { height: 78px; margin: 0 14px; max-width: 70px; } .pop-ask .big { font-size: 18px; line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; } .pop-ask .soft { margin-top: 4px; padding-right: 12px; }
 .pop-ask .row2 { display: flex; align-items: flex-start; gap: 10px; padding-right: 13px; } .pop-ask .code { gap: 4px; } .pop-ask .code span { width: 26px; height: 35px; font-size: 19px; }
 .pop-ask .actions { margin-top: 11px; } .pop-ask .pairing { margin-top: 16px; font-size: 13px; font-weight: 700; } .pop-ask .pulse { background: var(--ink); } .pcard .yes { width: 34px; height: 34px; margin-right: 16px; stroke-width: 2.6; } .pcard .yes path { stroke-dasharray: 24; animation: trace24 .45s .2s ease-out backwards; }
@@ -1772,7 +1772,7 @@ function toast(text, seconds = 5) {
 const corner = (() => {
   const MOVE = 6000, DONE = 6000, PAIRED = 1900, CONNECT = 12000, LEAVE = 900, SOON = 500, SHOWN = 3, HEAD = 38, WIDE = 384, SMALL = 236;
   const files = new Map(), put = new Set();        // transfers: {m, came, until, over}; requests that were answered or put away
-  let news = {asks: [], moves: [], on: []}, quiet = false, asked = null, allowed = 0, paired = 0, note = null, inside = false, left = -1e9, fresh = 0, high = 0, wide = WIDE, timer = 0, n = 0;
+  let news = {asks: [], moves: [], on: []}, quiet = false, asked = null, allowed = 0, paired = 0, note = null, inside = false, spot = "", left = -1e9, fresh = 0, high = 0, wide = WIDE, timer = 0, n = 0;
   let mini = false, known = "";                    // minimised; the request there was at that time
   const now = () => performance.now(), id = (a) => `${a.id} ${a.code || ""}`;
   const RINGS = `<svg viewBox="0 0 24 24">${document.querySelector(".logo svg").innerHTML.replace(/upper|lower/g, "pop-$&")}</svg>`;
@@ -1792,6 +1792,10 @@ const corner = (() => {
         : good && m.here ? `<button class="btn ink" data-pop="show" data-id="${key}">Show</button>` : good ? I.tick : I.x}</div></div>`;
   };
   const noteCard = (t) => `<div class="block lite pop-note" data-pop="open" data-id="" style="--c:var(--mint)"><svg viewBox="0 0 24 24"><circle cx="8.4" cy="12" r="6.2"/><circle cx="15.6" cy="12" r="6.2"/></svg><div class="grow">${esc(t)}</div></div>`;
+
+  /** The pointer counts as on the panel (inside) once it has moved there from the first spot it was seen at: not when the
+   *  panel comes up under it, nor after a tap on a touch screen. This forgets it. */
+  const off = () => { inside = false; spot = ""; left = -1e9; };
 
   /** What there is to show now: [key, html]. Nothing leaves while the pointer is on the panel, or just was. */
   function cards() {
@@ -1826,7 +1830,7 @@ const corner = (() => {
       const end = () => { e.remove(); delete last[e.firstChild.id]; };
       if (want.length) { e.classList.remove("in"); setTimeout(end, 420); } else setTimeout(end, 460);      // (the last ones go down with the panel)
     }
-    if (!want.length) { mini = inside = false; left = -1e9; }                  // (it goes from under the pointer, and nobody tells the page that)
+    if (!want.length) { mini = false; off(); }                                 // (it goes from under the pointer, and nobody tells the page that)
     let h = want.length ? HEAD : 0;
     for (const [key, html] of want) {
       let e = have.get(key);
@@ -1869,23 +1873,34 @@ const corner = (() => {
   function start() {
     $("corner").innerHTML = `<div class="pop-head">${RINGS}<span id="pop-say" style="display:contents"></span><button class="iconbtn" data-pop="mini" title="Minimise"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button><button class="iconbtn" data-pop="away" title="Close">${I.x}</button><i class="how"></i></div><div id="pops"></div>`;
     const box = $("corner");
-    box.addEventListener("mouseenter", () => { inside = true; draw(); });
-    box.addEventListener("mouseleave", () => { inside = false; left = now(); draw(); });
+    for (const what of ["mouseenter", "mousemove"]) box.addEventListener(what, (e) => {
+      const at = `${e.screenX} ${e.screenY}`;
+      if (!high || inside || at === (spot ||= at)) return;
+      inside = true; draw();
+    });
+    box.addEventListener("mouseleave", () => { off(); left = now(); draw(); });
     box.addEventListener("click", (e) => {
       const b = e.target.closest("[data-pop]"); if (now() - fresh < SOON) return;            // (that click was meant for what was there before)
       if (mini && b?.dataset.pop !== "away") { mini = false; fresh = now(); for (const f of files.values()) if (f.up) f.until = Math.max(f.until, fresh + MOVE); return draw(); }
       if (!b) return;
       const what = b.dataset.pop, which = b.dataset.id;
-      if (what === "mini") { mini = true; known = asked ? id(asked) : ""; inside = false; left = -1e9; fresh = now(); return draw(); }
+      if (what === "mini") { mini = true; known = asked ? id(asked) : ""; off(); fresh = now(); return draw(); }
       if (what === "allow") allowed = now();
       if (what === "decline" && asked) put.add(id(asked));
       if (what === "show") files.get(which).away = true;
-      if (what === "away" || what === "open") { for (const a of news.asks) put.add(id(a)); for (const f of files.values()) f.away = true; note = null; inside = false; left = -1e9; }
+      if (what === "away" || what === "open") { for (const a of news.asks) put.add(id(a)); for (const f of files.values()) f.away = true; note = null; off(); }
       if (what === "open") api("pop_open", which); else if (what !== "away") api("pop_act", what, which);
       fresh = now(); draw();
     });
   }
-  return {live, start, rise: () => $("corner").classList.add("up"), tell: (text, seconds = 5) => { note = {text, until: now() + seconds * 1000}; draw(); }, get high() { return high; }, get wide() { return wide; }};
+  /** The window is there, with nothing of it to be seen yet. Once it has really drawn something, the panel comes up, and the window with it. */
+  function rise() {
+    let gone = false;
+    const go = () => { if (gone) return; gone = true; $("corner").classList.add("up"); api("pop_up"); };
+    requestAnimationFrame(() => requestAnimationFrame(go)); setTimeout(go, 250);
+  }
+  return {live, start, rise, tell: (text, seconds = 5) => { note = {text, until: now() + seconds * 1000}; draw(); }, get high() { return high; }, get wide() { return wide; },
+    get state() { return {high, mini, inside, quiet, left: Math.round(now() - left), asked, note, now: Math.round(now()), files: [...files.values()], hidden: document.hidden}; }};          // (for the tests)
 })();
 
 // ---- talking to Python (pywebview); in a plain browser, to sample.js

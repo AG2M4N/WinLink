@@ -105,6 +105,7 @@ def drive(app):
         until(lambda: app.window is not None and app.corner is not None, 20); app.window.events.loaded.wait(40)
         c, s = app.corner, Screen(app.corner)
         js = lambda code: c.window.evaluate_js(code)
+        hush = lambda: (app._in_front(), corner.full_screen(), s.front())
         text = lambda: re.sub(r"\s+", " ", js("document.getElementById('corner').innerText") or "") if c.window and c.loaded.is_set() else ""
         def press(what):                        # with the real mouse, on the real button
             r = js(f"(() => {{ const r = document.querySelector('{what if what[0] == '.' else f'[data-pop={what}]'}').getBoundingClientRect(); return [innerWidth - r.left - r.width / 2, innerHeight - r.top - r.height / 2]; }})()")
@@ -174,8 +175,8 @@ def drive(app):
         if app._in_front():
             small("infront.bin"); until(lambda: os.path.exists(os.path.join(home, "in", "infront.bin")), 10); time.sleep(1.2); check("WinLink's own window is in front: no pop-up", not c.shown, text()); time.sleep(6)
         else: print("SKIP WinLink in front: this desktop doesn't let it come to the front", flush=True)
-        app.hide_to_tray(); app.toast("Something WinLink has to say.", 2)
-        check("its messages show there when its window is away", until(lambda: c.shown > 60 and "has to say" in text(), 6), text()); check("for a while", until(lambda: not c.shown, 8), c.shown)
+        app.hide_to_tray(); s.move(r[2] - 90 * s.scale(), r[3] - 30 * s.scale()); time.sleep(0.5); app.toast("Something WinLink has to say.", 2)
+        check("its messages show there when its window is away", until(lambda: c.shown > 60 and "has to say" in text(), 6), text()); check("for a while, also with the mouse resting right there", until(lambda: not c.shown, 8), (c.shown, c.to, text(), js("JSON.stringify(corner.state)"), hush()))
         app.set_popups(False); small("off.bin"); time.sleep(1.5); check("switched off: nothing", app.corner is None and c.closed)
         log = open(os.path.join(home, "winlink.log"), encoding="utf-8", errors="replace").read(); check("nothing went wrong on the way", "Traceback" not in log, log[-1500:])
     except Exception:

@@ -84,6 +84,11 @@ if player.ok:
     mine.update(REST)
     check("and as good as nothing when it's let be", until(lambda: max(map(abs, (reader.read(f"x{slot}") or state)["a"])) < 100
           and reader.read(f"x{slot}")["b"] == 0), reader.read(f"x{slot}"))
+    late = []                                   # several at once, as after a hiccup of the network: the last one counts
+    for n in range(80):
+        for k in range(4): mine.update({"b": gamepad.A if k % 2 else 0, "a": [n * 100 + k + 1] * 4, "t": [n, k]})
+        began = time.time(); until(lambda: reader.read(f"x{slot}") == mine.sent, 0.3); late.append((time.time() - began) * 1000)
+    print(f"INFO the last of four at once is there after (ms): {sorted(late)[40]:.0f}, at most {max(late):.0f}", flush=True)
     shaken = []
     mine.on_rumble(lambda low, high: shaken.append((low, high)))
     reader.rumble(f"x{slot}", 200, 30)          # the game's side: XInputSetState

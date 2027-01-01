@@ -55,6 +55,9 @@ class Api:
     def pop_size(self, height, calm=False, width=WIDE):
         self._corner.goal(float(height), bool(calm), float(width))
 
+    def pop_up(self):
+        self._corner.risen.set()
+
     def pop_act(self, what, which):
         self._corner.act(str(what), str(which))
         self._corner.refresh()
@@ -74,6 +77,7 @@ class Corner:
         self.live, self.act, self.open, self.hush = live, act, open_, hush
         self.window = self.place = None
         self.loaded = threading.Event()         # its page is there
+        self.risen = threading.Event()          # the panel is on its way up
         self.wake = threading.Event()
         self.turn = threading.Condition()       # the next four are its
         self.shown = self.to = 0.0              # how much of the window shows (from the bottom); how much should
@@ -174,9 +178,11 @@ class Corner:
                 if not up:
                     start = self.shown, self.wide = 0.0, end[1]
                     self.place.show()           # where it belongs, with nothing of it to be seen yet
+                    self.risen.clear()
                     self._js("corner.rise()")
+                    self.risen.wait(1)          # (not before there's something to see in it: that'd be a black box)
                     up = True
-                    time.sleep(0 if calm else 0.03)         # (not ahead of what's in it: that'd be a black strip on top)
+                    time.sleep(0 if calm else 0.02)
                 began = time.perf_counter()
                 while True:
                     t = 1.0 if calm else min(1.0, (time.perf_counter() - began) / MOVE_TIME)
