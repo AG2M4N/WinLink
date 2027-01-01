@@ -18,27 +18,37 @@ jobs:
         with: {python-version: "3.12"}
       - run: python mobile/tests/harness/win_clipboard.py
 
-  # With a real desktop and the virtual controllers' driver, the two things the other machines here lack
+  # Windows 11 (on ARM, running WinLink's x64 build as people do) has all of it. Windows Server lacks
+  # Windows' own Xbox controller driver, so only the window is checked there.
   windows-controllers:
-    name: Windows controllers and window
-    runs-on: windows-latest
-    timeout-minutes: 12
+    name: Windows controllers and window (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: Windows 11 ARM, runner: windows-11-arm, args: --controllers}
+          - {name: Server x64, runner: windows-latest}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: {python-version: "3.12"}
+        with: {python-version: "3.12", architecture: x64}
       - run: pip install -r requirements-windows.txt
-        env: {VGAMEPAD_SKIP_VIGEMBUS_INSTALL: "true"}     # installed below, without its questions
-      - name: ViGEmBus
+        env: {VGAMEPAD_SKIP_VIGEMBUS_INSTALL: "true"}
+      - name: ViGEmBus (the virtual controllers' driver)
+        if: matrix.args
         run: |
-          $msi = python -c "import sys; sys.path.insert(0, 'src'); import gamepad; print(gamepad.vigem_file('installer'))"
-          $p = Start-Process msiexec -ArgumentList "/i", "`"$msi`"", "/qn", "/norestart", "/l*v", "$env:RUNNER_TEMP\vigem.log" -PassThru
-          if (-not $p.WaitForExit(120000)) { $p.Kill(); "the installer didn't finish" } else { "installer: $($p.ExitCode)" }
-          Get-PnpDevice -FriendlyName "*ViGEm*" -ErrorAction SilentlyContinue | Format-Table Status, FriendlyName, InstanceId
-      - run: python mobile/tests/harness/win_controllers.py "$env:RUNNER_TEMP\window"
+          $f = "$env:RUNNER_TEMP\ViGEmBus.exe"
+          Invoke-WebRequest https://github.com/nefarius/ViGEmBus/releases/download/v1.22.0/ViGEmBus_1.22.0_x64_x86_arm64.exe -OutFile $f
+          if ((Get-FileHash $f).Hash -ne "89220A7865076B342892F98865F3499FB7C4CFD673159E89D352C360FD014C6A") { throw "not the installer this was written for" }
+          $p = Start-Process $f -ArgumentList "/exenoui", "/qn", "/norestart" -PassThru
+          if (-not $p.WaitForExit(150000)) { $p.Kill(); "the installer didn't finish" } else { "installer: $($p.ExitCode)" }
+          Get-PnpDevice -FriendlyName "*Gamepad Emulation*" -ErrorAction SilentlyContinue | Format-Table Status, Problem, FriendlyName
+      - run: python mobile/tests/harness/win_controllers.py "$env:RUNNER_TEMP\window" ${{ matrix.args }}
       - uses: actions/upload-artifact@v6
         if: always()
-        with: {name: windows-window, path: "${{ runner.temp }}/window/*.png", retention-days: 7}
+        with: {name: "windows-window-${{ matrix.runner }}", path: "${{ runner.temp }}/window/*.png", retention-days: 7}
 
   clipboard-files:
     name: Copied files between computers
