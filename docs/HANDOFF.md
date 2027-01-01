@@ -146,8 +146,8 @@ Three releases came out of it: [2026.11.9](https://github.com/AG2M4N/WinLink/rel
   looked at, and `onPad` draws it. Another computer's controller can be tested without using it (`Use(virtual=False)`).
 - **WinLink's own virtual controllers on Windows** look like real ones to XInput, and ViGEm's own answer for their
   slot is wrong. `_ViGEm` lets each one rest at tiny stick values of its own, and `_Windows.list()` leaves out the slot
-  that shows exactly what was last sent. While another program has the controllers for itself, they show nothing: then
-  a new one is known by the slot that's new.
+  that shows exactly what was last sent. While Windows 11's on-screen keyboard for controllers is open, they all show
+  nothing: then a new one is known by the slot that's new.
 - **Vibration on a Mac** (`_MacMotor`): an engine stopped while its motor runs leaves the motor running until the
   controller is switched off, so it's stopped first, and every vibration ends by itself after 3 seconds unless it's asked
   for again. macOS squares the strength, so WinLink sends the root. What really reaches the controller (strong and weak
@@ -165,8 +165,9 @@ Three releases came out of it: [2026.11.9](https://github.com/AG2M4N/WinLink/rel
   its panel is (`pop_size`); `corner.py` shows that much of the window (a window region; on Linux the rest is see-through)
   and never activates it. Nothing shows while WinLink's window is in front or a game or presentation fills the screen.
   Minimised (`mini`), it's a bar that stays until what it's about is over, somebody clicks it, or a new device asks. While
-  the mouse is on the panel nothing leaves, but it only counts once it has moved there: the panel may come up under it, and
-  after a click that closes it, WebKitGTK goes on believing it's there. In a browser: `index.html#corner`.
+  the mouse is on the panel nothing leaves, but it only counts once it has moved there, as the panel may come up under it.
+  WebKitGTK can miss that it left, so `corner.py` tells the page where the system sees it (`over`). In a browser:
+  `index.html#corner`.
 - The keyboard-and-mouse arrangement scales (`putAt`).
 - The KVM tile shows a short status, with notes underneath.
 - The *Detailed logging* switch layout is fixed, and there's a *Work over admin windows* row.

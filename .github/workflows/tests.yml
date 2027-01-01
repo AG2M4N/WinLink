@@ -31,8 +31,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: Windows 11 ARM, runner: windows-11-arm, args: --controllers}
-          - {name: Server x64, runner: windows-latest}
+          - {name: Windows 11 ARM, runner: windows-11-arm, args: --controllers, rounds: 1}
+          - {name: Server x64, runner: windows-latest, rounds: 3}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -57,8 +57,9 @@ jobs:
           Start-Sleep 4
           Get-Process | Where-Object MainWindowTitle | Format-Table ProcessName, MainWindowTitle
       - run: python mobile/tests/harness/win_controllers.py "$env:RUNNER_TEMP\window" ${{ matrix.args }}
-      - run: python mobile/tests/harness/corner_window.py "$env:RUNNER_TEMP\window"          # the pop-ups at the bottom right
+      - name: The pop-ups at the bottom right         # (several times: what goes wrong there is often a matter of timing)
         if: ${{ !cancelled() }}
+        run: foreach ($n in 1..${{ matrix.rounds }}) { python mobile/tests/harness/corner_window.py "$env:RUNNER_TEMP\window"; if ($LASTEXITCODE) { exit 1 } }
       - uses: actions/upload-artifact@v6
         if: always()
         with: {name: "windows-window-${{ matrix.runner }}", path: "${{ runner.temp }}/window/*.png", retention-days: 7}
@@ -75,7 +76,7 @@ jobs:
           sudo apt-get install -y -qq xvfb openbox picom xdotool xclip x11-xserver-utils python3-venv python3-tk python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.1 libportaudio2
           python3 -m venv --system-site-packages "$RUNNER_TEMP/v"
           "$RUNNER_TEMP/v/bin/pip" -q install -r requirements-linux.txt pillow
-      - run: xvfb-run -a -s "-screen 0 1280x800x24" sh -c 'openbox & picom --backend xrender & sleep 2; xsetroot -solid "#8fa3b4"; exec "$RUNNER_TEMP/v/bin/python" mobile/tests/harness/corner_window.py "$RUNNER_TEMP/popups"'
+      - run: xvfb-run -a -s "-screen 0 1280x800x24" sh -c 'openbox & picom --backend xrender & sleep 2; xsetroot -solid "#8fa3b4"; for n in 1 2 3; do "$RUNNER_TEMP/v/bin/python" mobile/tests/harness/corner_window.py "$RUNNER_TEMP/popups" || exit 1; done'
       - uses: actions/upload-artifact@v6
         if: always()
         with: {name: linux-popups, path: "${{ runner.temp }}/popups/*.png", retention-days: 7}

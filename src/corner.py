@@ -133,7 +133,8 @@ class Corner:
             self._make()
         if not self.loaded.wait(20):
             return something
-        self._js(f"corner.live({json.dumps(live)}, {json.dumps(hush)})")
+        over = self.shown > 0 and self.place is not None and self.place.over(self.shown, self.wide)
+        self._js(f"corner.live({json.dumps(live)}, {json.dumps(hush)}, {json.dumps(over)})")
         if told:
             self.told = None
             if not hush:
@@ -239,6 +240,13 @@ class _Windows:
     def clip(self, height, width=WIDE):
         self.user32.SetWindowRgn(self.hwnd, self.gdi32.CreateRectRgn(
             self.w - round(width * self.scale), self.h - round(height * self.scale), self.w, self.h), True)
+
+    def over(self, height, width):
+        """Is the mouse on what shows?"""
+        at, box = (ctypes.c_long * 2)(), (ctypes.c_long * 4)()
+        self.user32.GetCursorPos(ctypes.byref(at))
+        self.user32.GetWindowRect(self.hwnd, ctypes.byref(box))
+        return box[2] - width * self.scale <= at[0] < box[2] and box[3] - height * self.scale <= at[1] < box[3]
 
     def hide(self):
         self.user32.ShowWindow(self.hwnd, 0)
@@ -372,6 +380,17 @@ class _X11:
 
     def clip(self, height, width=WIDE):
         self._do(lambda: self._mouse(height, width))
+
+    def over(self, height, width):
+        """Is the mouse on what shows?"""
+        answer = []
+
+        def ask():
+            _, x, y = self.Gdk.Display.get_default().get_default_seat().get_pointer().get_position()
+            left, top = self.win.get_position()
+            answer.append(0 <= left + WIDE - x - 1 < width and 0 <= top + self.h - y - 1 < height)
+        self._do(ask)
+        return answer == [True]
 
     def hide(self):
         self._do(self.win.hide)

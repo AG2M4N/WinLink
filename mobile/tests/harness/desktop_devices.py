@@ -182,7 +182,7 @@ check("odd vibration values are cleaned or dropped", gamepad._clean_rumble({"rum
 
 # ---- Windows: WinLink's own virtual controller among the real ones
 class FakeBus:
-    """ViGEmBus. hidden: another program has the controllers for itself, so they show nothing."""
+    """ViGEmBus. hidden: Windows 11's keyboard for controllers is open, so they show nothing."""
     def __init__(self, hidden): self.hidden, self.shows = hidden, None
     def __getattr__(self, name): return lambda *_: 0x20000000
     def vigem_target_add(self, *_): self.shows = dict(gamepad.NEUTRAL); return 0x20000000
@@ -198,7 +198,7 @@ gamepad._ViGEm._dll = classmethod(lambda cls: bus)
 for hidden in (False, True):
     bus = FakeBus(hidden); gamepad._ViGEm._client = None; began = time.time()
     mine = gamepad._ViGEm(); took = time.time() - began; listed = [p["id"] for p in FakeXInput().list()]; mine.close()
-    check("WinLink knows its own virtual controller" + ", also when another program keeps the controllers to itself" * hidden,
+    check("WinLink knows its own virtual controller" + ", also while Windows keeps the controllers to itself" * hidden,
           (mine.slot, listed) == (1, ["x0"]) and took < (4 if hidden else 1), (mine.slot, listed, round(took, 2)))
 gamepad.reader = reader
 

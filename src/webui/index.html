@@ -1856,8 +1856,11 @@ const corner = (() => {
     const t = now(), ends = [...files.values()].map((f) => f.until).concat(note?.until, paired && paired + PAIRED, allowed && !paired && allowed + CONNECT, left + LEAVE).filter((x) => x > t);
     if (ends.length && !inside) timer = setTimeout(draw, Math.min(...ends) - t + 20);
   }
-  function live(what, hush = false) {
+  /** over: whether the mouse is on the panel, as the system sees it. (The page can miss that it left: WebKitGTK does, while
+   *  the panel changes its size.) */
+  function live(what, hush = false, over = inside) {
     const t = now();
+    if (inside && !over) { off(); left = t; }
     for (const m of what.moves) {
       let f = files.get(m.key);
       if (!f || hush && !f.was) files.set(m.key, f = {came: f?.came ?? t, from: f?.from ?? Math.min(m.frac, .99), until: 0, over: m.state === "active" ? 0 : t, late: m.state !== "active"});

@@ -506,8 +506,8 @@ class _ViGEm:
             self._live.append(self)
             self._until(self._found, 3)
             if self.slot is None and self.pads is not None:
-                # Another program has the controllers for itself (Windows' Game Bar): they show others nothing. Then
-                # it's the one that's new.
+                # Windows 11 has the controllers for itself while its on-screen keyboard for them is open: they show
+                # others nothing. Then it's the one that's new.
                 new = self.pads.seen().keys() - before.keys()
                 if len(new) == 1:
                     self.slot = new.pop()
