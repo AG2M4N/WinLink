@@ -27,6 +27,9 @@ fi
   --add-data "$L/assets/WinLink.png:." --add-binary "$L/bin/linkts-mac-$ARCH:." "$@" \
   --distpath "$L/build/dist" --workpath "$L/build/work" --specpath "$L/build" "$L/src/link.py"
 P=build/dist/WinLink.app/Contents/Info.plist
+V=$(sed -n 's/^VERSION = "\([0-9.]*\)".*/\1/p' src/net.py)
+plutil -replace CFBundleShortVersionString -string "${V:?no VERSION in src/net.py}" "$P"      # what Finder shows; PyInstaller says 0.0.0
+plutil -replace CFBundleVersion -string "$V" "$P"
 plutil -insert NSLocalNetworkUsageDescription -string "WinLink finds your other computers on this Wi-Fi to share the clipboard, files and sound." "$P"
 plutil -insert NSBonjourServices -json '["_winlink._tcp"]' "$P"
 if [ -d "$L/bin/Deskflow.app" ]; then
