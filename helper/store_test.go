@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"tailscale.com/ipn"
@@ -64,6 +66,9 @@ func TestSecureStore(t *testing.T) {
 
 	// Key deleted behind our back: start fresh instead of failing.
 	s3.seal.Forget()
+	if runtime.GOOS == "linux" { // (there WinLink keeps the key, and hands it over)
+		t.Setenv("LINKTS_KEY", strings.Repeat("1", 64))
+	}
 	s4, err := openSecureStore(dir)
 	if err != nil {
 		t.Fatal(err)
