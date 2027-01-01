@@ -166,7 +166,7 @@ def monitors():
         mode.size = ctypes.sizeof(_Mode)
         on = bool(card.flags & 1) and bool(u.EnumDisplaySettingsW(card.name, -1, ctypes.byref(mode)))
         out.append({"name": card.name, "extra": f"\\{MADE_BY}" in screen.id.upper(), "on": on, "main": bool(card.flags & 4),
-                    **({"w": mode.w, "h": mode.h, "hz": mode.hz} if on else {})})
+                    **({"w": mode.w, "h": mode.h, "hz": mode.hz, "at": (mode.place[0], mode.place[1])} if on else {})})
 
 
 def _run(*command, timeout=60):
@@ -280,17 +280,23 @@ def gather():
     that the pointer doesn't get lost on the one that nobody sees over there. Windows itself moves them back at the end."""
     from stream_here import _Mode
     u, P = ctypes.WinDLL("user32"), ctypes.c_void_p
-    there = monitors()
-    extra, others = next((m for m in there if m["extra"] and m["on"]), None), [m for m in there if not m["extra"] and m["on"]]
-    if extra is None or not others:
-        return 0
+    end = time.monotonic() + 8                   # (Windows takes a moment to put both where they belong)
+    while True:
+        there = monitors()
+        extra, others = next((m for m in there if m["extra"] and m["on"]), None), [m for m in there if not m["extra"] and m["on"]]
+        if extra and extra["main"] and others:
+            break
+        if time.monotonic() > end:
+            return 0
+        time.sleep(0.2)
     u.ChangeDisplaySettingsExW.argtypes = [ctypes.c_wchar_p, P, P, ctypes.c_ulong, P]
     x, y = extra["w"], extra["h"]
     for m in others:
         mode = _Mode(fields=0x20)                # DM_POSITION
         mode.size, mode.place[0], mode.place[1] = ctypes.sizeof(_Mode), x, y
-        u.ChangeDisplaySettingsExW(m["name"], ctypes.byref(mode), None, 0x10000001, None)                 # CDS_NORESET | CDS_UPDATEREGISTRY
+        code = u.ChangeDisplaySettingsExW(m["name"], ctypes.byref(mode), None, 0x10000001, None)          # CDS_NORESET | CDS_UPDATEREGISTRY
         x += m["w"]
+        log.debug("screen: %s goes to the corner: %s", m["name"], code)
     u.ChangeDisplaySettingsExW(None, None, None, 0, None)
 
     class Rect(ctypes.Structure):
