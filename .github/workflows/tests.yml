@@ -49,9 +49,28 @@ jobs:
           if (-not $p.WaitForExit(150000)) { $p.Kill(); "the installer didn't finish" } else { "installer: $($p.ExitCode)" }
           Get-PnpDevice -FriendlyName "*Gamepad Emulation*" -ErrorAction SilentlyContinue | Format-Table Status, Problem, FriendlyName
       - run: python mobile/tests/harness/win_controllers.py "$env:RUNNER_TEMP\window" ${{ matrix.args }}
+      - run: python mobile/tests/harness/corner_window.py "$env:RUNNER_TEMP\window"          # the pop-ups at the bottom right
+        if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@v6
         if: always()
         with: {name: "windows-window-${{ matrix.runner }}", path: "${{ runner.temp }}/window/*.png", retention-days: 7}
+
+  # The pop-ups are there on Linux too, where programs may say where their windows go (X11)
+  linux-popups:
+    name: Pop-ups on Linux (X11)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb openbox xdotool x11-xserver-utils python3-venv python3-tk python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.1 libportaudio2
+          python3 -m venv --system-site-packages "$RUNNER_TEMP/v"
+          "$RUNNER_TEMP/v/bin/pip" -q install -r requirements-linux.txt pillow
+      - run: xvfb-run -a -s "-screen 0 1280x800x24" sh -c 'openbox & sleep 1; xsetroot -solid "#8fa3b4"; exec "$RUNNER_TEMP/v/bin/python" mobile/tests/harness/corner_window.py "$RUNNER_TEMP/popups"'
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with: {name: linux-popups, path: "${{ runner.temp }}/popups/*.png", retention-days: 7}
 
   # Nothing on the page jumps, and however it's changed it ends up as if drawn afresh
   page-motion:

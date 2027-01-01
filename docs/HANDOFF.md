@@ -157,6 +157,12 @@ Three releases came out of it: [2026.11.9](https://github.com/AG2M4N/WinLink/rel
   pairing request, transfers, a message, or the two ears) from `App._notch_live()`; `NotchView` springs to that size
   and draws it, with the window's drawings (`iso`, `box`) as paths. It uses no processor time while there's nothing to
   show. A click in the first half second is ignored: it was meant for what was there before.
+- **The corner (`src/corner.py`, Windows, and Linux under X11):** the same as the notch, as pop-ups at the bottom right.
+  They're the page itself (`corner` in `index.html`, with the class "corner" on the body) in a second window without a
+  frame, made the first time there's something to show. The page decides what shows and for how long, and says how high
+  its panel is (`pop_size`); `corner.py` shows that much of the window (a window region) and never activates it. Nothing
+  shows while WinLink's window is in front or a game or presentation fills the screen. Minimised (`mini`), it's a bar that
+  stays until what it's about is over, somebody clicks it, or a new device asks. In a browser: `index.html#corner`.
 - The keyboard-and-mouse arrangement scales (`putAt`).
 - The KVM tile shows a short status, with notes underneath.
 - The *Detailed logging* switch layout is fixed, and there's a *Work over admin windows* row.
@@ -170,7 +176,9 @@ Three releases came out of it: [2026.11.9](https://github.com/AG2M4N/WinLink/rel
 - **`.github/workflows/tests.yml`:** new jobs alongside the existing ones:
   - `windows-controllers`: `mobile/tests/harness/win_controllers.py` on GitHub's Windows 11, with the real ViGEmBus
     driver and the real window: which controllers are listed, the tester, vibration, the black title bar, and a contrast
-    theme switched on and off again. It leaves pictures of the window with the run.
+    theme switched on and off again. It leaves pictures of the window with the run. Then the pop-ups
+    (`corner_window.py`): a second WinLink pairs and sends files, real clicks press the buttons, and the program in front
+    must keep the focus. `linux-popups` does the same under X11.
   - `page-motion`: `mobile/tests/harness/page_motion.mjs` opens the page in WebKit and Chromium: random changes end up as
     if drawn afresh, nothing moves far in one frame, what you look at stays put, screens can be dragged around, and
     (Chromium) everything can still be told with a contrast theme.

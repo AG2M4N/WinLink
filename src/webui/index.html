@@ -142,7 +142,7 @@ h2 .spacer { flex: 1; }
 .row, .actions, .chips, .field, .batch, .file, .clip, .tray { position: relative; }          /* (what leaves one fades out where it was) */
 .row { display: flex; align-items: center; gap: 13px; padding: 13px 15px; min-height: 62px; flex-wrap: wrap; }
 .row > .grow { min-width: 180px; }
-.row + .row, .sep { border-top: 1px solid var(--line); }
+.row + .row, .sep, #popups:not(:empty) + :not(:empty) { border-top: 1px solid var(--line); }
 .name { font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
 .sub { color: var(--text-2); font-size: 12px; margin-top: 2px; }
 .sub.good { color: var(--good); } .sub.warn { color: var(--warn); } .sub.bad, .sub .bad { color: var(--bad); } .sub.strong { color: var(--text); }
@@ -459,11 +459,41 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px;
   .logbox { height: calc(100vh - 360px); }
   .toast { left: 50%; bottom: 78px; max-width: calc(100% - 28px); width: max-content; }
 }
+/* ---- the corner: pop-ups at the bottom right of the screen. They're this page too, in a small window of their own
+   (corner.py), with the class "corner" on the body. The panel stands at the bottom; a new card comes in on top. Minimised,
+   it's a small bar that says what's going on. */
+#corner { display: none; }
+body.corner > :not(#corner) { display: none; }
+.corner #corner { display: block; position: fixed; right: 0; bottom: 0; width: 384px; overflow: hidden; background: var(--bg); box-shadow: inset 0 0 0 1px var(--edge);
+  transform: translateY(101%); transition: transform .4s var(--glide), width .4s var(--glide); }
+.corner #corner.mini { width: 236px; cursor: pointer; } #pops { float: right; width: 364px; margin-right: 10px; }      /* (the cards keep their width while the panel gets narrower) */
+.corner #corner:not(.up), .corner #corner.mini, .pcard:not(.in) { transition-delay: .04s; } .corner #corner.up { transform: none; }
+.pop-head { position: relative; display: flex; align-items: center; gap: 9px; height: 38px; padding: 0 9px 0 13px; }
+.pop-head > * { flex: none; } .pop-head .say { flex: 1; min-width: 0; font: 500 16px/1.3 var(--serif); text-transform: lowercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini .pop-head .say { font: 650 12.5px/1.3 var(--sans); text-transform: none; } .pop-head .val { font: 500 18px/1 var(--serif); margin-right: 2px; }
+.pop-head .how { position: absolute; left: 0; bottom: 0; height: 3px; width: var(--f, 0); background: var(--t, var(--yellow)); transition: width .6s linear, background .3s, opacity .3s; } #corner:not(.mini) .how { opacity: 0; }
+.pop-head .iconbtn { width: 26px; height: 26px; } .pop-head .iconbtn + .iconbtn { margin-left: -6px; } .mini [data-pop=mini] { display: none; }
+.pop-head svg { width: 20px; height: 20px; stroke-width: 2.3; stroke-linecap: butt; } .pop-head .iconbtn svg { width: 15px; height: 15px; stroke-width: 1.8; }
+.pop-head .y { stroke: var(--yellow); } .pop-head .gap { stroke: var(--bg); stroke-width: 3.9; } .pop-head .more { font: 500 11.5px/1 var(--sans); color: var(--text-2); } .pop-head .ask { width: 9px; height: 9px; border-radius: 50%; background: var(--yellow); animation: beat 1.4s ease-in-out infinite; margin: 0 4px; }
+.pcard { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .4s var(--glide), opacity .25s; } .pcard.in { grid-template-rows: 1fr; opacity: 1; }
+.pcard > div { min-height: 0; overflow: hidden; } .pcard .block { display: flex; align-items: center; margin-bottom: 10px; cursor: default; }
+.pcard .cap { font-size: 9.5px; } .pcard .big { font-size: 14.5px; margin-top: 2px; } .pcard .soft { font-size: 12px; margin-top: 2px; }
+.pcard .big, .pop-move .soft { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pop-ask { min-height: 128px; padding: 13px 0; } .pop-ask > .art { height: 78px; margin: 0 14px; max-width: 70px; } .pop-ask .big { font-size: 18px; line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; } .pop-ask .soft { margin-top: 4px; padding-right: 12px; }
+.pop-ask .row2 { display: flex; align-items: flex-start; gap: 10px; padding-right: 13px; } .pop-ask .code { gap: 4px; } .pop-ask .code span { width: 26px; height: 35px; font-size: 19px; }
+.pop-ask .actions { margin-top: 11px; } .pop-ask .pairing { margin-top: 16px; font-size: 13px; font-weight: 700; } .pop-ask .pulse { background: var(--ink); } .pcard .yes { width: 34px; height: 34px; margin-right: 16px; stroke-width: 2.6; } .pcard .yes path { stroke-dasharray: 24; animation: trace24 .45s .2s ease-out backwards; }
+.pop-move { height: 66px; } .pop-move > .art { height: 52px; margin: 0 11px 0 10px; } .pop-move .end { position: relative; display: grid; place-items: center; min-width: 66px; margin: 0 8px; }
+.pop-move .fill { position: absolute; left: 0; top: 0; bottom: 0; width: var(--f); background: var(--indigo); border-right: 2px solid var(--yellow); transition: width .6s linear; }
+.pop-move .pct { font: 500 24px/1 var(--serif); transition: opacity .15s; } .pop-move .stop { position: absolute; opacity: 0; color: #fff; transition: opacity .15s, background .12s; } .pop-move .stop:hover { background: rgba(255, 255, 255, .2); color: #fff; }
+.pop-move:hover .pct { opacity: 0; } .pop-move:hover .stop, .pop-move .stop:focus-visible { opacity: 1; } .pop-move .end > svg { width: 24px; height: 24px; stroke-width: 2.2; }
+.pop-move.busy .sheet { animation: lift 1.9s calc(var(--i) * -.16s) ease-in-out infinite; } .pop-move.busy.in .sheet { animation-direction: reverse; } @keyframes lift { 0% { transform: translateY(26px); opacity: 0; } 30%, 66% { transform: none; opacity: 1; } 100% { transform: translateY(-46px); opacity: 0; } }
+.pop-note { min-height: 54px; gap: 13px; padding: 11px 16px 11px 15px; font-size: 13px; font-weight: 650; } .pop-note svg { width: 24px; height: 24px; stroke-width: 2.6; }
+
 /* ---- a Windows contrast theme: the computer chooses the colours, and takes away shadows, gradients and what's behind things.
    Whatever those showed (edges, what's chosen, what's on, how far it is) is drawn here in the theme's own colours. */
 @media (forced-colors: active) {
   .top { background: Canvas; }                          /* so what scrolls under it doesn't show through */
-  .card, .block, .btn, .go, .side, .chip, .seg, .search, .stepper, .pick-list, .pick-item .tick, .switch span, .toast, .arrange, .tile, .code span, .cells, .logbox, .segs i {
+  .card, .block, .btn, .go, .side, .chip, .seg, .search, .stepper, .pick-list, .pick-item .tick, .switch span, .toast, .arrange, .tile, .code span, .cells, .logbox, .segs i, .corner #corner {
     outline: 1px solid; outline-offset: -1px; }
   .btn.primary, .btn.ink, .go, .toast { outline-width: 2px; } .tile.me { outline-width: 3px; } .tile.bad { outline-style: dashed; }
   .btn:hover, .go:hover, .side:hover, .chip:hover, .iconbtn:hover { outline: 2px solid Highlight; outline-offset: -2px; }
@@ -481,14 +511,14 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px;
   .dot, .pulse, .cell.tried::after { background: CanvasText; } .dot.live, .link.on, .slot.hot, .segs i.on, .meter i { background: Highlight; } .cell.on::after { background: HighlightText; }
   .link { background: GrayText; }
   /* how far */
-  .bar { outline: 1px solid; } .bar i { background: Highlight; }
+  .bar { outline: 1px solid; } .bar i { background: Highlight; } .pop-move .fill { top: auto; height: 6px; background: Highlight; border: 0; } .pop-head .how, .pop-head .ask { background: Highlight; }
   input[type=range]::-webkit-slider-runnable-track { forced-color-adjust: none; background: linear-gradient(to right, Highlight var(--v, 100%), GrayText var(--v, 100%)); }
   input[type=range]::-webkit-slider-thumb { background: CanvasText; }
   .drop.over::after { border: 4px solid Highlight; }
   .cell { border: solid GrayText; border-width: 0 1px 1px 0; }
   ::-webkit-scrollbar-thumb { background: CanvasText; border-color: Canvas; }
   /* drawings keep their colours, except where they're lines on the page itself */
-  .logo .y { stroke: Highlight; } .logo .gap { stroke: Canvas; } .tile svg { color: inherit !important; }
+  .logo .y, .pop-head .y { stroke: Highlight; } .logo .gap, .pop-head .gap { stroke: Canvas; } .tile svg { color: inherit !important; }
   .stick .ring { fill: none; stroke: CanvasText; } .stick .cross { stroke: GrayText; } .stick .reach { fill: Highlight; opacity: .4; } .stick .spot { fill: Highlight; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
@@ -580,7 +610,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px;
     <section class="page" data-page="settings">
       <div class="head"><div class="grow"><h1>Settings</h1><p id="settings-sub"></p></div></div>
       <div id="mac-only"><h2 style="margin-top:0">On this Mac</h2><div class="card" id="notch"></div></div>
-      <div id="win-only"><h2 style="margin-top:0">On this computer</h2><div class="card" id="sendto-menu"></div></div>
+      <div id="win-only"><h2 style="margin-top:0">On this computer</h2><div class="card"><div id="popups"></div><div id="sendto-menu"></div></div></div>
       <h2>Startup</h2>
       <div class="card" id="startup"></div>
       <h2>Folders</h2>
@@ -593,6 +623,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px;
   </main>
 </div>
 <div class="toast" id="toast"></div>
+<div id="corner"></div>
 
 <script>
 const I = {
@@ -618,6 +649,7 @@ const I = {
   reveal: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>',
   copy: '<svg viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/></svg>',
   notch: '<svg viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="M8.5 4.5v1.2c0 .9.7 1.6 1.6 1.6h3.8c.9 0 1.6-.7 1.6-1.6V4.5"/></svg>',
+  corner: '<svg viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="M12 16.5v-4h7"/></svg>',
   play: '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg>',
   pause: '<svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg>',
   swap: '<svg viewBox="0 0 24 24"><path d="M8 19V5m0 0L4 9m4-4 4 4M16 5v14m0 0 4-4m-4 4-4-4"/></svg>',
@@ -1641,7 +1673,10 @@ function renderSettings(s) {
   paint("notch", `<div class="row">${icon("notch", s.notch.enabled, "indigo")}
     <div class="grow"><div class="name">WinLink in the notch</div><div class="sub">Drag files or folders to the top of the screen and drop them on a device. Devices that want to pair, transfers and messages show there too.</div></div>
     ${sw("set_notch", s.notch.enabled)}</div>`);
-  $("win-only").classList.toggle("hidden", !s.sendto?.available);
+  $("win-only").classList.toggle("hidden", !s.sendto?.available && !s.popups?.available);
+  paint("popups", !s.popups?.available ? "" : `<div class="row">${icon("corner", s.popups.enabled, "violet")}
+    <div class="grow"><div class="name">Pop-ups in the corner</div><div class="sub">Devices that want to pair, files on their way and messages show at the bottom right of the screen while this window isn't in front. Not during full-screen games.</div></div>
+    ${sw("set_popups", s.popups.enabled)}</div>`);
   if (s.sendto?.available) paint("sendto-menu", `<div class="row">${icon("files", s.sendto.enabled, "indigo")}
     <div class="grow">${s.me.os === "linux"
       ? `<div class="name">"Send with WinLink" in the right-click menu</div><div class="sub">Right-click files or folders: in Files, Scripts › WinLink › a device; in Dolphin, Send with WinLink; in Nemo, Send to a device with WinLink.</div>`
@@ -1730,6 +1765,129 @@ function toast(text, seconds = 5) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), seconds * 1000);
 }
 
+// ---------------------------------------------------------------- the corner: pop-ups at the bottom right of the screen
+// corner.py tells what's going on (live) and passes messages on (tell). What shows, and for how long, is decided here, by
+// the same rules as in the Mac's notch. The page says how high the panel is (pop_size); its window then shows that much of
+// it and calls rise().
+const corner = (() => {
+  const MOVE = 6000, DONE = 6000, PAIRED = 1900, CONNECT = 12000, LEAVE = 900, SOON = 500, SHOWN = 3, HEAD = 38, WIDE = 384, SMALL = 236;
+  const files = new Map(), put = new Set();        // transfers: {m, came, until, over}; requests that were answered or put away
+  let news = {asks: [], moves: [], on: []}, quiet = "", asked = null, allowed = 0, paired = 0, note = null, inside = false, left = -1e9, fresh = 0, high = 0, wide = WIDE, timer = 0, n = 0;
+  let mini = false, known = "";                    // minimised; the request there was at that time
+  const now = () => performance.now(), id = (a) => `${a.id} ${a.code || ""}`;
+  const RINGS = `<svg viewBox="0 0 24 24">${document.querySelector(".logo svg").innerHTML.replace(/upper|lower/g, "pop-$&")}</svg>`;
+
+  const askCard = (a, step) => `<div class="block lite pop-ask" data-pop="open" data-id="devices" style="--c:var(--${step === "paired" ? "green" : a.repair ? "pink" : "yellow"})">${ART[a.os] || ART.windows}
+      <div class="grow"><div class="row2"><div class="grow"><div class="cap">${step === "paired" ? "Paired" : a.repair ? "Careful" : "New device"}</div><div class="big">${esc(a.name)}</div></div>
+        ${step === "ask" && a.code ? `<div class="code">${[...a.code].map((d) => `<span>${esc(d)}</span>`).join("")}</div>` : ""}</div>
+        <div class="soft">${step === "paired" ? `It's connected to this ${document.body.dataset.kind || "PC"}.` : step === "wait" ? "Connecting it to this PC." : a.repair ? "It wants to pair again. Only allow if you reinstalled WinLink on it." : a.code ? "Allow it if it shows the same code." : "It wants to reconnect."}</div>
+        ${step === "ask" ? `<div class="actions"><button class="btn ink" data-pop="allow" data-id="${attr(a.id)}">Allow${ARROW}</button><button class="btn line" data-pop="decline" data-id="${attr(a.id)}">Decline</button></div>`
+          : step === "wait" ? `<div class="pairing"><span class="pulse"></span>Pairing…</div>` : ""}</div>${step === "paired" ? I.tick.replace("<svg", '<svg class="yes"') : ""}</div>`;
+  const moveCard = (m) => {
+    const busy = m.state === "active", good = m.state === "done", key = attr(m.key);
+    return `<div class="block pop-move ${busy ? `busy ${m.out ? "" : "in"}` : "lite"}" data-pop="open" data-id="files" style="--c:var(--${good ? "green" : busy ? "violet" : "pink"})">${busy ? `<i class="fill" style="--f:${(m.frac * 100).toFixed(1)}%"></i>` : ""}${ART.files}
+      <div class="grow"><div class="cap">${good ? (m.out ? "Sent to " : "From ") + esc(m.peer) : m.state === "failed" ? "Didn't get there" : busy ? (m.out ? "Sending to " : "Receiving from ") + esc(m.peer) : "Cancelled"}</div>
+        <div class="big">${esc(m.name)}</div><div class="soft">${esc(m.detail)}</div></div>
+      <div class="end">${busy ? `<span class="pct">${Math.round(m.frac * 100)}%</span><button class="iconbtn stop" data-pop="cancel" data-id="${key}" title="Cancel">${I.x}</button>`
+        : good && m.here ? `<button class="btn ink" data-pop="show" data-id="${key}">Show</button>` : good ? I.tick : I.x}</div></div>`;
+  };
+  const noteCard = (t) => `<div class="block lite pop-note" data-pop="open" data-id="" style="--c:var(--mint)"><svg viewBox="0 0 24 24"><circle cx="8.4" cy="12" r="6.2"/><circle cx="15.6" cy="12" r="6.2"/></svg><div class="grow">${esc(t)}</div></div>`;
+
+  /** What there is to show now: [key, html]. Nothing leaves while the pointer is on the panel, or just was. */
+  function cards() {
+    const t = now(), on_it = inside || t - left < LEAVE, out = [], more = [];
+    const nearly = (f) => f.up && !f.over && f.m.frac > .05 && (t - f.came) / (f.m.frac - f.from) * (1 - f.m.frac) < MOVE;
+    if (allowed && !paired && news.on.includes(asked.id)) paired = t;
+    if (allowed && !paired && t > allowed + CONNECT) { allowed = 0; note = {text: `${asked.name} didn't connect. Try again from there.`, until: t + 6000}; }
+    if (paired && t > paired + PAIRED && !on_it) allowed = paired = 0;
+    if (!allowed) asked = news.asks.find((a) => !put.has(id(a))) || null;
+    if (mini && asked && id(asked) !== known) mini = false;                      // (somebody new: that needs an answer)
+    const stay = on_it || !!asked || mini;         // (while there's a request, nothing else leaves; nor does what was minimised, until it's over)
+    if (quiet === "all" && !high) return [[], 0];
+    if (asked) out.push([`ask ${id(asked)}`, askCard(asked, paired ? "paired" : allowed ? "wait" : "ask")]);
+    const on = [...files.values()].filter((f) => !f.away && (t < f.until || (stay && !(mini && f.over) || nearly(f)) && f.up)).sort((a, b) => !!a.over - !!b.over || a.came - b.came);
+    for (const f of files.values()) f.up = false;
+    for (const f of on) if (!quiet || f.was) (out.filter(([k]) => k.startsWith("file")).length < SHOWN ? (f.up = f.was = true, out) : more).push([`file ${f.m.key}`, moveCard(f.m)]);
+    if (note && (t < note.until || stay && note.up) && !quiet) { note.up = true; out.push(["note " + note.text, noteCard(note.text)]); } else if (note && t >= note.until) note = null;
+    return [out, more.length];
+  }
+  /** The same in a few words: [text, value, how far (%), its colour, all of it]. */
+  function brief() {
+    const up = [...files.values()].filter((f) => f.up), on = up.filter((f) => !f.over).map((f) => f.m);
+    if (asked) return paired ? [asked.name, I.tick, 100, "green", `${asked.name} is paired.`] : allowed ? ["Pairing…", "", 0, "yellow", `Pairing with ${asked.name}…`] : [`Pair ${asked.name}?`, `<i class="ask"></i>`, 0, "yellow", `${asked.name} wants to pair.`];
+    if (on.length) { const far = Math.round(on.reduce((a, m) => a + m.frac, 0) / on.length * 100); return [on.length > 1 ? `${on.length} transfers` : on[0].name, far + "%", far, "yellow", on.map((m) => m.name).join(", ")]; }
+    if (up.length) { const m = up.at(-1).m, good = m.state === "done"; return [m.name, good ? I.tick : I.x, 100, good ? "green" : "pink", `${m.name} ${good ? (m.out ? "is there" : "has arrived") : m.state === "failed" ? "didn't get there" : "was cancelled"}.`]; }
+    return [note?.text || "WinLink", "", 0, "mint", note?.text || ""];
+  }
+  function draw() {
+    const [want, more] = cards(), box = $("pops"), have = new Map([...box.children].filter((e) => !e._left).map((e) => [e.dataset.key, e])), opening = !high, change = [];
+    for (const [key, e] of have) if (!want.some(([k]) => k === key)) {
+      change.push(key); e._left = true;
+      const end = () => { e.remove(); delete last[e.firstChild.id]; };
+      if (want.length) { e.classList.remove("in"); setTimeout(end, 420); } else setTimeout(end, 460);      // (the last ones go down with the panel)
+    }
+    if (!want.length) mini = false;
+    let h = want.length ? HEAD : 0;
+    for (const [key, html] of want) {
+      let e = have.get(key);
+      if (!e) {
+        change.push(key);
+        e = Object.assign(document.createElement("div"), {className: "pcard"}); e.dataset.key = key; e.innerHTML = `<div id="pop${++n}"></div>`;
+        box.prepend(e); paint(e.firstChild.id, html);
+        if (opening) e.style.transition = "none"; else void e.offsetHeight;
+        e.classList.toggle("in", !mini);
+        if (opening) { void e.offsetHeight; e.style.transition = ""; }
+      } else { paint(e.firstChild.id, html); e.classList.toggle("in", !mini); }
+      e.inert = mini;
+      if (!mini) h += e.firstChild.firstElementChild.offsetHeight + 10;
+    }
+    const b = brief(), [what, value, , , full] = mini ? b : ["WinLink", ""], [, , far, tone] = b, w = mini ? SMALL : WIDE, c = $("corner");
+    if (want.length) {
+      paint("pop-say", `<span class="say">${esc(what)}</span>${value ? value.startsWith("<") ? value : `<span class="val">${value}</span>` : more && !mini ? `<span class="more">and ${more} more</span>` : ""}`);
+      c.classList.toggle("mini", mini); c.title = mini ? `${full} Click to open.` : ""; c.style.setProperty("--f", far + "%"); c.style.setProperty("--t", `var(--${tone})`);
+    }
+    if (change.length) fresh = now();
+    if (h !== high || h && w !== wide) { high = h; if (h) wide = w; else c.classList.remove("up"); api("pop_size", h, calm(), wide); }
+    clearTimeout(timer);
+    const t = now(), ends = [...files.values()].map((f) => f.until).concat(note?.until, paired && paired + PAIRED, allowed && !paired && allowed + CONNECT, left + LEAVE).filter((x) => x > t);
+    if (ends.length && !inside) timer = setTimeout(draw, Math.min(...ends) - t + 20);
+  }
+  function live(what, hush = "") {
+    const t = now();
+    for (const m of what.moves) {
+      let f = files.get(m.key);
+      if (!f || hush && !f.was) files.set(m.key, f = {came: f?.came ?? t, from: f?.from ?? Math.min(m.frac, .99), until: 0, over: m.state === "active" ? 0 : t, late: m.state !== "active"});
+      if (!hush && !f.was && !f.late) f.until = Math.max(f.until, f.came + MOVE, t + 1500);                  // (it shows for a while from when it can)
+      if (m.state !== "active" && !f.over) { f.over = t; f.until = t + DONE; f.came = f.was ? f.came : t; }
+      else if (m.state === "active" && f.over) { f.over = 0; f.until = t + MOVE; f.late = false; }
+      f.m = m;
+    }
+    for (const [k, f] of files) if (!what.moves.some((m) => m.key === k) && !(f.up && (inside || t < f.until))) files.delete(k);
+    const ids = new Set(what.asks.map(id)); for (const k of put) if (!ids.has(k)) put.delete(k);
+    news = what; quiet = hush; draw();
+  }
+  function start() {
+    $("corner").innerHTML = `<div class="pop-head">${RINGS}<span id="pop-say" style="display:contents"></span><button class="iconbtn" data-pop="mini" title="Minimise"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button><button class="iconbtn" data-pop="away" title="Close">${I.x}</button><i class="how"></i></div><div id="pops"></div>`;
+    const box = $("corner");
+    box.addEventListener("mouseenter", () => { inside = true; draw(); });
+    box.addEventListener("mouseleave", () => { inside = false; left = now(); draw(); });
+    box.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-pop]"); if (now() - fresh < SOON) return;            // (that click was meant for what was there before)
+      if (mini && b?.dataset.pop !== "away") { mini = false; fresh = now(); for (const f of files.values()) if (f.up) f.until = Math.max(f.until, fresh + MOVE); return draw(); }
+      if (!b) return;
+      const what = b.dataset.pop, which = b.dataset.id;
+      if (what === "mini") { mini = true; known = asked ? id(asked) : ""; inside = false; left = -1e9; fresh = now(); return draw(); }
+      if (what === "allow") allowed = now();
+      if (what === "decline" && asked) put.add(id(asked));
+      if (what === "show") files.get(which).away = true;
+      if (what === "away" || what === "open") { for (const a of news.asks) put.add(id(a)); for (const f of files.values()) f.away = true; note = null; inside = false; left = -1e9; }
+      if (what === "open") api("pop_open", which); else if (what !== "away") api("pop_act", what, which);
+      fresh = now(); draw();
+    });
+  }
+  return {live, start, rise: () => $("corner").classList.add("up"), tell: (text, seconds = 5) => { note = {text, until: now() + seconds * 1000}; draw(); }, get high() { return high; }, get wide() { return wide; }};
+})();
+
 // ---- talking to Python (pywebview); in a plain browser, to sample.js
 const api = (name, ...args) => (window.pywebview?.api ?? window.sampleApi)?.[name]?.(...args);
 document.addEventListener("click", (e) => {
@@ -1787,6 +1945,8 @@ setInterval(() => state && glide(() => { renderFiles(state); renderClipboard(sta
 $("art-files").innerHTML = ART.files;
 if (!PAGES.some(([id]) => id === page)) page = "devices";
 paintNav(); go(page);
+if (location.hash.startsWith("#corner")) document.body.classList.add("corner");      // (to see the pop-ups in a browser)
+if (document.body.classList.contains("corner")) { corner.start(); window.corner = corner; }
 
 window.winlink = { render, level, toast, logs: addLogs, go, pad: onPad };
 window.addEventListener("resize", fit);

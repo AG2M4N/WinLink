@@ -31,6 +31,7 @@ except ImportError:          # Linux servers: `winlink daemon` runs without a wi
     webview = DOMEventHandler = None
 
 import autostart
+import corner
 import kvm
 import pointer
 import net
@@ -353,6 +354,9 @@ class Api(metaclass=_SafeMethods):
     def set_sendto(self, on):
         self._app.set_sendto(bool(on))
 
+    def set_popups(self, on):
+        self._app.set_popups(bool(on))
+
     def set_autostart(self, on):
         self._app.set_autostart(bool(on))
 
@@ -489,7 +493,7 @@ class App:
         self.hidden = hidden                     # opened at login: start in the tray, no window
         self.headless = headless                 # Linux servers: no window at all (see cli.py)
         self.settings = net.Settings()
-        for key, value in (("notch", False), ("audio_quality", "auto"), ("audio_latency", "auto"),
+        for key, value in (("notch", False), ("popups", True), ("audio_quality", "auto"), ("audio_latency", "auto"),
                            ("debug_log", False), ("sendto_menu", True), ("tray", True), ("auto_update", False),
                            ("share_printers", True), ("share_pads", True),
                            ("unshared_printers", []), ("unshared_pads", [])):
@@ -514,7 +518,8 @@ class App:
         self.file_target = None
         self.sign_in_busy = False
         self.window = None
-        self.notch = None
+        self.notch = None              # Mac: what's going on, in the notch
+        self.corner = None             # Windows and Linux: the same, as pop-ups at the bottom right
         if IS_LINUX:
             from filemenu_linux import FileManagerMenu
             self.sendto_menu = FileManagerMenu()
@@ -574,7 +579,7 @@ class App:
     def run(self):
         # Pass the page itself, not a URL: the web view can't serve a stale cached copy.
         with open(resource("webui", "index.html"), encoding="utf-8") as f:
-            page = f.read()
+            page = self.page = f.read()
         self.window = webview.create_window(
             "WinLink", html=page, js_api=Api(self), width=940, height=660, min_size=(780, 540),
             background_color="#0E0E0E", text_select=False, hidden=self.hidden)
@@ -626,6 +631,8 @@ class App:
                     self._show_window()
         if IS_MAC and self.settings.data.get("notch"):
             self.set_notch(True)
+        if not IS_MAC and not self.headless and self.settings["popups"]:
+            self.set_popups(True)
         if IS_MAC and not self.headless:
             self._watch_mac_paste()
         try:
@@ -717,18 +724,27 @@ class App:
             pass
 
     def toast(self, text, seconds=5, notch=True):
-        """notch: say it there too, when the window isn't in front (False: the notch shows it in its own way)."""
+        """notch: say it there (or in the corner) too, when the window isn't in front (False: it's shown there in its own way)."""
         if self.headless:
             net.log.info("%s", text)                 # shows in `winlink log`
             return
         self.js(f"winlink.toast({json.dumps(text)}, {seconds})")
-        if notch and self.notch is not None and not self._in_front():
-            self.notch.tell(text, seconds)
+        if notch and not self._in_front():
+            for place in (self.notch, self.corner):
+                if place is not None:
+                    place.tell(text, seconds)
 
     def _in_front(self):
-        """Mac: the person is looking at the window."""
-        from AppKit import NSApplication
-        return not self.in_tray and bool(NSApplication.sharedApplication().isActive())
+        """The person is looking at the window."""
+        if self.in_tray or self.window is None or self.window.native is None:
+            return False
+        if IS_MAC:
+            from AppKit import NSApplication
+            return bool(NSApplication.sharedApplication().isActive())
+        if IS_WIN:
+            import ctypes
+            return ctypes.windll.user32.GetForegroundWindow() & 0xFFFFFFFF == self.window.native.Handle.ToInt64() & 0xFFFFFFFF
+        return bool(self.window.native.is_active())
 
     # ------------------------------------------------------------ start at login, tray / menu bar
     def set_autostart(self, on):
@@ -1019,12 +1035,16 @@ class App:
         self._maybe_start_audio()
         self.kvm.refresh()
         self._sync_sendto()
-        if self.notch is not None:
-            self.notch.refresh()
+        self._news()
+
+    def _news(self):
+        """Devices, requests or transfers changed: the notch or the corner may have something to show."""
+        for place in (self.notch, self.corner):
+            if place is not None:
+                place.refresh()
 
     def _on_batch(self, batch):
-        if self.notch is not None:
-            self.notch.refresh()
+        self._news()
         if batch.state == "active" or batch.key in self.told:
             return
         self.told.add(batch.key)
@@ -1175,6 +1195,7 @@ class App:
             "cleanup": self._cleanup_state(),
             "sound": sound,
             "notch": {"available": IS_MAC, "enabled": bool(self.settings.data.get("notch"))},
+            "popups": {"available": corner.available(), "enabled": bool(self.settings["popups"])},
             "sendto": {"available": IS_WIN or IS_LINUX, "enabled": bool(self.settings["sendto_menu"]),
                        "status": self.sendto_menu.status},
             "debug_log": bool(self.settings["debug_log"]),
@@ -1742,6 +1763,19 @@ class App:
         self.toast(f"Sending {count} to {name}.", notch=False)
         return True, ""
 
+    # ------------------------------------------------------------ pop-ups at the bottom right (Windows, Linux)
+    def set_popups(self, on):
+        self.settings["popups"] = on
+        if on and self.corner is None and corner.available() and not self.headless:
+            self.corner = corner.Corner(
+                self.page, lambda: {**self._notch_live(), "on": [p.id for p in self.node.connected()]}, self._notch_act, self._notch_click,
+                lambda: "all" if self._in_front() else corner.busy_screen())
+            self.corner.refresh()
+        elif not on and self.corner is not None:
+            self.corner.close()
+            self.corner = None
+        self.dirty.set()
+
     # ------------------------------------------------------------ notch (Mac)
     def set_notch(self, on):
         if not IS_MAC:
@@ -1776,7 +1810,7 @@ class App:
             self.js(f"winlink.go({json.dumps(page)})")
 
     def _notch_live(self):
-        """What the notch shows by itself: devices that want to pair, and files on the move (or just there)."""
+        """What the notch and the corner show by themselves: devices that want to pair, and files on the move (or just there)."""
         now, moves = time.time(), []
         for b in list(self.node.batches.values()):
             if b.state != "active" and now - b.updated > 6:

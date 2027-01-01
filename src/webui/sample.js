@@ -33,7 +33,7 @@ const S = {
     qualities: [["auto", "Auto"], ["lossless", "Lossless"], ["cd", "CD quality"], ["saver", "Data saver"]],
     latencies: [["auto", "Auto"], ["lowest", "Lowest"], ["low", "Low"], ["balanced", "Balanced"], ["smooth", "Smooth"]],
     recv: {playing: true, text: "Playing from Studio PC · 48 kHz 32-bit float · 45 ms behind", volume: .8, from: "Studio PC"}},
-  notch: {available: true, enabled: true}, sendto: {available: false, enabled: true}, debug_log: false,
+  notch: {available: true, enabled: true}, sendto: {available: false, enabled: true}, popups: {available: false, enabled: true}, debug_log: false,
   kvm: {available: true, share: true, allow: true, swap_keys: true, role: "server", following: null, problem: "", needs_accessibility: false,
     status: "Move the pointer off this screen's edge to reach the computers placed below.", download: "",
     me: {name: "Sam’s MacBook Air", os: "mac"},
@@ -113,7 +113,7 @@ window.sampleApi = {
   pad_test_stop: () => { S.shared.test = null; push(); }, pad_shake: () => new Promise((done) => setTimeout(done, 600)),
   pad_use: (peer, id) => { const p = S.shared.pads.find((x) => x.peer === peer && x.id === id); Object.assign(p, {using: true, status: "Connecting…"}); push(); later(700, () => { p.status = `In use here, from ${p.peer_name}`; }); },
   pad_stop: (key) => { Object.assign(pads().find((p) => p.key === key), {using: false}); push(); },
-  set_notch: set(() => S.notch, "enabled"), set_autostart: set(() => S.startup, "login"), set_tray: set(() => S.startup, "tray"), set_debug_log: set(() => S, "debug_log"), set_auto_update: set(() => S.update, "auto"),
+  set_notch: set(() => S.notch, "enabled"), set_popups: set(() => S.popups, "enabled"), set_autostart: set(() => S.startup, "login"), set_tray: set(() => S.startup, "tray"), set_debug_log: set(() => S, "debug_log"), set_auto_update: set(() => S.update, "auto"),
   check_update: () => { S.update.state = "checking"; push(); later(1100, () => { S.update.state = "idle"; }); },
   install_update: () => { Object.assign(S.update, {state: "downloading", progress: 0}); push(); const go = setInterval(() => { S.update.progress = Math.min(1, S.update.progress + .06); if (S.update.progress === 1) { S.update.state = "installing"; clearInterval(go); later(2500, () => Object.assign(S.update, {state: "idle", available: false, current: S.update.latest})); } push(0); }, 200); },
   copy_logs: () => toast("Copied."),
@@ -141,4 +141,34 @@ function samplePad(key, t) {                     // somebody playing (or, in a s
   const at = (k) => ({b: keys[k % 14] | (k % 3 ? 0 : 0x100), a: [turn(Math.cos(t * 3)), turn(Math.sin(t * 3)), turn(.5 * Math.cos(t * 2)), turn(.45 * Math.sin(t))], t: [Math.round(127 + 127 * Math.sin(t * 1.7)), Math.round(127 - 127 * Math.cos(t))]});
   if (shot) for (let k = 0; k < 9; k++) { const s = at(k); for (let a = 0; a < 7; a++) { s.a[0] = turn(Math.cos(a / 3.4 + k / 5)); s.a[1] = turn(Math.sin(a / 3.4 + k / 5)); onPad(key, {...s, a: [...s.a]}); } }
   onPad(key, at(n));
+}
+
+// ---- the pop-ups at the bottom right (index.html#corner): a stand-in for corner.py
+if (window.corner) {
+  const C = window.C = {asks: [], moves: [], on: []}, size = (x) => `${(x * 48.1).toFixed(1)} MB`;
+  const tell = window.popTell = (hush = "") => corner.live(structuredClone(C), hush);
+  window.popAsk = (more) => { C.asks.push({id: "7", name: "Studio Laptop", os: "windows", code: "4821", repair: false, ...more}); tell(); };
+  window.popFile = (more, seconds = 4) => {
+    const m = {key: "k" + Math.random(), out: false, name: "Board files.zip", peer: "Studio PC", frac: 0, state: "active", detail: "", here: false, ...more};
+    const say = () => { m.detail = m.state === "done" ? `${size(1)} · ${m.out ? "it's there" : "in Downloads"}` : m.state === "active" ? `${size(m.frac)} of ${size(1)}` : m.detail || "It stopped."; };
+    say(); C.moves.push(m); tell();
+    const go = seconds && setInterval(() => {
+      if (m.state !== "active") return clearInterval(go);
+      m.frac = Math.min(1, m.frac + .15 / seconds);
+      if (m.frac === 1) { Object.assign(m, {state: "done", here: !m.out}); setTimeout(() => { C.moves = C.moves.filter((x) => x !== m); tell(); }, 6000); }
+      say(); tell();
+    }, 150);
+    return m;
+  };
+  Object.assign(sampleApi, {
+    pop_size: (h, _calm, w) => { window.popped = h; window.poppedWide = w; if (h) setTimeout(corner.rise, 20); }, pop_open: (page) => { window.opened = page; },
+    pop_act: (what, id) => {
+      (window.acted ??= []).push([what, id]);
+      if (what === "allow" || what === "decline") C.asks = C.asks.filter((a) => a.id !== id);
+      if (what === "allow") setTimeout(() => { C.on.push(id); tell(); }, 1100);
+      if (what === "cancel") Object.assign(C.moves.find((m) => m.key === id), {state: "cancelled", detail: "You stopped it."});
+      tell();
+    },
+  });
+  if (location.hash === "#corner") { setTimeout(popFile, 500); setTimeout(popAsk, 2500); setTimeout(() => corner.tell("Sent 3 items to Pixel 9."), 16000); }
 }
