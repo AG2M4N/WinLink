@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Your Mac, Windows, Linux and Android devices, working as one.</b><br>
-  One clipboard · files and folders · sound anywhere · one keyboard and mouse · your phone as a trackpad · at home or from anywhere
+  One clipboard · files and folders · any computer's screen and games · sound anywhere · one keyboard and mouse · your phone as a trackpad
 </p>
 
 <p align="center">
@@ -32,6 +32,7 @@ addresses to type. Everything goes directly between your own devices, encrypted.
 - 🖱️ **Your phone as a trackpad** for any of your Macs and PCs.
 - ⌨️ **One keyboard and mouse** across Mac, Windows, Linux and Android phones: move the pointer off one screen onto the next.
 - 📁 **Files and folders** in any direction, with resume if the connection drops.
+- 🖥️ **Any computer's screen, here:** open a PC's desktop or its games on another computer or your phone, fast enough to play.
 - 🔊 **Sound anywhere:** play one device's sound on another.
 - 🎮 **Game controllers:** use a controller on another computer, with vibration, and test every button.
 - 🌍 **From anywhere:** at home on Wi‑Fi, or across the internet with built-in Tailscale.
@@ -69,7 +70,7 @@ app, so pairings and settings stay.
 
 - **Mac:** allow WinLink to find devices on your local network when asked. Keyboard and mouse sharing and
   the trackpad need WinLink under *System Settings → Privacy & Security → Accessibility*; sharing the
-  Mac's sound needs *Screen & System Audio Recording*. WinLink shows a button for each.
+  Mac's sound or screen needs *Screen & System Audio Recording*. WinLink shows a button for each.
 - **Windows:** if Windows Firewall asks, allow **Private networks**. Works on Windows on ARM too.
 - **Linux:** works with GNOME, KDE, Cinnamon, Xfce and others, on Wayland or X11. Log out and back in once
   after installing (for the phone trackpad). `winlink --check` shows what works and what to install. If
@@ -332,6 +333,37 @@ between any of the apps, the Android app included.
 - **At home:** lossless, about 20–50 ms behind (fine for videos).
 - **Away from home:** compressed with Opus so it stays smooth on mobile data.
 - **Delay:** *Auto* by default, or pick from *Lowest* to *Smooth*.
+
+</details>
+
+<details>
+<summary>🖥️ <b>Screens</b>: open a computer's desktop or its games on another computer, or on your phone</summary>
+<br>
+
+<p align="center"><img src="docs/screenshots/screens.png" width="680" alt="The Screens page: a game from another PC open here, two PCs whose screens can be opened, and the choice of picture"></p>
+
+1. On the computer whose screen you want elsewhere: **Screens → Share this computer's screen**. (Windows then has one more step,
+   **Set up**, and asks you once. A Mac asks for *Screen & System Audio Recording*.)
+2. On the other computer: **Screens → Open its screen**, or pick one of its games. In the Android app: **Screen** on the computer's card.
+3. To leave: **Ctrl+Alt+Shift+Q** (on a Mac **Control-Option-Shift-Q**), or go back on the phone.
+
+Nothing else to install, no codes to type, and nothing to adjust:
+
+- **The picture** is the best that both screens, the graphics chips and the connection can do together, up to 4K or 240 pictures a
+  second. WinLink measures the connection first and learns from every time. *Sharp text* is for reading and writing, *Less data* for weak
+  connections. The page says what kept it from being better.
+- **Windows gets an extra screen** in the other computer's size and speed, so a PC with a small monitor, or with none, still gives a sharp
+  picture. Meanwhile its own monitor is dark (unless its sound comes from there). The same keys on the PC itself bring it back.
+- **Sound, keyboard, mouse and controllers** go along. Games come from Steam and the Epic Games launcher.
+- **Private:** off until you switch it on, only for devices you've paired, always encrypted. The computer says who's looking, and
+  **Stop** ends it.
+- **A cable is best.** On Wi‑Fi, 5 GHz works well; a Mac's AirDrop makes its Wi‑Fi pause for moments, which a cable or Wi‑Fi 6E doesn't.
+- Away from home it needs the Tailscale app on both for now (the built-in one doesn't carry pictures yet). Windows' own sign-in and
+  administrator questions can't be seen from elsewhere.
+
+Inside are [Sunshine](https://github.com/SunshineStream/Sunshine) and [Moonlight](https://github.com/moonlight-stream), unchanged, and the
+[Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver). New versions of them come with WinLink's updates
+([how](docs/streaming.md)).
 
 </details>
 
