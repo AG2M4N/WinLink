@@ -9,6 +9,7 @@ and shrinks along with the panel. (Windows: a window region. Linux: the rest is 
 """
 
 import ctypes
+import functools
 import json
 import os
 import sys
@@ -204,7 +205,8 @@ class _Windows:
     """Plain Win32: WinForms and the web view would take the focus."""
 
     def __init__(self, window):
-        self.user32, self.gdi32, P = ctypes.windll.user32, ctypes.windll.gdi32, ctypes.c_void_p
+        # (its own copies: what's said about the arguments here would count for the window library's calls as well)
+        self.user32, self.gdi32, P = ctypes.WinDLL("user32"), ctypes.WinDLL("gdi32"), ctypes.c_void_p
         self.hwnd = P(window.native.Handle.ToInt64())
         self.user32.SetWindowRgn.argtypes = [P, P, ctypes.c_bool]
         self.user32.SetWindowPos.argtypes = [P, P] + [ctypes.c_int] * 4 + [ctypes.c_uint]
@@ -245,7 +247,10 @@ class _Windows:
 def full_screen():
     """A game, a film or a presentation has the whole screen."""
     if not IS_WIN:
-        return False
+        try:
+            return _front_x11().full_screen()
+        except (OSError, AttributeError):       # no Xlib
+            return False
     P, state = ctypes.c_void_p, ctypes.c_int(0)
     try:
         ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(state))
@@ -267,6 +272,47 @@ def full_screen():
     if kind.value in ("WorkerW", "Progman") or not u.GetWindowRect(front, rect) or not u.GetMonitorInfoW(u.MonitorFromWindow(front, 2), info):
         return False
     return rect[0] <= info[1] and rect[1] <= info[2] and rect[2] >= info[3] and rect[3] >= info[4]
+
+
+class _FrontX11:
+    """The window in front under X11. On a connection of its own: on GTK's, asking about a window that has just gone would
+    end WinLink."""
+
+    def __init__(self):
+        self.lock = threading.Lock()            # (Xlib wants one at a time)
+        P, N = ctypes.c_void_p, ctypes.c_ulong
+        x = self.x = ctypes.CDLL("libX11.so.6")
+        x.XOpenDisplay.restype, x.XOpenDisplay.argtypes = P, [ctypes.c_char_p]
+        x.XDefaultRootWindow.restype, x.XDefaultRootWindow.argtypes = N, [P]
+        x.XInternAtom.restype, x.XInternAtom.argtypes = N, [P, ctypes.c_char_p, ctypes.c_int]
+        x.XGetWindowProperty.argtypes = [P, N, N, ctypes.c_long, ctypes.c_long, ctypes.c_int, N, P, P, P, P, P]
+        x.XFree.argtypes = [P]
+        self.display = x.XOpenDisplay(None)
+        if not self.display:
+            raise OSError("no X11 display")
+        self.root = x.XDefaultRootWindow(self.display)
+
+    def _get(self, window, name):
+        """A list of windows or names that's kept with a window."""
+        kind, count, rest = (ctypes.c_ulong() for _ in range(3))
+        size, data = ctypes.c_int(), ctypes.c_void_p()
+        if self.x.XGetWindowProperty(self.display, window, self.x.XInternAtom(self.display, name, 0), 0, 64, 0, 0, *map(
+                ctypes.byref, (kind, size, count, rest, data))) or not data:
+            return []
+        try:
+            return list((ctypes.c_ulong * count.value).from_address(data.value)) if size.value == 32 else []
+        finally:
+            self.x.XFree(data)
+
+    def full_screen(self):
+        with self.lock:
+            front = next(iter(self._get(self.root, b"_NET_ACTIVE_WINDOW")), 0)
+            return bool(front) and self.x.XInternAtom(self.display, b"_NET_WM_STATE_FULLSCREEN", 0) in self._get(front, b"_NET_WM_STATE")
+
+
+@functools.lru_cache(1)
+def _front_x11():
+    return _FrontX11()
 
 
 class _X11:

@@ -56,6 +56,20 @@ class Player:
         self.p.stdin.close(); self.p.wait(10)
 
 
+def front():                                    # the program in front: its window's title, class and file
+    u, k = ctypes.windll.user32, ctypes.WinDLL("kernel32"); k.OpenProcess.restype = ctypes.c_void_p
+    h, a, b, c, pid, n = u.GetForegroundWindow(), *(ctypes.create_unicode_buffer(300) for _ in range(3)), ctypes.c_ulong(), ctypes.c_ulong(300)
+    u.GetWindowTextW(h, a, 300); u.GetClassNameW(h, b, 300); u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+    p = ctypes.c_void_p(k.OpenProcess(0x1000, False, pid.value)); k.QueryFullProcessImageNameW(p, 0, c, ctypes.byref(n)); k.CloseHandle(p)
+    return a.value, b.value, os.path.basename(c.value)
+
+def picture(name):
+    try:
+        from PIL import ImageGrab
+        ImageGrab.grab().save(os.path.join(OUT, name))
+    except Exception as e: print("no picture:", e, flush=True)
+
+
 # ---------------------------------------------------------------- the controllers, without the window
 reader = gamepad.reader()
 def slots():                                    # every one XInput sees, WinLink's own too
@@ -97,7 +111,7 @@ if player.ok:
     while time.time() < end:
         mine.update({"b": random.choice([0, gamepad.A, gamepad.GUIDE]), "a": [random.choice([0, random.randint(-32768, 32767)]) for _ in range(4)],
                      "t": [random.randint(0, 255), 0]}); time.sleep(0.003)
-    second = gamepad.virtual_pad()
+    second = gamepad.virtual_pad(); print(f"INFO in front: {front()}; told {mine.sent} and {second.sent}; they show", reader.seen(), flush=True); picture("two.png")
     check("two of WinLink's at once", until(lambda: len(slots()) == 3) and second.slot not in (None, mine.slot), (slots(), mine.slot, second.slot))
     time.sleep(0.5); second.close(); mine.close()
     check("let go of: gone", slots() == {int(real[1:])}, slots())
@@ -109,7 +123,7 @@ if player.ok:
 
     mine = gamepad.virtual_pad()                # the other way around: WinLink's own comes first
     player = Player()
-    check("one plugged in after WinLink's own is listed, WinLink's isn't", until(lambda: len(slots()) == 2)
+    check("one plugged in after WinLink's own is listed, WinLink's isn't", until(lambda: len(slots()) == 2) and mine.slot is not None
           and [p["id"] for p in reader.list()] == [f"x{i}" for i in slots() - {mine.slot}], (reader.list(), mine.slot, slots()))
     mine.close()
 elif "--controllers" in sys.argv:

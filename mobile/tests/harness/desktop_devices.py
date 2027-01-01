@@ -180,29 +180,26 @@ gamepad.Use._send_rumble = send_rumble
 check("odd vibration values are cleaned or dropped", gamepad._clean_rumble({"rumble": [999, -5]}) == (255, 0)
       and all(gamepad._clean_rumble(m) is None for m in ({}, [], {"rumble": 5}, {"rumble": [1]}, {"rumble": ["x", 1]}, {"rumble": [1e999, 1]})))
 
-# ---- Windows: WinLink's own virtual controller among the real ones, with the driver's own rules
+# ---- Windows: WinLink's own virtual controller among the real ones
 class FakeBus:
-    """ViGEmBus: it passes an unchanged report on only once (XusbPdo.cpp), and what comes while the new controller is
-    still arriving can get lost after that."""
-    def __init__(self, lost): self.lost, self.had, self.shows = lost, None, None
+    """ViGEmBus. hidden: another program has the controllers for itself, so they show nothing."""
+    def __init__(self, hidden): self.hidden, self.shows = hidden, None
     def __getattr__(self, name): return lambda *_: 0x20000000
     def vigem_target_add(self, *_): self.shows = dict(gamepad.NEUTRAL); return 0x20000000
     def vigem_target_remove(self, *_): self.shows = None
     def vigem_target_x360_update(self, _client, _target, r):
         new = [getattr(r, f) for f, _ in r._fields_]
-        if new != self.had:
-            self.had = new
-            if self.lost: self.lost -= 1
-            else: self.shows = {"b": new[0], "a": new[3:], "t": new[1:3]}
+        if not self.hidden: self.shows = {"b": new[0], "a": new[3:], "t": new[1:3]}
 class FakeXInput(gamepad._Windows):
     def __init__(self): pass
     def read(self, pid): return {"x0": {"b": 0, "a": [900, 0, 0, -4], "t": [0, 0]}, "x1": bus.shows}.get(pid)
 reader, gamepad.reader = gamepad.reader, FakeXInput
 gamepad._ViGEm._dll = classmethod(lambda cls: bus)
-for lost in (0, 1, 3):
-    bus = FakeBus(lost); gamepad._ViGEm._client = None; began = time.time()
+for hidden in (False, True):
+    bus = FakeBus(hidden); gamepad._ViGEm._client = None; began = time.time()
     mine = gamepad._ViGEm(); took = time.time() - began; listed = [p["id"] for p in FakeXInput().list()]; mine.close()
-    check(f"WinLink knows its own virtual controller ({lost} reports lost on arrival)", (mine.slot, listed) == (1, ["x0"]) and took < 2, (mine.slot, listed, round(took, 2)))
+    check("WinLink knows its own virtual controller" + ", also when another program keeps the controllers to itself" * hidden,
+          (mine.slot, listed) == (1, ["x0"]) and took < (4 if hidden else 1), (mine.slot, listed, round(took, 2)))
 gamepad.reader = reader
 
 # ---- the tester: one controller, live on the page

@@ -166,17 +166,20 @@ def drive(app):
         def small(n):
             with open(os.path.join(other, n), "wb") as f: f.write(os.urandom(2 << 20))
             pc("send", "ZZ Test PC", os.path.join(other, n), "--no-wait")
-        if IS_WIN:
-            user.stdin.write("full\n"); user.stdin.flush()
-            check("a program fills the screen: noticed", until(corner.full_screen, 6)); ImageGrab.grab().save(os.path.join(OUT, "corner-full.png"))
-            small("quiet.bin"); until(lambda: os.path.exists(os.path.join(home, "in", "quiet.bin")), 10); time.sleep(1.2); check("files don't disturb it", not c.shown, text())
-            user.stdin.write("window\n"); user.stdin.flush(); check("and when it doesn't any more", until(lambda: not corner.full_screen(), 6)); time.sleep(6.5)
+        user.stdin.write("full\n"); user.stdin.flush()
+        check("a program fills the screen: noticed", until(corner.full_screen, 6)); ImageGrab.grab().save(os.path.join(OUT, "corner-full.png"))
+        small("quiet.bin"); until(lambda: os.path.exists(os.path.join(home, "in", "quiet.bin")), 10); time.sleep(1.2); check("files don't disturb it", not c.shown, text())
+        user.stdin.write("window\n"); user.stdin.flush(); check("and when it doesn't any more", until(lambda: not corner.full_screen(), 6)); time.sleep(6.5)
         app._show_window(); until(lambda: app._in_front(), 6)
         if app._in_front():
             small("infront.bin"); until(lambda: os.path.exists(os.path.join(home, "in", "infront.bin")), 10); time.sleep(1.2); check("WinLink's own window is in front: no pop-up", not c.shown, text()); time.sleep(6)
         else: print("SKIP WinLink in front: this desktop doesn't let it come to the front", flush=True)
         app.hide_to_tray(); s.move(r[2] - 90 * s.scale(), r[3] - 30 * s.scale()); time.sleep(0.5); app.toast("Something WinLink has to say.", 2)
         check("its messages show there when its window is away", until(lambda: c.shown > 60 and "has to say" in text(), 6), text()); check("for a while, also with the mouse resting right there", until(lambda: not c.shown, 8), (c.shown, c.to, text(), js("JSON.stringify(corner.state)"), hush()))
+        app.toast("Something else WinLink has to say.", 2); until(lambda: c.shown > 60, 6); time.sleep(0.6)
+        for n in range(8): s.move(r[2] - (90 + 9 * n) * s.scale(), r[3] - 30 * s.scale()); time.sleep(0.04)
+        time.sleep(4.5); check("it stays while the mouse is on it", c.shown > 60, (c.shown, js("JSON.stringify(corner.state)")))
+        s.move(300, 300); check("and goes once that has left", until(lambda: not c.shown, 5), (c.shown, js("JSON.stringify(corner.state)")))
         app.set_popups(False); small("off.bin"); time.sleep(1.5); check("switched off: nothing", app.corner is None and c.closed)
         log = open(os.path.join(home, "winlink.log"), encoding="utf-8", errors="replace").read(); check("nothing went wrong on the way", "Traceback" not in log, log[-1500:])
     except Exception:

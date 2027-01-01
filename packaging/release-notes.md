@@ -1,15 +1,18 @@
-**Better vibration for controllers on a Mac, and Windows' contrast themes work.**
+**Windows gets pop-ups at the bottom right of the screen, like the notch on a Mac.**
 
 **New**
-- **Mac: the controller's battery** shows on the Controllers page, also when you test that controller from another computer. When it's nearly empty, WinLink tells you: many controllers don't vibrate then.
+- **Windows, and Linux with X11: pop-ups in the corner.** They show while WinLink's window isn't in front:
+  - A device that wants to pair shows with its code. Allow or decline it right there.
+  - A file on its way shows how far it is, slides away, and comes back with **Show** when it has arrived.
+  - WinLink's messages show there too.
+  - They never take the keyboard from what you're doing, and stay away during full-screen games and presentations.
+  - Turn them off in Settings → Pop-ups in the corner. (On Linux they need desktop effects, which are usually on.)
+- **Minimise them:** **–** makes a pop-up a small bar that keeps showing how far a file is. Click it to open it again. On a Mac, the notch has the same **–** and becomes its two small ears.
 
 **Fixed**
-- **Mac: vibration.** What a game asked for reached a controller on a Mac much too weakly (half strength came through as a quarter). And WinLink could leave a controller vibrating after letting go of it, until its battery was empty.
-- **Windows: contrast themes.** With one on, switches, the volume and progress bars disappeared, nothing showed which option or page was chosen, every printer in the sharing list looked ticked, and WinLink's title was hard to read. WinLink now uses the theme's own colours.
-- **Phone:** when a page with option buttons opened, the chosen one couldn't be read for a moment.
-- **Mac:** Finder shows WinLink's real version. It said 0.0.0.
+- **Windows:** while you used another computer's controller, WinLink could now and then take its own stand-in for it for a real controller, and list that one too.
 
-Everything else is as in [2027.1.3](https://github.com/AG2M4N/WinLink/releases/tag/v2027.1.3). Coming from an older version than 2026.12.11? On Android, uninstall the old WinLink first (its name inside Android changed); on a Mac, allow WinLink again in Accessibility and Input Monitoring.
+Everything else is as in [2027.1.4](https://github.com/AG2M4N/WinLink/releases/tag/v2027.1.4). Coming from an older version than 2026.12.11? On Android, uninstall the old WinLink first (its name inside Android changed); on a Mac, allow WinLink again in Accessibility and Input Monitoring.
 
 **Downloads**
 | System | File | How |

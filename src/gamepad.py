@@ -89,9 +89,12 @@ class _Windows:
         else:
             raise OSError("XInput isn't available")
 
+    def seen(self):
+        return {i: s for i in range(4) if (s := self.read(f"x{i}")) is not None}
+
     def list(self):
         with _ViGEm.lock:                      # not while one of ours is coming or going
-            seen = {i: s for i in range(4) if (s := self.read(f"x{i}")) is not None}
+            seen = self.seen()
             return [{"id": f"x{i}", "name": f"Xbox controller {i + 1}" if i else "Xbox controller"}
                     for i in sorted(set(seen) - _ViGEm.slots(seen))]
 
@@ -490,24 +493,27 @@ class _ViGEm:
                     raise NeedsDriver("the controller driver (ViGEmBus) isn't installed")
                 _ViGEm._client = (lib, client)
             self.lib, self.client = _ViGEm._client
+            self.pads = reader()
+            before = self.pads.seen() if self.pads is not None else {}
             self.target = self.lib.vigem_target_x360_alloc()
             err = self.lib.vigem_target_add(self.client, self.target)
             if err != 0x20000000:
                 self.lib.vigem_target_free(self.target)
                 raise OSError(f"ViGEmBus couldn't add a controller ({err:#x})")
             self._notify = None
+            self.rest = [random.choice((-1, 1)) * random.randint(3, 60) for _ in range(4)]   # of 32767: no game notices
             self.slot = self.sent = None
-            self.tried = 0
             self._live.append(self)
-            self.pads = reader()
             self._until(self._found, 3)
+            if self.slot is None and self.pads is not None:
+                # Another program has the controllers for itself (Windows' Game Bar): they show others nothing. Then
+                # it's the one that's new.
+                new = self.pads.seen().keys() - before.keys()
+                if len(new) == 1:
+                    self.slot = new.pop()
 
     def _found(self):
-        """Has it got its slot? It's told how it rests until it shows that. Not the same all the time: what it's told
-        while it's still arriving can get lost, and the driver passes the same on only once."""
-        if self.tried % 12 == 0:
-            self.rest = [random.choice((-1, 1)) * random.randint(3, 60) for _ in range(4)]   # of 32767: no game notices
-        self.tried += 1
+        """Has it got its slot? (Updated each time: the first can get lost while it's still arriving.)"""
         self.update(NEUTRAL)
         if self.pads is not None:
             self.pads.list()

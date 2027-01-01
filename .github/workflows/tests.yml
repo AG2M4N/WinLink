@@ -50,8 +50,9 @@ jobs:
           Get-PnpDevice -FriendlyName "*Gamepad Emulation*" -ErrorAction SilentlyContinue | Format-Table Status, Problem, FriendlyName
       # Windows 11 comes up with its own setup ("Choose privacy settings") over everything, and would take the controller's
       # buttons for its own: that's how a contrast theme got switched on
-      - name: Away with Windows' first-run screen
+      - name: Away with Windows' first-run screen, and no question from its firewall
         run: |
+          Set-NetFirewallProfile -All -NotifyOnListen False
           Stop-Process -Name WWAHost -Force -ErrorAction SilentlyContinue
           Start-Sleep 4
           Get-Process | Where-Object MainWindowTitle | Format-Table ProcessName, MainWindowTitle

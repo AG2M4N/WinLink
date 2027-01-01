@@ -389,7 +389,7 @@ interrupting anything.
 - Make the window any size: in a narrow one, the pages move to a bar along the bottom.
 - With one of Windows' **contrast themes** on, WinLink uses that theme's colours.
 - Lives in the **menu bar** (Mac) or **tray** (Windows, Linux), with quick switches. **Open at login** in Settings.
-- **Pop-ups in the corner** (Windows, and Linux with X11): a device that wants to pair shows at the bottom right of the
+- **Pop-ups in the corner** (Windows, and Linux with X11 and desktop effects): a device that wants to pair shows at the bottom right of the
   screen, with its code and **Allow**, and so do files on their way and WinLink's messages. They never take the keyboard
   from what you're doing and stay away during full-screen games. **–** minimises them to a small bar that keeps showing how
   far a file is; a click opens it again. Turn them off in Settings. On a Mac, the notch does all this.

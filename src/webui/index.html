@@ -1874,7 +1874,7 @@ const corner = (() => {
     $("corner").innerHTML = `<div class="pop-head">${RINGS}<span id="pop-say" style="display:contents"></span><button class="iconbtn" data-pop="mini" title="Minimise"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button><button class="iconbtn" data-pop="away" title="Close">${I.x}</button><i class="how"></i></div><div id="pops"></div>`;
     const box = $("corner");
     for (const what of ["mouseenter", "mousemove"]) box.addEventListener(what, (e) => {
-      const at = `${e.screenX} ${e.screenY}`;
+      const at = `${e.clientX} ${e.clientY}`;
       if (!high || inside || at === (spot ||= at)) return;
       inside = true; draw();
     });
