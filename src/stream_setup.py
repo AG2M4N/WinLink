@@ -197,6 +197,10 @@ def write_settings(sizes, rates, template=None):
 _held = []                                      # the file that says WinLink is there (see LIFE)
 
 
+def is_on():
+    return bool(_held)
+
+
 def screen_on(sizes, rates, wait=15):
     """Adds the extra screen, able to show those. True once Windows has it."""
     write_settings(sizes, rates)

@@ -112,7 +112,14 @@ class Screens:
 
     def __init__(self, node, settings, folder, on_change, tell=lambda text: None, busy=lambda peer, on: None):
         self.node, self.settings, self.folder = node, settings, folder
-        self.on_change, self.tell, self.busy = on_change, tell, busy
+        self.on_change, self.tell = on_change, tell
+
+        def careful(peer, on):
+            try:
+                busy(peer, on)
+            except Exception:  # noqa: BLE001  (sound, the keyboard: nothing to end a stream for)
+                log.exception("screen: getting out of its way")
+        self.busy = careful
         for key, value in (("share_screen", False), ("screen_mode", "auto"), ("screen_chip", None), ("screen_extra", None)):
             settings.data.setdefault(key, value)
         send, show = program("sunshine"), program("moonlight")
@@ -150,7 +157,7 @@ class Screens:
         """What the other devices are told: None, or what they need to choose a good picture."""
         if self.host is None or not self.settings["share_screen"]:
             return None
-        if (time.monotonic() - self._screen_at > 20 or self._screen is None) and self.extra is None:
+        if (time.monotonic() - self._screen_at > 20 or self._screen is None) and not (IS_WIN and stream_setup.is_on()):
             self._screen, self._screen_at = here.screen(), time.monotonic()
         chip, setup = self.settings["screen_chip"] or {}, self.setup or {}
         return {"chip": chip.get("id"), "card": chip.get("card", ""), "cores": os.cpu_count() or 4, "monitor": self._screen, "virtual": bool(setup.get("screen")),
@@ -242,26 +249,29 @@ class Screens:
         alone = not stream_setup.sound_goes_dark()                            # (else the PC would be silent)
         self.host.stop()                         # (so that it finds the screen when it looks at what there is)
         size = picture["w"], picture["h"]
-        if not stream_setup.screen_on([size], [picture["hz"]]):
+        try:
+            if not stream_setup.screen_on([size], [picture["hz"]]):
+                return {}
+            if not stream_setup.arrange(size, picture["hz"], alone):
+                log.warning("screen: Windows left the extra screen as %s", stream_setup.monitors())
+            which = self.settings["screen_extra"]
+            for _ in range(2):                   # the first time, Sunshine has to say what it calls it
+                if which:
+                    self.host.start(self.node.name, self.games(), output_name=which)
+                else:
+                    self.host.start(self.node.name, self.games(), bind_address="127.0.0.1")
+                now = stream_setup.extra_id(self.host.log_text())
+                if now and now == which:
+                    self.extra = _Extra(alone, self.stop_viewer)
+                    return {"output_name": which}
+                which = self.settings["screen_extra"] = now
+                if not now:
+                    break
+            log.warning("screen: Sunshine doesn't see the extra screen")
             return {}
-        if not stream_setup.arrange(size, picture["hz"], alone):
-            log.warning("screen: Windows left the extra screen as %s", stream_setup.monitors())
-        which = self.settings["screen_extra"]
-        for _ in range(2):                       # the first time, Sunshine has to say what it calls it
-            if which:
-                self.host.start(self.node.name, self.games(), output_name=which)
-            else:
-                self.host.start(self.node.name, self.games(), bind_address="127.0.0.1")
-            now = stream_setup.extra_id(self.host.log_text())
-            if now and now == which:
-                self.extra = _Extra(alone, self.stop_viewer)
-                return {"output_name": which}
-            which = self.settings["screen_extra"] = now
-            if not now:
-                break
-        log.warning("screen: Sunshine doesn't see the extra screen")
-        stream_setup.screen_off()
-        return {}
+        finally:
+            if self.extra is None:               # whatever went wrong: this PC's own screen mustn't stay dark
+                stream_setup.screen_off()
 
     def _no_extra(self):
         """Nobody looks any more: this PC's own screen comes back."""
@@ -309,6 +319,7 @@ class Screens:
         if self.rest is not None:
             self.rest.cancel()
             self.rest = None
+        self._no_extra()                         # (the last one's, if the same device comes again right away)
         return self.host.start(self.node.name, self.games(), **(self._extra_for(want) if IS_WIN and want else {}))
 
     def _stop_host(self):
@@ -369,13 +380,19 @@ class Screens:
             here_ip = chan.sock.getsockname()[0].removeprefix("::ffff:")
             want = self._asked(hdr, here_ip, chan.route)
             info, chip, picture = self._start_for(chan, want)
+            self.problem = ""
             known = self.settings["screen_chip"]
             if chip and (known or {}).get("id") != chip["id"]:                # (another graphics card since it was tried out)
                 self.settings["screen_chip"] = {**chip, "card": here.card_for(chip["id"]) if chip["id"] != "software" else ""}
                 picture = self._choose(want, self.extra is not None)
             if chan.route == "tailscale" and self.node.in_tunnel(chan.sock):
                 # The built-in Tailscale: the two programs can't see it, so its helper carries what they send each other
-                tunnel = self.node.embedded.screen_host(self.host.port, _tailnet_address(hdr.get("ts")))
+                who = _tailnet_address(hdr.get("ts"))
+                try:
+                    tunnel = self.node.embedded.screen_host(self.host.port, who)
+                except (OSError, AttributeError) as e:
+                    log.warning("screen: over Tailscale: %s", e)
+                    raise StreamError(f"Tailscale on {self.node.name} doesn't let the picture through at the moment") from None
             chan.send_json({"ok": True, "port": self.host.port, "id": info["id"], "name": self.node.name, "addresses": _own_addresses(here_ip),
                             "app": app if app in {g["name"] for g in self.games()} else "Desktop", "picture": picture, "kind": want["link"]["kind"]})
             self.on_change()
@@ -459,7 +476,8 @@ class Screens:
             with self.lock:
                 try:
                     was = self.host.running
-                    self._start_host()
+                    if not was:                  # (for this computer only: nobody is looking)
+                        self.host.start(self.node.name, self.games(), bind_address="127.0.0.1")
                     self.host.forget(_name_for(peer))
                     if not was:
                         self.host.stop()
@@ -525,7 +543,7 @@ class Screens:
                       "viewer": {"id": v["id"], "name": v["name"], "since": v["since"], "picture": v["picture"]} if v else None},
             "computers": [{"id": p.id, "name": p.name, "os": p.os, "shares": bool(s), **({"games": s["games"], "chip": s["chip"], "card": s["card"], "ready": s["ready"],
                                                                                           "monitor": s["monitor"]} if s else {})}
-                          for p in self.node.connected() if p.os != "android" for s in [p.shared.get("screen")]],
+                          for p in self.node.connected() if p.os not in ("android", "ios") for s in [p.shared.get("screen")]],
             "view": None if w is None else {"id": w.peer.id, "name": w.peer.name, "app": w.app, "stage": w.stage, "text": w.text, "picture": w.picture_words,
                                             "limits": w.limits, "since": w.since},
         }
