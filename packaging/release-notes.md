@@ -1,11 +1,17 @@
-**Shared game controllers now vibrate.**
+**See that your controller works, and a new look.**
 
 **New**
-- **Vibration for shared controllers.** When a game vibrates the controller, the real one now does too, on whichever computer it's connected to. The strong and light motors work separately. **Update both computers**: with only one updated, the controller works as before, without vibration.
-  - The game has to run on Windows, with the controller connected to a Mac or a Windows computer. Linux doesn't have vibration yet.
-  - Trigger vibration in some Xbox games isn't included: games see an Xbox 360 controller, which doesn't have it.
+- **Controllers page: test your controller.** It shows the controller live. Buttons light up, every button and trigger has its value, and each stick shows how far it reaches. **Strong**, **Light** and **Both** make it vibrate. It counts what you've tried, tells you when everything works, and warns when a stick doesn't rest in the middle.
+  - **Test** next to another computer's controller shows what arrives from it, even before you use it. Only the computer you're looking at needs this version (vibration needs 2027.1.1 or newer on the other one).
+- **New look:** black, with yellow, indigo, violet, green and pink blocks, on computers and in the phone app, and a new icon. It stays black whatever theme your computer or phone uses.
 
-Everything else is as in [2026.12.13](https://github.com/AG2M4N/WinLink/releases/tag/v2026.12.13). Coming from an older version than 2026.12.11? On Android, uninstall the old WinLink first (its name inside Android changed); on a Mac, allow WinLink again in Accessibility and Input Monitoring.
+**Fixed**
+- Mac: WinLink used more and more memory for as long as another computer used its controller.
+- Windows: a controller you were using from another computer was also listed as this computer's own.
+- Linux: a controller taken again right after letting go of it looked unplugged.
+- When a controller can't be used, the message says which computer it's about.
+
+Everything else is as in [2027.1.1](https://github.com/AG2M4N/WinLink/releases/tag/v2027.1.1). Coming from an older version than 2026.12.11? On Android, uninstall the old WinLink first (its name inside Android changed); on a Mac, allow WinLink again in Accessibility and Input Monitoring.
 
 **Downloads**
 | System | File | How |
