@@ -191,7 +191,7 @@ def drive(app):
     if user: user.kill()
     print(f"\n{sum(results)}/{len(results)} passed", flush=True)
     if not all(results) and STRANGERS and "again" not in sys.argv:            # (nobody's fault but this machine's)
-        print(f"A window of this machine's own came in front: {STRANGERS}. Once more, without it.", flush=True); os._exit(subprocess.call([sys.executable, *sys.argv, "again"]))
+        print(f"A window of this machine's own came in front: {STRANGERS}. Once more, without it.", flush=True); late.cancel(); os._exit(subprocess.call([sys.executable, *sys.argv, "again"]))
     os._exit(0 if all(results) else 1)
 
 
