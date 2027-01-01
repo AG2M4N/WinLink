@@ -3,7 +3,7 @@
 WinLink as the real one does, but sends no picture. For quick tests on any computer; the real ones are in stream_real.py.
 
 FAKE_KIND: "new" (Sunshine since 2026.906: says which devices are waiting), "old" (before), "apollo" (signs in with a cookie)."""
-import base64, datetime, hashlib, http.server, json, os, re, secrets, ssl, sys, threading, time
+import base64, datetime, hashlib, html, http.server, json, os, re, secrets, ssl, sys, threading, time
 from urllib.parse import parse_qs, urlsplit
 
 from cryptography import x509
@@ -53,7 +53,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         data = text.encode(); self.send_response(code); self.send_header("Content-Type", kind); self.send_header("Content-Length", str(len(data))); self.send_header("Connection", "close")
         for k, v in more.items(): self.send_header(k.replace("_", "-"), v)
         self.end_headers(); self.wfile.write(data); self.close_connection = True
-    def xml(self, status=200, message="", **f): self.answer(f'<?xml version="1.0" encoding="utf-8"?>\n<root status_code="{status}" status_message="{message}">' + "".join(v if k == "raw" else f"<{k}>{v}</{k}>" for k, v in f.items()) + "</root>")
+    def xml(self, status=200, message="", **f): self.answer(f'<?xml version="1.0" encoding="utf-8"?>\n<root status_code="{status}" status_message="{message}">' + "".join(v if k == "raw" else f"<{k}>{html.escape(str(v))}</{k}>" for k, v in f.items()) + "</root>")
     def known(self): return self.secure and bool(self.connection.getpeercert(True))
     def do_GET(self):
         u = urlsplit(self.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}
@@ -61,7 +61,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.xml(hostname=conf["sunshine_name"], appversion="7.1.431.-1", GfeVersion="3.23.0.74", uniqueid=state()["id"], HttpsPort=PORT - 5, ExternalPort=PORT, MaxLumaPixelsHEVC=1869449984,
                             mac="00:00:00:00:00:00", LocalIP="127.0.0.1", ServerCodecModeSupport=0x101, PairStatus=int(self.known()), currentgame=0, state="SUNSHINE_SERVER_FREE")
         if u.path == "/applist" and self.known():
-            return self.xml(raw="".join(f"<App><IsHdrSupported>0</IsHdrSupported><AppTitle>{a['name']}</AppTitle><ID>{i + 1000}</ID></App>" for i, a in enumerate(apps)))
+            return self.xml(raw="".join(f"<App><IsHdrSupported>0</IsHdrSupported><AppTitle>{html.escape(a['name'])}</AppTitle><ID>{i + 1000}</ID></App>" for i, a in enumerate(apps)))
         if u.path == "/unpair": pairing.pop(q.get("uniqueid"), None); return self.xml()
         if u.path == "/pair": return self.pair(q)
         self.xml(404, "Not found") if not self.secure or u.path != "/applist" else self.xml(401, "The client is not authorized")
@@ -115,7 +115,7 @@ def serve(port, handler, door=None):
             if door is not None: request.settimeout(10); request = door[0].wrap_socket(request, server_side=True)
             self.RequestHandlerClass(request, address, self)
         def handle_error(self, *_): pass
-    s = Server(("0.0.0.0", port), handler); threading.Thread(target=s.serve_forever, daemon=True).start()
+    s = Server(("127.0.0.1", port), handler); threading.Thread(target=s.serve_forever, daemon=True).start()
 def door(ask):
     c = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); c.load_cert_chain(conf["cert"], conf["pkey"])
     if ask:

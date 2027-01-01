@@ -120,7 +120,8 @@ class Moonlight:
                 pass
         with open(os.path.join(self.folder, "output.log"), "wb") as out:
             self.child = stream_child.Child(self.command(address, app, picture), self.folder, os.path.join(self.folder, "running"),
-                                            env=env, output=out, hidden=False)
+                                            env=env, output=out, hidden=False,
+                                            goodbye=lambda pid: stream_child.tell_windows(pid, 0x10))             # WM_CLOSE, as its X does
         log.info("screen: Moonlight started (%dx%d at %d, %d Mbit/s)", picture["w"], picture["h"], picture["hz"], picture["kbit"] // 1000)
 
     @property
@@ -131,9 +132,7 @@ class Moonlight:
         if self.child is not None:
             self.child.stop()
 
-    def report(self):
-        """What its log says so far: {"picture": "2560x1440x165"} once there is one, "error" in its words, and after the end
-        "numbers" (see numbers())."""
+    def _text(self):
         text = ""
         for path in [os.path.join(self.folder, "output.log"), *sorted(glob.glob(os.path.join(self.folder, "Moonlight-*.log")))]:
             try:
@@ -141,7 +140,15 @@ class Moonlight:
                     text += f.read() + "\n"
             except OSError:
                 pass
-        return read_log(text)
+        return text
+
+    def last_words(self, n=12):
+        return "\n".join(self._text().strip().splitlines()[-n:])
+
+    def report(self):
+        """What its log says so far: {"picture": "2560x1440x165"} once there is one, "error" in its words, and after the end
+        "numbers" (see numbers())."""
+        return read_log(self._text())
 
 
 def read_log(text):

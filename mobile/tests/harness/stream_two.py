@@ -1,0 +1,140 @@
+"""Two WinLinks on this computer open each other's screens: everything of src/stream.py, with stand-ins for Sunshine and Moonlight
+(stream_fake.py, moonlight_fake.py), so it's quick and takes over nothing. Or, on CI machines, with the real ones:
+
+  python stream_two.py <empty folder> [<bin/stream>]
+
+Linux with the real ones: the screen in DISPLAY is sent, and shown on the one in VIEW_DISPLAY (see stream_real.py)."""
+import importlib, json, logging, os, shutil, subprocess, sys, threading, time
+
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "src"))
+T = os.path.abspath(sys.argv[1]); shutil.rmtree(T, ignore_errors=True); os.makedirs(T)
+os.environ["LINK_NO_BEACON"] = "1"
+REAL = os.path.abspath(sys.argv[2]) if sys.argv[2:] else None
+if REAL: os.environ["WINLINK_STREAM"] = REAL
+import net, stream, stream_pair
+results = []
+def check(name, ok, info=""):
+    results.append(bool(ok)); print(("PASS " if ok else "FAIL ") + name, info, flush=True); return bool(ok)
+def until(f, t=10):
+    end = time.time() + t
+    while time.time() < end:
+        if f(): return True
+        time.sleep(0.03)
+    return False
+
+def started_by(name):                           # a program that runs the stand-in with this Python
+    path = os.path.join(T, name); open(path, "w").write(f'#!/bin/sh\nexec "{sys.executable}" "{os.path.join(HERE, name + ".py")}" "$@"\n'); os.chmod(path, 0o755); return path
+if not REAL:
+    SEND, SHOW = started_by("stream_fake"), started_by("moonlight_fake")
+    stream.program = lambda name: {"sunshine": SEND, "moonlight": SHOW}[name]
+    stream.here.locked = lambda: locked[0]
+stream.stream_games.find = lambda: [{"name": "Hades", "detached": ["steam://rungameid/1145360"]}, {"name": "Öko™ & <Räuber>", "cmd": "x"}]
+locked = [False]
+logging.basicConfig(filename=os.path.join(T, "log.txt"), level=logging.INFO, format="%(asctime)s %(threadName)s %(message)s")
+
+class Side:
+    def __init__(self, letter, port, other):
+        home = os.path.join(T, letter)
+        os.environ.update(LINK_HOME=home, LINK_PORT=str(port), LINK_PROBE_PORT=str(other), LINK_NAME=f"ZZ {letter} 7731", LINK_DOWNLOADS=os.path.join(home, "Downloads"))
+        mod = importlib.reload(net); self.events, self.said, self.busy = [], [], []
+        self.node = mod.Node(mod.Settings(), lambda kind, *a: self.events.append((kind, a))); self.node.start(); self.port = port
+        self.screens = stream.Screens(self.node, self.node.settings, os.path.join(home, "stream"), self.changed, self.said.append, lambda p, on: self.busy.append((p.name, on)))
+        self.node.on_screen = self.screens.serve; self.stages = []
+    def changed(self):
+        if hasattr(self, "screens"):
+            self.node.set_shared([], [], self.screens.shared()); v = self.screens.view
+            if v and (not self.stages or self.stages[-1] != (v.stage, v.text)): self.stages.append((v.stage, v.text))
+
+def real():
+    """With the real programs: the way a person would use it, twice."""
+    print("this computer:", stream.here.screen(), stream.here.cards(), "| locked:", stream.here.locked(), "| games:", stream.stream_games.find(), flush=True)
+    A, B = Side("A", 51995, 51996), Side("B", 51996, 51995); BatA, AatB = introduce(A, B); a, b = A.screens, B.screens; view = os.environ.get("VIEW_DISPLAY")
+    if view:
+        start = stream.stream_view.Moonlight.start; os.environ["QT_QPA_PLATFORM"] = "xcb"; stream.stream_view.Moonlight.start = lambda self, *x: start(self, *x, env={"DISPLAY": view, "SDL_VIDEODRIVER": "x11"})
+    picture = subprocess.Popen([sys.executable, os.path.join(HERE, "stream_real.py"), REAL, T, "picture"], stdout=subprocess.PIPE, text=True); print("the picture:", picture.stdout.readline().strip(), flush=True)
+    def colours():
+        from PIL import ImageGrab
+        im = (ImageGrab.grab(xdisplay=view) if view else ImageGrab.grab()).convert("RGB"); im.save(os.path.join(T, "shown2.png")); w, h = im.size
+        near = lambda x, y, want: all(abs(p - q) < 60 for p, q in zip(im.getpixel((int(w * x), int(h * y))), want)); return near(.2, .2, (220, 30, 30)) and near(.8, .2, (30, 190, 60)) and near(.2, .8, (40, 60, 220)) and near(.8, .8, (240, 220, 40))
+    try:
+        b.set_share(True); check("switched on, it finds out what this computer can do", until(lambda: b.settings["screen_chip"] and not b.trying or b.problem, 60), (b.settings["screen_chip"], b.problem)); check("the other one hears of it", until(lambda: BatA.shared.get("screen")), BatA.shared)
+        began = time.time(); a.open(B.node.id); v = a.view; check("one click: measured, let in and open", until(lambda: v.stage in ("open", "failed", "closed"), 90) and v.stage == "open", (f"{time.time() - began:.1f} s", v.picture, A.stages)); print("the connection:", open(os.path.join(T, "A/stream/view/links.json")).read(), flush=True)
+        if view: check("what arrives is the picture that was sent", until(colours, 20))
+        else: time.sleep(4); colours()
+        check("it stays open", v.stage == "open" and b.viewer and b.viewer["picture"], b.viewer and b.viewer["picture"]); a.close(); check("closed here, it's closed there", until(lambda: v.stage == "closed" and b.viewer is None, 15), (v.stage, v.text)); print("how it went:", v.moonlight.report(), flush=True)
+        began = time.time(); a.open(B.node.id); v = a.view; check("once more", until(lambda: v.stage in ("open", "failed", "closed"), 60) and v.stage == "open", (f"{time.time() - began:.1f} s", v.text)); time.sleep(3)
+        b.stop_viewer(); check("the other side can end it", until(lambda: v.stage == "closed", 15) and "was closed on" in v.text, v.text); stop = time.time(); b.quit(); a.quit(); check("nothing is left running", until(lambda: not b.host.running and not v.moonlight.running, 10), f"{time.time() - stop:.1f} s")
+    except Exception:                           # noqa: BLE001
+        import traceback; traceback.print_exc(); results.append(False)
+    finally: picture.kill(); a.quit(); b.quit()
+    for f in ("B/stream/host/sunshine.log", "B/stream/host/output.log", "A/stream/view/moonlight/output.log", "log.txt"):
+        if os.path.exists(os.path.join(T, f)):
+            shutil.copy(os.path.join(T, f), os.path.join(T, "two-" + os.path.basename(f) if "view" not in f else os.path.join(T, "two-moonlight.log")))
+            if not all(results): print("=====", f, "\n" + "\n".join(open(os.path.join(T, f), encoding="utf-8", errors="replace").read().splitlines()[-60:]), flush=True)
+    shutil.rmtree(os.path.join(T, "A"), ignore_errors=True); shutil.rmtree(os.path.join(T, "B"), ignore_errors=True)          # (keys)
+    print(f"{sum(results)}/{len(results)} passed", flush=True); os._exit(0 if all(results) else 1)
+
+def introduce(x, y):
+    info = x.node._probe("127.0.0.1", y.port); x.node._seen(info, "127.0.0.1"); p = x.node.peers[info["id"]]; p.port = y.port; x.node.connect(p, manual=True)
+    until(lambda: y.node.peers.get(x.node.id) and y.node.peers[x.node.id].incoming); q = y.node.peers[x.node.id]; y.node.answer(q, True); until(lambda: p.control and q.control); q.port = x.port; return p, q
+
+if REAL: real()
+A, B, C = Side("A", 51995, 51996), Side("B", 51996, 51995), Side("C", 51997, 51996)
+try:
+    BatA, AatB = introduce(A, B); BatC, CatB = introduce(C, B); check("three WinLinks are paired", BatA.control and AatB.control and BatC.control)
+    a, b, c = A.screens, B.screens, C.screens
+    there = lambda s=A: next((x for x in s.screens.state()["computers"] if x["id"] == B.node.id), None)
+    B.changed(); check("nobody's screen is shared at first", not b.shared() and until(lambda: there()) and not there()["shares"], there())
+    a.open(B.node.id); check("and can't be opened", until(lambda: a.view.stage == "failed") and "doesn't share" in a.view.text, a.view.text)
+    check("nothing was started for that", not b.host.running)
+
+    b.set_share(True); check("switched on, it tries itself once", until(lambda: b.settings["screen_chip"] and not b.trying, 20) and not b.host.running, b.settings["screen_chip"])
+    check("the others hear of it, with its games", until(lambda: there() and there()["shares"] and there()["chip"] == "software") and there()["games"] == ["Hades", "Öko™ & <Räuber>"], there())
+
+    began = time.time(); a.open(B.node.id); ok = until(lambda: a.view.stage in ("open", "failed"), 30); v = a.view
+    check("the first time: measured, let in and open, without a word from anybody", ok and v.stage == "open", (f"{time.time() - began:.1f} s", A.stages))
+    links = json.load(open(os.path.join(T, "A/stream/view/links.json"))); check("the connection was measured", 50 < links[B.node.id]["mbit"] < 1e6 and links[B.node.id]["ms"] < 20, links)
+    seen = open(os.path.join(T, "A/stream/view/moonlight/seen.txt"), encoding="utf-8").read(); check("Moonlight was told the picture", "--resolution" in seen and "Desktop" in seen, seen)
+    check("the other side knows who's looking", b.state()["share"]["viewer"]["name"] == A.node.name and b.state()["share"]["viewer"]["picture"], b.state()["share"]["viewer"])
+    check("and says so", any("has opened this screen" in t for t in B.said), B.said); check("both keep out of its way", A.busy[-1:] == [(B.node.name, True)] and B.busy[-1:] == [(A.node.name, True)], (A.busy, B.busy))
+    c.open(B.node.id); check("a third one is told that it's taken", until(lambda: c.view.stage == "failed", 20) and "open already" in c.view.text, c.view.text)
+    time.sleep(stream.STILL + 1); check("it stays open", v.stage == "open" and b.viewer)
+    a.close(); check("closed here, it's closed there", until(lambda: v.stage == "closed" and b.viewer is None) and not v.text, (v.stage, v.text)); check("nobody has to keep out of the way any more", A.busy[-1][1] is False and B.busy[-1][1] is False)
+
+    stream.REST = 1.5; began = time.time(); a.open(B.node.id, "Hades"); check("the second time it's quick", until(lambda: a.view.stage == "open", 20) and time.time() - began < 6, (f"{time.time() - began:.1f} s", A.stages[-4:]))
+    check("a game", "Hades" in open(os.path.join(T, "A/stream/view/moonlight/seen.txt"), encoding="utf-8").read())
+    b.stop_viewer(); check("the other side can end it", until(lambda: a.view.stage == "closed") and "was closed on" in a.view.text, a.view.text); check("and its program stops a little later", until(lambda: not b.host.running, 6))
+    a.open(B.node.id, "Öko™ & <Räuber>"); check("a game with a difficult name", until(lambda: a.view.stage in ("open", "failed"), 20) and a.view.stage == "open", a.view.text)
+    a.open(B.node.id, "Desktop"); check("clicking again changes nothing", a.view.app == "Öko™ & <Räuber>"); a.close(); until(lambda: a.view.stage == "closed")
+    a.open(B.node.id, "Something that isn't there"); check("something unknown opens the desktop", until(lambda: a.view.stage == "open", 20) and " Desktop " in open(os.path.join(T, "A/stream/view/moonlight/seen.txt"), encoding="utf-8").read())
+
+    b.host.child.proc.kill(); check("its program dies: both notice", until(lambda: a.view.stage == "closed" and b.viewer is None, 12) and "stopped sending" in a.view.text, a.view.text)
+    a.open(B.node.id); check("and it can be opened again", until(lambda: a.view.stage == "open", 20), a.view.text)
+    for s in (a.view.chan.sock,): s.shutdown(2)
+    check("the connection breaks: both notice", until(lambda: a.view.stage == "closed" and b.viewer is None, 12), a.view.text); print("    ", a.view.text, flush=True)
+    a.open(B.node.id); a.close(); check("closed while it's still opening", until(lambda: a.view.stage == "closed" and b.viewer is None) and not a.view.text, (a.view.stage, a.view.text))
+
+    os.environ["FAKE_VIEW"] = "crash"; mac = stream.IS_MAC; stream.IS_MAC = stream.stream_view.IS_MAC = True
+    a.open(B.node.id); check("its drawing crashes: it goes on another way", until(lambda: a.view.stage in ("open", "failed"), 20) and a.view.stage == "open", a.view.text); a.close(); until(lambda: a.view.stage == "closed")
+    began = len(A.stages); a.open(B.node.id); check("and that's remembered", until(lambda: a.view.stage == "open", 20) and sum(t == "Opening…" for _, t in A.stages[began:]) == 1, A.stages[began:]); a.close(); until(lambda: a.view.stage == "closed"); stream.IS_MAC = stream.stream_view.IS_MAC = mac
+    os.environ["FAKE_VIEW"] = "short"; a.open(B.node.id); check("Moonlight is closed by its own keys", until(lambda: "open" in [s for s, _ in A.stages[-2:]] and a.view.stage == "closed", 20) and not a.view.text, A.stages[-3:]); os.environ["FAKE_VIEW"] = ""
+
+    locked[0] = True; a.open(B.node.id); check("a locked computer says so", until(lambda: a.view.stage == "failed") and "is locked" in a.view.text, a.view.text); locked[0] = False
+    a.open(B.node.id); until(lambda: a.view.stage == "open", 20); b.set_share(False); check("switched off there, it closes", until(lambda: a.view.stage == "closed" and not b.host.running) and "doesn't share" in a.view.text, a.view.text); check("and nobody is offered it any more", until(lambda: not there()["shares"]))
+    b.set_share(True); until(lambda: there()["shares"] and not b.trying, 20)
+
+    good = SEND; b.host.program = os.path.join(T, "nothing"); open(b.host.program, "w").write("#!/bin/sh\necho '[x]: Fatal: no screen was found'\nexit 1\n"); os.chmod(b.host.program, 0o755); b._stop_host()
+    a.open(B.node.id); check("a program that won't start: why, in words", until(lambda: a.view.stage == "failed", 20) and "no screen was found" in a.view.text, a.view.text); check("there too", "no screen was found" in b.state()["share"]["problem"], b.state()["share"]["problem"]); b.host.program = good
+
+    a.open(B.node.id); until(lambda: a.view.stage == "open", 20); known = lambda: [d["name"] for d in json.load(open(os.path.join(T, "B/stream/host/state.json")))["devices"]]; check("it's known there under its name and number", known() == [stream._name_for(AatB)], known())
+    a.close(); until(lambda: a.view.stage == "closed"); b.forget(AatB); check("forgotten in WinLink, it's forgotten there", until(lambda: not known(), 20)); a.forget(BatA); check("and here", until(lambda: not json.load(open(os.path.join(T, "A/stream/view/known.json"))) and not json.load(open(os.path.join(T, "A/stream/view/links.json")))))
+    b.forget(CatB); time.sleep(1); check("forgetting one that was never here is no trouble", not known())
+    time.sleep(.5); a.open(B.node.id); check("after that it's let in anew", until(lambda: a.view.stage in ("open", "failed"), 30) and a.view.stage == "open", A.stages[-6:])
+    a.quit(); b.quit(); check("WinLink ends: nothing is left running", until(lambda: not b.host.running and not a.view.moonlight.running))
+    bad = [l for l in open(os.path.join(T, "log.txt"), encoding="utf-8") if "Traceback" in l]; check("no errors in the log", not bad, bad[:3])
+except Exception:                               # noqa: BLE001
+    import traceback; traceback.print_exc(); results.append(False)
+finally:
+    for s in (A, B, C): s.screens.quit()
+if not all(results): print("".join(open(os.path.join(T, "log.txt"), encoding="utf-8").readlines()[-60:]))
+print(f"{sum(results)}/{len(results)} passed", flush=True); os._exit(0 if all(results) else 1)

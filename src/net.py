@@ -286,7 +286,7 @@ class Peer:
         self.fails = 0                  # failed connection attempts in a row
         self.retry_at = 0.0             # don't auto-connect before this time
         self.lan_failed_at = 0.0        # last time "same Wi-Fi again" turned out unreachable
-        self.shared = {"printers": [], "pads": []}   # what it shares with us (its printers, controllers)
+        self.shared = {"printers": [], "pads": [], "screen": None}   # what it shares with us (its printers, controllers, screen)
 
     def _fresh(self, addr, now):
         limit = TS_SEEN_TIMEOUT if tailnet.is_tailscale(addr) else SEEN_TIMEOUT
@@ -394,7 +394,8 @@ class Node:
         self.on_pointer = None  # callable(peer, msg): a phone used as a trackpad (pointer.py), on the link's thread
         self.on_print = None   # callable(peer, header, chan): a document for one of our printers (printing.py)
         self.on_pad = None     # callable(peer, header, chan): someone wants one of our controllers (gamepad.py)
-        self.shared_now = {"printers": [], "pads": []}   # what we share (set_shared), sent to each device
+        self.on_screen = None  # callable(peer, header, chan): someone wants to see this screen (stream.py)
+        self.shared_now = {"printers": [], "pads": [], "screen": None}   # what we share (set_shared), sent to each device
         self.downloads = downloads_dir()
         self.tailscale = "missing"   # the Tailscale app: missing | stopped | on
         # Built-in Tailscale ("Connect from anywhere"):
@@ -458,9 +459,9 @@ class Node:
         with self.lock:
             return [p for p in self.peers.values() if p.control is not None]
 
-    def set_shared(self, printers, pads):
+    def set_shared(self, printers, pads, screen=None):
         """What this computer shares now; told to every connected device when it changes."""
-        now = {"printers": list(printers), "pads": list(pads)}
+        now = {"printers": list(printers), "pads": list(pads), "screen": screen}
         if now == self.shared_now:
             return
         self.shared_now = now
@@ -1170,7 +1171,7 @@ class Node:
                 secure.send_json(sock, {"app": "link", "id": self.id, "name": self.name,
                                         "os": OS_NAME, "port": PORT})
                 return
-            if kind not in ("control", "file", "audio", "kvm", "print", "pad"):
+            if kind not in ("control", "file", "audio", "kvm", "print", "pad", "screen"):
                 raise ValueError("unknown request")
             hello = clean_hello(hello)
             peer = self._peer_for(hello, addr)
@@ -1190,8 +1191,8 @@ class Node:
                 self.on_audio(peer, params, chan)
             elif kind == "kvm" and self.on_kvm is not None:
                 self.on_kvm(peer, chan)
-            elif kind in ("print", "pad"):
-                handler = self.on_print if kind == "print" else self.on_pad
+            elif kind in ("print", "pad", "screen"):
+                handler = {"print": self.on_print, "pad": self.on_pad, "screen": self.on_screen}[kind]
                 chan.settimeout(10)
                 params = chan.recv_json()
                 if handler is None:
@@ -1362,7 +1363,7 @@ class Node:
             ctrl.close()
             if peer.control is ctrl:
                 peer.control = None
-                peer.shared = {"printers": [], "pads": []}
+                peer.shared = {"printers": [], "pads": [], "screen": None}
             self.emit("peers")
 
     # ---- clipboard
@@ -2163,8 +2164,9 @@ def png_to_bmp(png):
 
 
 def clean_shared(msg):
-    """A device's "shared" message, checked: its printers and game controllers."""
-    out = {"printers": [], "pads": []}
+    """A device's "shared" message, checked: its printers, game controllers and screen."""
+    import stream
+    out = {"printers": [], "pads": [], "screen": stream.clean_sender(msg.get("screen"))}
     for p in (msg.get("printers") or [])[:32]:
         if isinstance(p, dict) and isinstance(p.get("name"), str) and 0 < len(p["name"]) <= 200:
             out["printers"].append({"name": p["name"], "default": bool(p.get("default"))})

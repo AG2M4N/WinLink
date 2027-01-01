@@ -13,10 +13,11 @@ IS_LINUX = sys.platform.startswith("linux")
 
 
 class Child:
-    """Started right away. mark: a file where its number is kept, so a WinLink that crashed (Mac) is tidied up after."""
+    """Started right away. mark: a file where its number is kept, so a WinLink that crashed (Mac) is tidied up after.
+    goodbye: Windows has no signal that asks a program to end, so this says it in its own way: goodbye(number) -> True if it was heard."""
 
-    def __init__(self, command, folder, mark=None, env=None, output=None, hidden=True):
-        self.mark = mark
+    def __init__(self, command, folder, mark=None, env=None, output=None, hidden=True, goodbye=None):
+        self.mark, self.goodbye = mark, goodbye
         clear(mark, command[0])
         more = {}
         if IS_WIN:
@@ -38,7 +39,8 @@ class Child:
     def stop(self, patience=4):
         """Asks it to end, then ends it."""
         if self.running:
-            self.proc.terminate()
+            if not (IS_WIN and self.goodbye and self.goodbye(self.proc.pid)):
+                self.proc.terminate()
             try:
                 self.proc.wait(patience)
             except subprocess.TimeoutExpired:
@@ -71,6 +73,29 @@ def clear(mark, program):
             os.kill(pid, signal.SIGKILL)
     except (OSError, ValueError, subprocess.SubprocessError):
         pass
+
+
+def tell_windows(pid, message, value=0, kind=None):
+    """Windows: sends a message to a program's windows: the ones one can see, or those of one kind. True if there were any."""
+    u, P = ctypes.WinDLL("user32"), ctypes.c_void_p
+    each = ctypes.WINFUNCTYPE(ctypes.c_int, P, P)
+    u.EnumWindows.argtypes = [each, P]
+    u.GetWindowThreadProcessId.argtypes = [P, ctypes.POINTER(ctypes.c_ulong)]
+    u.GetClassNameW.argtypes = [P, ctypes.c_wchar_p, ctypes.c_int]
+    u.IsWindowVisible.argtypes = [P]
+    u.PostMessageW.argtypes = [P, ctypes.c_uint, P, P]
+    told = []
+
+    def look(window, _):
+        owner, name = ctypes.c_ulong(), ctypes.create_unicode_buffer(200)
+        u.GetWindowThreadProcessId(window, ctypes.byref(owner))
+        if owner.value == pid:
+            u.GetClassNameW(window, name, 200)
+            if (name.value == kind if kind else u.IsWindowVisible(window)) and u.PostMessageW(window, message, value, 0):
+                told.append(window)
+        return 1
+    u.EnumWindows(each(look), None)
+    return bool(told)
 
 
 def _with_parent():

@@ -8,7 +8,8 @@ the one desktop, Moonlight in a window beside the picture. For CI machines: it t
 import glob, json, os, shutil, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "src"))
-import stream_host, stream_pair, stream_view
+os.environ["WINLINK_STREAM"] = os.path.abspath(sys.argv[1])
+import stream, stream_host, stream_pair, stream_view
 from PIL import Image, ImageGrab
 
 IS_WIN, IS_MAC = sys.platform == "win32", sys.platform == "darwin"
@@ -34,9 +35,7 @@ if sys.argv[3:4] == ["picture"]:                # four coloured fields, and a ba
     def move(x=0): c.coords(bar, x, h * .48, x + 40, h * .52); t.after(8, move, (x + 6) % w)
     move(); t.mainloop(); sys.exit()
 
-program = {"sunshine": ("sunshine", "sunshine.exe") if IS_WIN else ("Sunshine.app", "Contents", "MacOS", "Sunshine") if IS_MAC else ("sunshine", "AppRun"),
-           "moonlight": ("moonlight", "Moonlight.exe") if IS_WIN else ("Moonlight.app", "Contents", "MacOS", "Moonlight") if IS_MAC else ("moonlight", "AppRun")}
-program = {k: os.path.join(PROGRAMS, *v) for k, v in program.items()}
+program = {k: stream.program(k) for k in ("sunshine", "moonlight")}; print(program, flush=True)
 print("inside:", open(os.path.join(PROGRAMS, "versions.json"), encoding="utf-8").read(), flush=True)
 home = os.path.join(OUT, "home"); shutil.rmtree(home, ignore_errors=True)
 picture = subprocess.Popen([sys.executable, os.path.abspath(__file__), PROGRAMS, OUT, "picture"], stdout=subprocess.PIPE, text=True); size = picture.stdout.readline().strip(); print("the picture to send:", size, flush=True); time.sleep(1.5)

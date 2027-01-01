@@ -61,9 +61,13 @@ jobs:
           Xvfb :1 -screen 0 1280x720x24 & Xvfb :2 -screen 0 1280x720x24 & sleep 2
           DISPLAY=:1 openbox & DISPLAY=:2 openbox & sleep 1
           DISPLAY=:1 VIEW_DISPLAY=:2 "$RUNNER_TEMP/v/bin/python" mobile/tests/harness/stream_real.py bin/stream "$RUNNER_TEMP/out"
+          DISPLAY=:1 VIEW_DISPLAY=:2 "$RUNNER_TEMP/v/bin/python" mobile/tests/harness/stream_two.py "$RUNNER_TEMP/out/two" bin/stream
       - name: Stream
         if: runner.os != 'Linux'
-        run: python mobile/tests/harness/stream_real.py bin/stream "${{ runner.temp }}/out"
+        shell: bash
+        run: |
+          python mobile/tests/harness/stream_real.py bin/stream "${{ runner.temp }}/out"
+          python mobile/tests/harness/stream_two.py "${{ runner.temp }}/out/two" bin/stream
       - uses: actions/upload-artifact@v6
         if: always()
-        with: {name: "stream-${{ matrix.system }}", path: "${{ runner.temp }}/out/*.*", retention-days: 7}
+        with: {name: "stream-${{ matrix.system }}", path: "${{ runner.temp }}/out/**/*.*", retention-days: 7}

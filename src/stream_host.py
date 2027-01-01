@@ -66,11 +66,18 @@ class Sunshine:
     def __init__(self, program, folder, port=PORT):
         self.program, self.folder, self.port = program, folder, port
         self.child, self.lock = None, threading.RLock()
-        self.login = None
+        self.login = self.told = None
 
     # ---- running it
     def _path(self, *parts):
         return os.path.join(self.folder, *parts)
+
+    def _home(self):
+        """It looks for its parts where it's started, so that's its own folder (everything of ours has a full path). On Linux the
+        program lies in usr/bin of that folder. AppRun, next to it, is a script that would stay between us and the program: ending
+        the script wouldn't end the program."""
+        folder = os.path.dirname(self.program)
+        return os.path.dirname(os.path.dirname(folder)) if folder.endswith(os.path.join("usr", "bin")) else folder
 
     def settings(self, name, more):
         """Its settings file. Only names from its documentation (docs/configuration.md there)."""
@@ -86,22 +93,28 @@ class Sunshine:
         """Runs it, and returns once it answers. name: what this computer is called; apps: what can be opened besides the
         desktop; more: further settings of Sunshine's."""
         with self.lock:
+            told = name, [{"name": "Desktop", "image-path": "desktop.png"}, *apps], more
             if self.running:
-                return self.info()
+                if told == self.told:
+                    try:
+                        return self.info()
+                    except (OSError, StreamError):
+                        log.warning("screen: Sunshine runs but doesn't answer")
+                self.stop()                      # (it reads what it's told only when it starts)
             os.makedirs(self.folder, mode=0o700, exist_ok=True)
-            self.port = free_ports(self.port)
+            self.port, self.told = free_ports(self.port), told
             with open(self._path("apps.json"), "w", encoding="utf-8") as f:
-                json.dump({"env": {}, "apps": [{"name": "Desktop", "image-path": "desktop.png"}, *apps]}, f, indent=1)
+                json.dump({"env": {}, "apps": told[1]}, f, indent=1)
             with open(self._path("sunshine.conf"), "w", encoding="utf-8") as f:
                 f.writelines(f"{k} = {str(v).replace(chr(10), ' ')}\n" for k, v in self.settings(name, more).items())
             try:
                 os.remove(self._path("sunshine.log"))
             except OSError:
                 pass
-            # (it looks for its parts where it's started, so that's its own folder; everything of ours has a full path)
             with open(self._path("output.log"), "wb") as out:
-                self.child = stream_child.Child([self.program, self._path("sunshine.conf")], os.path.dirname(self.program), self._path("running"),
-                                                output=out)
+                self.child = stream_child.Child([self.program, self._path("sunshine.conf")], self._home(), self._path("running"), output=out,
+                                                goodbye=lambda pid: stream_child.tell_windows(pid, 0x16, 1, "SunshineSessionMonitorClass"))
+                # (WM_ENDSESSION: "Windows is closing", which it ends cleanly for, and puts the screens back as they were)
             log.info("screen: Sunshine started")
             end = time.monotonic() + START_WAIT
             while True:
@@ -143,10 +156,15 @@ class Sunshine:
                 pass
         return ""
 
+    def last_words(self, n=15):
+        return "\n".join(self._log().splitlines()[-n:])
+
     def _why(self, what):
         """The last thing it complained about, for the person (and all of its last lines for WinLink's log)."""
         lines = self._log().splitlines()
-        log.warning("screen: %s. Its last lines:\n%s", what, "\n".join(lines[-15:]))
+        log.warning("screen: %s. Its last lines:\n%s", what, self.last_words())
+        if missing := re.search(r"error while loading shared libraries: ([\w.+-]+)", self._log()):
+            return f"this computer's system lacks a part that's needed ({missing[1]})"
         bad = [m[1].strip() for line in lines if (m := re.search(r"\b(?:Fatal|Error):\s*(.+)", line))]
         return f"{what}: {bad[-1][:160]}" if bad else what
 
