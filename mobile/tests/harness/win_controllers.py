@@ -227,7 +227,7 @@ def drive(app):
         if theirs:
             print("a contrast theme was on; switched off:", contrast(False), flush=True)
         until(lambda: app.window is not None, 10)
-        loaded = app.window.events.loaded.wait(40)
+        loaded = app.window.events.loaded.wait(120)             # (GitHub's Windows 11 takes up to 45 s, the first time)
         check("the window opens", loaded)
         js = lambda code: app.window.evaluate_js(code)
         frame = app.window.native
@@ -316,5 +316,5 @@ if not player.ok:
 threading.Thread(target=drive, args=(app,), daemon=True).start()
 def give_up():
     print("FAIL it took too long", flush=True); os._exit(3)
-t = threading.Timer(110, give_up); t.daemon = True; t.start()
+t = threading.Timer(200, give_up); t.daemon = True; t.start()
 app.run()

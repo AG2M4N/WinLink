@@ -102,7 +102,7 @@ def drive(app):
     daemon = subprocess.Popen([sys.executable, os.path.join(SRC, "link.py"), "daemon"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     user = said = None
     try:
-        until(lambda: app.window is not None and app.corner is not None, 20); app.window.events.loaded.wait(40)
+        until(lambda: app.window is not None and app.corner is not None, 20); app.window.events.loaded.wait(120)
         c, s = app.corner, Screen(app.corner)
         js = lambda code: c.window.evaluate_js(code)
         hush = lambda: (app._in_front(), corner.full_screen(), s.front())
@@ -193,5 +193,5 @@ def drive(app):
 
 app = A.App()
 threading.Thread(target=drive, args=(app,), daemon=True).start()
-late = threading.Timer(170, lambda: (print("FAIL it took too long", flush=True), os._exit(3))); late.daemon = True; late.start()
+late = threading.Timer(250, lambda: (print("FAIL it took too long", flush=True), os._exit(3))); late.daemon = True; late.start()
 app.run()
