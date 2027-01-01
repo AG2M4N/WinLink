@@ -10,6 +10,7 @@
 - **Minimise them:** **–** makes a pop-up a small bar that keeps showing how far a file is. Click it to open it again. On a Mac, the notch has the same **–** and becomes its two small ears.
 
 **Fixed**
+- **Keyboard and mouse:** a connected computer was shown in pink, as if something were wrong, as soon as WinLink knew its delay. It's green now. And the line between two screens no longer runs into their boxes.
 - **Windows 11:** a controller you took over from another computer was listed twice if Windows' on-screen keyboard for controllers was open at that moment.
 
 Everything else is as in [2027.1.4](https://github.com/AG2M4N/WinLink/releases/tag/v2027.1.4). Coming from an older version than 2026.12.11? On Android, uninstall the old WinLink first (its name inside Android changed); on a Mac, allow WinLink again in Accessibility and Input Monitoring.

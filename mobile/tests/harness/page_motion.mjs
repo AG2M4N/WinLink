@@ -145,6 +145,20 @@ const PARTS = {
     say(name, far <= 1.5, `it moved ${far.toFixed(1)} px. Each frame: ms/moved/scrolled/page's height/moves  ${path}`.slice(0, 1800));          // (the last step, of one pixel, can still get lost once all is at rest; and heights are rounded)
   }),
 
+  screens: (open) => [async (say) => {          // each screen looks as it is, with the texts computers really send
+    const p = await open(); await toArrangement(p);
+    await p.evaluate(() => { S.kvm.computers = [
+      {id: "1", name: "Near", os: "windows", pos: [0, 1], on: true, text: "Connected · 18 ms · Wi-Fi"}, {id: "2", name: "Far", os: "linux", pos: [1, 0], on: true, text: "Connected · 62 ms · Tailscale, relayed (fra)"},
+      {id: "3", name: "Shut", os: "windows", pos: [-1, 0], on: false, text: "Shut doesn't accept keyboard and mouse from other computers"}, {id: "4", name: "Soon", os: "windows", pos: [1, 1], on: false, text: "Starting…"}]; push(0); });
+    await p.waitForTimeout(1200); await atRest(p);
+    const look = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll("#arrange .tile:not(.me)")].map((t) => { const c = (q) => getComputedStyle(t.querySelector(q)).color; return [t.querySelector(".nm").textContent, [t.querySelector(".st").textContent, c(".st"), c("svg"), getComputedStyle(t).boxShadow]]; })));
+    const {Near, Far, Shut, Soon} = look, info = JSON.stringify(look);
+    say("a connected screen is green, also once its delay is known", Near[0] === "Connected" && Far[0] === "Connected" && Near[1] === Near[2] && Near.join() === Far.join() && Near[1] !== Soon[1] && Near[3] === Soon[3], info);
+    say("one that can't be used stands out, and says why below", Shut[0] === "Not available" && Shut[3] !== Near[3] && ![Near[1], Soon[1]].includes(Shut[1]) && await p.evaluate(() => document.querySelector(".kvm-notes").textContent.includes("Shut doesn't accept")), info);
+    const over = await p.evaluate(() => [...document.querySelectorAll("#arrange .link")].map((l) => { const r = l.getBoundingClientRect(), v = r.height > r.width, at = (k) => document.elementFromPoint(v ? r.left + r.width / 2 : r.left + r.width * k, v ? r.top + r.height * k : r.top + r.height / 2); return [at(.06), at(.5), at(.94)].map((e) => e === l ? "line" : e?.closest(".tile") ? "screen" : "nothing").join(); }));
+    say("a line between two screens covers neither", over.length === 5 && over.every((x) => x === "screen,line,screen"), over.join(" | "));
+  }],
+
   drags: (open) => [
     ["a waiting screen goes to the free spot it's dropped on", async (d) => { await d.drag("7", [0, -1]); return await d.at("Den PC") === "0,-1" && await d.sent() === 1; }],
     ["a click places it at the nearest free spot", async (d) => { await d.p.mouse.click(...await d.mid("7")); await d.rest(); return ["-1,0", "0,-1"].includes(await d.at("Den PC")); }],

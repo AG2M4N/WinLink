@@ -284,13 +284,13 @@ h2 .spacer { flex: 1; }
 .tile.pop, .fresh .tile { animation: tilein .5s var(--spring) backwards; } .fresh .tile { animation-delay: calc(.14s + var(--i, 0) * .08s); } @keyframes tilein { from { opacity: 0; scale: .5; } }
 .tile.landed { animation: landed .5s ease-out; } @keyframes landed { 0% { scale: 1.07; } 32% { scale: .94; } 66% { scale: 1.02; } }
 /* each thing in it sits at a grid spot (--x, --y); the middle, the number of rows and the scale are the box's (arrangeFit) */
-.arrange { position: relative; height: calc(var(--rows) * 84px * var(--k) + 16px); background: var(--violet); overflow: hidden; touch-action: none; transition: height .5s var(--glide);
+.arrange { position: relative; isolation: isolate; height: calc(var(--rows) * 84px * var(--k) + 16px); background: var(--violet); overflow: hidden; touch-action: none; transition: height .5s var(--glide);
   background-image: linear-gradient(to right, rgba(255, 255, 255, .1) 1px, transparent 1px), linear-gradient(to bottom, rgba(255, 255, 255, .1) 1px, transparent 1px); background-size: 30px 30px; }
 .arrange > * { position: absolute; left: calc(50% + (var(--x) - var(--mx)) * 128px * var(--k)); top: calc(8px + (var(--y) - var(--my) + .5) * 84px * var(--k));
   translate: -50% -50%; transform: scale(var(--k)); transition: left .5s var(--glide), top .5s var(--glide), transform .5s var(--glide), scale .25s var(--spring), background .35s, box-shadow .35s, border-color .2s, opacity .25s; }
 .arrange.now, .arrange.now > *, .arrange > .now, .tile.now { transition: none; }
 .tile.away { opacity: 0; transition: none; }          /* its ghost is still on the way */
-.link { width: 22px; height: 6px; background: rgba(255, 255, 255, .32); z-index: 1; }      /* an edge the pointer can cross */
+.link { width: 22px; height: 6px; background: rgba(255, 255, 255, .32); z-index: -1; }      /* an edge the pointer can cross (its ends are behind the two screens) */
 .link.v { rotate: 90deg; }
 .link.on { background: var(--yellow); box-shadow: 0 0 14px rgba(247, 235, 103, .55); }
 .link.pop, .fresh .link { animation: plug .5s .32s var(--glide) backwards; } .fresh .link { animation-delay: .6s; } @keyframes plug { from { scale: 0 1; opacity: 0; } }
@@ -1091,8 +1091,8 @@ function renderKvm(s) {
       }
       placed.forEach((c) => { c.reachable = seen.has(c.pos.join(",")); });
       // a tile only has room for a word or two: a longer reason ("… doesn't accept keyboard and mouse
-      // from other computers") goes under the arrangement instead
-      const long = (c) => c.text && c.text.length > 18;
+      // from other computers") goes under the arrangement instead. (Connected, it also says how fast and by which way.)
+      const long = (c) => !c.on && c.text && c.text.length > 18;
       const status = (c) => !c.pos ? "Drag to place" : c.reachable === false ? "Not touching" : c.on ? "Connected"
         : long(c) ? "Not available" : (c.text || "Waiting…");
       const spot = ([x, y], i = 0) => `style="--x:${x};--y:${y};--i:${i}"`;
@@ -1103,7 +1103,7 @@ function renderKvm(s) {
       const all = [{id: "me", pos: [0, 0], on: true, reachable: true}, ...placed].filter((c) => c.reachable);
       const links = all.flatMap((a) => all.filter((b) => b.pos[0] - a.pos[0] + b.pos[1] - a.pos[1] === 1 && (b.pos[0] === a.pos[0] || b.pos[1] === a.pos[1]))
         .map((b) => `<i class="link ${a.pos[0] === b.pos[0] ? "v" : ""} ${a.on && b.on ? "on" : ""}" data-key="link-${attr(a.id)}-${attr(b.id)}" ${spot([(a.pos[0] + b.pos[0]) / 2, (a.pos[1] + b.pos[1]) / 2])}></i>`)).join("");
-      const notes = k.computers.filter((c) => !c.on && long(c)).map((c) => `<p data-key="${attr(c.id)}">${esc(c.text)}</p>`).join("");
+      const notes = k.computers.filter(long).map((c) => `<p data-key="${attr(c.id)}">${esc(c.text)}</p>`).join("");
       kvmFit = arrangeFit([[0, 0], ...placed.map((c) => c.pos)]);
       kvmK = arrangeScale();
       h += `<div class="arrangewrap"><div class="arrange" id="arrange" style="--mx:${kvmFit.mx};--my:${kvmFit.my};--rows:${kvmFit.rows};--k:${kvmK}">
