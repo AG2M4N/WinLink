@@ -160,6 +160,18 @@ def snap(hwnd, name):
     return max(set(strip), key=strip.count)
 
 
+MOVES = """(async () => {
+  const look = () => new Map([...document.querySelectorAll('.page.on h2, .page.on .card, .page.on .row')].map((e) => [e, e.getBoundingClientRect().top]));
+  const frame = () => new Promise(requestAnimationFrame), s = structuredClone(state);
+  s.devices.push({id: 'zz', name: 'New laptop', os: 'windows', state: 'ask', code: '1234', trusted: false}, {id: 'zy', name: 'Studio PC', os: 'windows', state: 'on', route: 'wifi', status: '', trusted: true});
+  let was = look(), then = performance.now(), worst = 0; const end = then + 1200;
+  winlink.render(s);
+  while (performance.now() < end) { await frame(); const now = look(), t = performance.now(), frames = Math.max(1, (t - then) / 16.7);
+    for (const [e, y] of now) if (was.has(e)) worst = Math.max(worst, Math.abs(y - was.get(e)) / frames); was = now; then = t; }
+  window.moved = Math.round(worst * 10) / 10;
+})(); 1"""
+
+
 def drive(app):
     try:
         until(lambda: app.window is not None, 10)
@@ -215,6 +227,11 @@ def drive(app):
             player.leave()
             check("unplugged: the page says so", until(lambda: js("document.getElementById('tester')?.innerText || ''").find("gone") >= 0 or not app.pads_here, 8),
                   repr(js("document.getElementById('tester')?.innerText"))[:120])
+        js("winlink.go('devices')"); time.sleep(1)
+        js(MOVES)                               # a device comes, and the whole page with it: how far anything moves in one frame
+        until(lambda: js("window.moved !== undefined"), 6)
+        check("nothing jumps when a device appears", 0 < (js("moved") or 999) <= 70, js("moved"))
+        snap(hwnd, "motion.png")
         check("no page errors", js("errs.length") == 0, js("errs.join('; ')"))
     except Exception:
         import traceback; traceback.print_exc(); results.append(False)

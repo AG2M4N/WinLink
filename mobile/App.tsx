@@ -6,9 +6,13 @@ import * as Sharing from "expo-sharing";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
-  AccessibilityInfo, ActivityIndicator, Alert, Animated, Appearance, GestureResponderEvent, Image, PanResponder, Platform, Pressable,
-  ScrollView, StyleProp, StyleSheet, Text, TextInput, View, ViewStyle,
+  ActivityIndicator, Alert, Appearance, GestureResponderEvent, Image, ImageSourcePropType, ImageStyle, LayoutRectangle, NativeScrollEvent,
+  NativeSyntheticEvent, PanResponder, Platform, Pressable, ScrollView, StyleProp, StyleSheet, Text, TextInput, TextStyle, View, ViewStyle,
 } from "react-native";
+import Animated, {
+  Easing, FadeIn, FadeInDown, FadeInUp, FadeOut, FadeOutDown, FadeOutUp, FlipInXUp, interpolateColor, LayoutAnimationConfig, LinearTransition,
+  SharedValue, SlideInDown, SlideOutDown, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming,
+} from "react-native-reanimated";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import Native from "./modules/winlink-native";
 import * as Clipboard from "expo-clipboard";
@@ -32,6 +36,19 @@ const TONES: Record<string, [Tone, Tone]> = { windows: ["indigo", "violet"], mac
 const SERIF = Platform.select({ ios: "ui-serif", default: "serif" });
 Appearance.setColorScheme("dark");                 // the keyboard and Android's own dialogs too
 
+// ---------------------------------------------------------------- motion
+// The same rules as on the computers: nothing jumps. What's new fades in, what's gone fades out, and everything around
+// it glides to its new place and size. It runs on the phone's drawing thread, so it stays smooth while files are being
+// encrypted. With the phone's "Remove animations", everything simply is where it should be.
+const SOFT = Easing.bezier(0.2, 0.85, 0.25, 1);       // quick off, slow to stop
+const GLIDE = LinearTransition.duration(380).easing(SOFT);
+const COME = FadeIn.duration(260).delay(50);
+const GO = FadeOut.duration(130);
+const BOUNCE = { duration: 420, dampingRatio: 0.72 } as const;
+const roll = (by: number) => ({ opacity: 0, transform: [{ translateY: by }] as [{ translateY: number }] });
+const ROLL_UP = [FadeInDown.duration(280).withInitialValues(roll(13)), FadeOutUp.duration(150).withTargetValues(roll(-13))] as const;
+const ROLL_DOWN = [FadeInUp.duration(280).withInitialValues(roll(-13)), FadeOutDown.duration(150).withTargetValues(roll(13))] as const;
+
 const useSnapshot = () => {
   const cache = useRef<Snapshot>(controller.snapshot());
   return useSyncExternalStore(
@@ -53,11 +70,17 @@ export default function App() {
   );
 }
 
-type Tab = "devices" | "trackpad" | "files" | "clipboard" | "sound" | "settings";
+const TABS = ["devices", "trackpad", "files", "clipboard", "sound", "settings"] as const;
+type Tab = (typeof TABS)[number];
 
 function Main() {
   const snap = useSnapshot();
-  const [tab, setTab] = useState<Tab>("devices");
+  const [tab, setTabNow] = useState<Tab>("devices");
+  const from = useRef(1);                       // the side a page comes in from: where its tab is
+  const setTab = (t: Tab) => {
+    from.current = TABS.indexOf(t) < TABS.indexOf(tab) ? -1 : 1;
+    setTabNow(t);
+  };
   const [fileTarget, setFileTarget] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const share = useShareIntentContext();
@@ -106,44 +129,65 @@ function Main() {
         </View>
         <View style={st.pill} accessibilityLabel={`${on.length} connected`}>
           <View style={[st.coin, !on.length && { backgroundColor: c.edge }]}><Image source={TAB_ICONS.devices} style={st.coinIcon} /></View>
-          <Text style={st.pillText}>{on.length}</Text>
+          <Count n={on.length} style={st.pillText} />
         </View>
       </View>
       {share.hasShareIntent ? <ShareSheet snap={snap} /> : null}
-      {snap.ready && tab === "trackpad" ? <TrackpadPage snap={snap} /> : (
-      <ScrollView key={tab} contentContainerStyle={st.page} keyboardShouldPersistTaps="handled">
+      {snap.ready && tab === "trackpad" ? <Slide key={tab} from={from.current} style={{ flex: 1 }}><TrackpadPage snap={snap} /></Slide> : (
+      <Scroll key={tab}>
         {!snap.ready ? <ActivityIndicator color={c.yellow} style={{ marginTop: 40 }} /> : null}
         {snap.ready ? (
-          <Rise>
+          <Slide from={from.current}>
             {tab === "devices" ? <Devices snap={snap} onSend={(id) => { setFileTarget(id); setTab("files"); }} /> : null}
             {tab === "files" ? <Files snap={snap} target={fileTarget} setTarget={setFileTarget} /> : null}
             {tab === "clipboard" ? <ClipboardPage snap={snap} /> : null}
             {tab === "sound" ? <Sound snap={snap} /> : null}
             {tab === "settings" ? <Settings snap={snap} /> : null}
-          </Rise>
+          </Slide>
         ) : null}
-      </ScrollView>
+      </Scroll>
       )}
       {notice ? (
-        <Pressable onPress={() => setNotice(null)} style={st.toast}>
-          <View style={[st.behind, { backgroundColor: c.mintSide }]} />
-          <Text style={st.toastText}>{notice}</Text>
-        </Pressable>
-      ) : null}
-      <View style={st.tabs}>
-        {(["devices", "trackpad", "files", "clipboard", "sound", "settings"] as Tab[]).map((t) => (
-          <Pressable key={t} onPress={() => setTab(t)} style={st.tab} accessibilityRole="tab" accessibilityState={{ selected: tab === t }}>
-            {tab === t ? <><View style={st.tabMark} /><Image source={GLOW} style={st.glow} /></> : null}
-            <View>
-              <Image source={TAB_ICONS[t]} style={[st.tabIcon, { tintColor: tab === t ? c.text : c.text3 }]} />
-              {t in counts && counts[t as "devices" | "files"] ? <View style={st.badge}><Text style={st.badgeText}>{counts[t as "devices" | "files"]}</Text></View> : null}
-            </View>
-            <Text style={[st.tabText, tab === t && { color: c.text }]} numberOfLines={1}>{t}</Text>
+        <Animated.View style={st.toast} entering={FadeInDown.springify().duration(300).dampingRatio(0.75)} exiting={FadeOutDown.duration(180)}>
+          <Pressable onPress={() => setNotice(null)}>
+            <View style={[st.behind, { backgroundColor: c.mintSide }]} />
+            <Text style={st.toastText}>{notice}</Text>
           </Pressable>
-        ))}
-      </View>
+        </Animated.View>
+      ) : null}
+      <TabBar tab={tab} counts={counts} onTab={setTab} />
     </SafeAreaView>
   );
+}
+
+/** The tabs along the bottom: the yellow marker slides to the one that opens, and its icon hops. */
+function TabBar({ tab, counts, onTab }: { tab: Tab; counts: Partial<Record<Tab, number>>; onTab: (t: Tab) => void }) {
+  const i = TABS.indexOf(tab);
+  const [width, setWidth] = useState(0);
+  const at = useSharedValue(i);
+  useEffect(() => { at.value = withSpring(i, BOUNCE); }, [i]);
+  const one = width / TABS.length;
+  const mark = useAnimatedStyle(() => ({ transform: [{ translateX: one * (at.value + 0.5) - 15 }] }), [one]);
+  const glow = useAnimatedStyle(() => ({ transform: [{ translateX: one * (at.value + 0.5) - 38 }] }), [one]);
+  return (
+    <View style={st.tabs} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      {width ? <><Animated.Image source={GLOW} style={[st.glow, glow]} /><Animated.View style={[st.tabMark, mark]} /></> : null}
+      {TABS.map((t) => (
+        <Pressable key={t} onPress={() => onTab(t)} style={st.tab} accessibilityRole="tab" accessibilityState={{ selected: tab === t }}>
+          <Hop on={tab === t}>
+            <Image source={TAB_ICONS[t]} style={[st.tabIcon, { tintColor: tab === t ? c.text : c.text3 }]} />
+            {counts[t] ? <Animated.View style={st.badge} entering={COME} exiting={GO}><Count n={counts[t]} style={st.badgeText} /></Animated.View> : null}
+          </Hop>
+          <Text style={[st.tabText, tab === t && { color: c.text }]} numberOfLines={1}>{t}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+function Hop({ on, children }: { on: boolean; children: React.ReactNode }) {
+  const size = useSharedValue(1);
+  useEffect(() => { if (on) size.value = withSequence(withTiming(0.78, { duration: 80 }), withSpring(1, BOUNCE)); }, [on]);
+  return <Animated.View style={useAnimatedStyle(() => ({ transform: [{ scale: size.value }] }))}>{children}</Animated.View>;
 }
 
 const TAB_ICONS = {
@@ -163,6 +207,7 @@ const ART = {
 } as const;
 const GRID = require("./assets/art/grid.png");
 const GLOW = require("./assets/art/glow.png");
+const LIGHT = require("./assets/art/light.png");
 
 interface PageProps {
   snap: Snapshot;
@@ -187,47 +232,117 @@ function Button({ title, onPress, kind = "plain", disabled }: { title: string; o
   );
 }
 
+/** 0 to 1, gliding there when `on` changes. */
+function useGlide(on: boolean, ms = 260) {
+  const at = useSharedValue(on ? 1 : 0);
+  useEffect(() => { at.value = withTiming(on ? 1 : 0, { duration: ms, easing: SOFT }); }, [on]);
+  return at;
+}
+
 function Toggle({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
-  const at = useRef(new Animated.Value(value ? 1 : 0)).current;
-  useEffect(() => {
-    Animated.spring(at, { toValue: value ? 1 : 0, useNativeDriver: true, speed: 28, bounciness: 9 }).start();
-  }, [value]);
+  const lit = useGlide(value, 200);
+  const at = useSharedValue(value ? 1 : 0);
+  useEffect(() => { at.value = withSpring(value ? 1 : 0, BOUNCE); }, [value]);
+  const box = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(lit.value, [0, 1], [c.ink, c.yellow]), borderColor: interpolateColor(lit.value, [0, 1], ["#6A6A6A", c.yellow]) }));
+  const knob = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(lit.value, [0, 1], ["#9A9A9A", c.ink]), transform: [{ translateX: at.value * 20 }] }));
   return (
-    <Pressable onPress={() => onChange(!value)} hitSlop={12} accessibilityRole="switch" accessibilityState={{ checked: value }}
-      style={[st.toggle, value && { backgroundColor: c.yellow, borderColor: c.yellow }]}>
-      <Animated.View style={[st.knob, value && { backgroundColor: c.ink },
-        { transform: [{ translateX: at.interpolate({ inputRange: [0, 1], outputRange: [0, 20] }) }] }]} />
+    <Pressable onPress={() => onChange(!value)} hitSlop={12} accessibilityRole="switch" accessibilityState={{ checked: value }}>
+      <Animated.View style={[st.toggle, box]}><Animated.View style={[st.knob, knob]} /></Animated.View>
     </Pressable>
   );
 }
 
-/** A flat block of one colour with a faint grid: the bold part of a page. No tone: switched off, so it's black. */
+/** A part of a page: it glides when something around it changes, and so does its size when something in it does. */
+function Part({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+  return <Animated.View layout={GLIDE} entering={COME} exiting={GO} style={style}>{children}</Animated.View>;
+}
+const Card = ({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) => <Part style={[st.card, style]}>{children}</Part>;
+
+/** A flat block of one colour with a faint grid: the bold part of a page. No tone: switched off, so it's black.
+ *  The colour rises into it from below, and drains. */
 function Block({ tone, children, style }: { tone: Tone | null; children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+  const last = useRef<Tone>(tone ?? "violet");      // it drains in the colour it had
+  if (tone) last.current = tone;
+  const full = useGlide(!!tone, 560);
+  const light = isLight(last.current);
   return (
-    <View style={[st.block, tone ? { backgroundColor: c[tone] } : st.blockOff, style]}>
-      <Image source={GRID} style={[st.grid, tone && isLight(tone) ? { tintColor: c.ink } : null, !tone && { opacity: 0.35 }]} />
+    <Part style={[st.block, style]}>
+      <Animated.View style={[st.fill, { backgroundColor: c[last.current] }, useAnimatedStyle(() => ({ transform: [{ scaleY: full.value }] }))]} />
+      <Animated.Image source={GRID} style={[st.grid, light ? { tintColor: c.ink } : null, useAnimatedStyle(() => ({ opacity: 0.35 + 0.65 * full.value }))]} />
       {children}
+    </Part>
+  );
+}
+/** Text on a block that can be switched off: black on a light colour, white without it. */
+function Ink({ on, off = c.text, style, children, lines }: { on: boolean; off?: string; style?: StyleProp<TextStyle>; children: React.ReactNode; lines?: number }) {
+  const at = useGlide(on);
+  return <Animated.Text style={[style, useAnimatedStyle(() => ({ color: interpolateColor(at.value, [0, 1], [off, c.ink]) }))]} numberOfLines={lines}>{children}</Animated.Text>;
+}
+/** A drawing that dims while what it stands for is off. */
+function Art({ source, lit, style }: { source: ImageSourcePropType; lit: boolean; style: StyleProp<ImageStyle> }) {
+  const at = useGlide(lit, 420);
+  return <Animated.Image source={source} resizeMode="contain" style={[style, useAnimatedStyle(() => ({ opacity: 0.35 + 0.65 * at.value, transform: [{ scale: 0.94 + 0.06 * at.value }] }))]} />;
+}
+/** A number that rolls over when it changes. */
+function Count({ n, style }: { n: number; style: StyleProp<TextStyle> }) {
+  const was = useRef(n);
+  const [come, go] = n >= was.current ? ROLL_UP : ROLL_DOWN;
+  useEffect(() => { was.current = n; }, [n]);
+  return <LayoutAnimationConfig skipEntering><Animated.Text key={n} style={style} entering={come} exiting={go}>{n}</Animated.Text></LayoutAnimationConfig>;
+}
+function Progress({ frac, back, fill = c.yellow }: { frac: number; back?: string; fill?: string }) {
+  const at = useSharedValue(frac);
+  useEffect(() => { at.value = withTiming(Math.max(0.02, frac), { duration: 500, easing: Easing.linear }); }, [frac]);
+  return (
+    <View style={[st.bar, back ? { backgroundColor: back } : null]}>
+      <Animated.View style={[st.barFill, { backgroundColor: fill }, useAnimatedStyle(() => ({ transform: [{ scaleX: at.value }] }))]} />
     </View>
   );
 }
 
-/** Slides a page in when its tab opens (not with the phone's "Remove animations"). */
-let still = false;
-void AccessibilityInfo.isReduceMotionEnabled().then((on) => { still = on; });
-function Rise({ children }: { children: React.ReactNode }) {
-  const at = useRef(new Animated.Value(still ? 1 : 0)).current;
-  useEffect(() => {
-    Animated.timing(at, { toValue: 1, duration: 280, useNativeDriver: true }).start();
-  }, []);
-  return <Animated.View style={{ opacity: at, transform: [{ translateY: at.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] }}>{children}</Animated.View>;
+/** A page slides in from the side its tab is on. What it's made of is there already: only later changes animate. */
+function Slide({ from, children, style }: { from: number; children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+  const at = useSharedValue(0);
+  const side = useRef(from).current;
+  useEffect(() => { at.value = withTiming(1, { duration: 320, easing: SOFT }); }, []);
+  const move = useAnimatedStyle(() => ({ opacity: at.value, transform: [{ translateX: (1 - at.value) * side * 44 }] }));
+  return <LayoutAnimationConfig skipEntering skipExiting><Animated.View style={[style, move]}>{children}</Animated.View></LayoutAnimationConfig>;
+}
+/** A page that gets shorter keeps its height for as long as you're scrolled down there, so nothing slides away under your finger. */
+function Scroll({ children }: { children: React.ReactNode }) {
+  const [floor, setFloor] = useState(0);
+  const rest = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, layoutMeasurement } = e.nativeEvent;
+    setFloor(contentOffset.y > 0 ? Math.round(contentOffset.y + layoutMeasurement.height) : 0);
+  };
+  return (
+    <ScrollView contentContainerStyle={[st.page, { minHeight: floor }]} keyboardShouldPersistTaps="handled" onScrollEndDrag={rest} onMomentumScrollEnd={rest}>
+      {children}
+    </ScrollView>
+  );
 }
 
+/** One of several: the white marker slides to the one chosen. */
 function Chips<T extends string>({ options, value, onChange }: { options: [T, string][]; value: T | null; onChange: (v: T) => void }) {
+  const [spots, setSpots] = useState<Record<string, LayoutRectangle>>({});
+  const spot = value === null ? undefined : spots[value];
+  const placed = useRef(false);
+  const x = useSharedValue(0);
+  const y = useSharedValue(0);
+  const w = useSharedValue(0);
+  useEffect(() => {
+    if (!spot) return;
+    for (const [v, to] of [[x, spot.x], [y, spot.y], [w, spot.width]] as const) v.value = placed.current ? withTiming(to, { duration: 320, easing: SOFT }) : to;
+    placed.current = true;
+  }, [spot?.x, spot?.y, spot?.width]);
+  const mark = useAnimatedStyle(() => ({ width: w.value, transform: [{ translateX: x.value }, { translateY: y.value }] }));
   return (
     <View style={st.chips}>
+      {spot ? <Animated.View style={[st.chipMark, mark]} /> : null}
       {options.map(([v, label]) => (
-        <Pressable key={v} onPress={() => onChange(v)} style={[st.chip, v === value && st.chipOn]} accessibilityState={{ selected: v === value }}>
-          <Text style={[st.chipText, v === value && { color: c.ink, fontWeight: "700" }]} numberOfLines={1}>{label}</Text>
+        <Pressable key={v} onPress={() => onChange(v)} style={[st.chip, v === value && st.chipOn]} accessibilityState={{ selected: v === value }}
+          onLayout={(e) => { const at = e.nativeEvent.layout; setSpots((all) => ({ ...all, [v]: at })); }}>
+          <Ink on={v === value && !!spot} style={st.chipText} lines={1}>{label}</Ink>
         </Pressable>
       ))}
     </View>
@@ -245,13 +360,13 @@ function Title({ children, lead }: { children: string; lead: string }) {
 
 function Section({ title, children, right }: { title: string; children: React.ReactNode; right?: React.ReactNode }) {
   return (
-    <View style={{ marginTop: 24 }}>
+    <Part style={{ marginTop: 24 }}>
       <View style={st.sectionHead}>
         <Text style={st.h2} accessibilityRole="header">{title}</Text>
         {right}
       </View>
       {children}
-    </View>
+    </Part>
   );
 }
 
@@ -280,17 +395,17 @@ function Devices({ snap, onSend }: PageProps & { onSend: (id: string) => void })
           <Text style={[st.big, { color: c.ink }]}>{d.name}</Text>
           <Text style={[st.soft, { color: c.ink }]}>Check that {d.name} shows this code, then press Allow there.</Text>
           <View style={st.code} accessibilityLabel={d.code ?? ""}>
-            {[...(d.code ?? "")].map((n, i) => <View key={i} style={st.digit}><Text style={st.digitText}>{n}</Text></View>)}
+            {[...(d.code ?? "")].map((n, i) => <Animated.View key={i} style={st.digit} entering={FlipInXUp.delay(150 + i * 80).duration(380)}><Text style={st.digitText}>{n}</Text></Animated.View>)}
           </View>
         </Block>
       ))}
       {snap.devices.filter((d) => d.state !== "pairing").length === 0 ? (
-        <View style={[st.card, st.empty]}>
+        <Card style={st.empty}>
           <Image source={ART.mac} style={{ width: 118, height: 120, marginBottom: 14 }} />
           <ActivityIndicator color={c.yellow} />
           <Text style={[st.name, { marginTop: 10 }]}>Looking for your computers…</Text>
           <Text style={[st.sub, { textAlign: "center" }]}>Open WinLink on your Mac or PC, on the same Wi‑Fi as this phone.</Text>
-        </View>
+        </Card>
       ) : null}
       {snap.devices.filter((d) => d.state !== "pairing").map((d) => {
         const kin = snap.devices.filter((x) => x.os === d.os).map((x) => x.id).sort();
@@ -299,17 +414,17 @@ function Devices({ snap, onSend }: PageProps & { onSend: (id: string) => void })
       <PrintersCard printers={snap.printers} />
       <Section title="Away from home">
         {snap.anywhere?.available ? <AnywhereCard snap={snap} /> : <TailscaleCard snap={snap} />}
-        <View style={st.card}>
+        <Card>
           <Text style={st.sub}>Computers on your Tailscale account show up by themselves. To reach one by hand, enter its Tailscale address.</Text>
           <View style={[st.row, { marginTop: 10 }]}>
             <TextInput value={addr} onChangeText={setAddr} placeholder="100.101.102.103" placeholderTextColor={c.text3}
               autoCapitalize="none" autoCorrect={false} keyboardType="numbers-and-punctuation" style={st.input} />
             <Button title="Connect" kind="primary" disabled={!addr.trim()} onPress={() => { void controller.addByAddress(addr); setAddr(""); }} />
           </View>
-        </View>
-        <View style={{ alignItems: "flex-start", marginTop: 8 }}>
+        </Card>
+        <Part style={{ alignItems: "flex-start", marginTop: 8 }}>
           <Button title="Search again" kind="quiet" onPress={() => controller.rescan()} />
-        </View>
+        </Part>
       </Section>
     </View>
   );
@@ -332,7 +447,7 @@ function AnywhereCard({ snap }: PageProps) {
       + ` This phone is ${a.name || "on your tailnet"}${a.ips[0] ? ` (${a.ips[0]})` : ""}.`;
   }
   return (
-    <View style={st.card}>
+    <Card>
       <View style={st.row}>
         <View style={{ flex: 1 }}>
           <Text style={st.name}>Connect from anywhere</Text>
@@ -347,7 +462,7 @@ function AnywhereCard({ snap }: PageProps) {
         <Toggle value={a.on} onChange={(v) => controller.setAnywhere(v)} />
       </View>
       {a.on && (a.state === "NeedsLogin" || a.state === "Error" || a.state === "Running") ? (
-        <View style={[st.row, { marginTop: 10, gap: 8 }]}>
+        <Part style={[st.row, { marginTop: 10, gap: 8 }]}>
           {a.state === "NeedsLogin" ? <Button title={a.signingIn ? "Open sign-in again" : "Sign in"} kind="primary" onPress={() => void controller.anywhereSignIn()} /> : null}
           {a.state === "Error" ? <Button title="Try again" kind="primary" onPress={() => controller.anywhereRetry()} /> : null}
           {a.state === "Running" ? (
@@ -355,9 +470,9 @@ function AnywhereCard({ snap }: PageProps) {
               "This phone leaves your tailnet and forgets its Tailscale identity. You can sign in again any time.",
               [{ text: "Cancel", style: "cancel" }, { text: "Sign out", style: "destructive", onPress: () => void controller.anywhereSignOut() }])} />
           ) : null}
-        </View>
+        </Part>
       ) : null}
-    </View>
+    </Card>
   );
 }
 
@@ -373,7 +488,7 @@ function TailscaleCard({ snap }: PageProps) {
       : ["Tailscale is off", "Turn it on in the Tailscale app to reach your computers from other networks. WinLink switches over by itself.",
          Platform.OS === "ios" ? "Get Tailscale" : "Open Tailscale"];
   return (
-    <View style={st.card}>
+    <Card>
       <View style={st.row}>
         <View style={{ flex: 1 }}>
           <Text style={st.name}>{title}</Text>
@@ -383,7 +498,7 @@ function TailscaleCard({ snap }: PageProps) {
       <View style={[st.row, { marginTop: 10 }]}>
         <Button title={button} kind={ts.on ? "quiet" : "primary"} onPress={() => controller.openTailscale()} />
       </View>
-    </View>
+    </Card>
   );
 }
 
@@ -422,20 +537,20 @@ function TrackpadPage({ snap }: PageProps) {
       {computers.length ? (
         <>
           {computers.length > 1 ? (
-            <View style={{ marginBottom: 10 }}>
+            <Part style={{ marginBottom: 10 }}>
               <Chips options={computers.map((d) => [d.id, d.name] as [string, string])} value={chosen?.id ?? null}
                 onChange={(id) => controller.openTrackpad(id)} />
-            </View>
+            </Part>
           ) : (
             <Text style={[st.sub, { marginTop: 0, marginBottom: 10 }]}>Controlling <Text style={{ color: c.text, fontWeight: "700" }}>{chosen?.name}</Text></Text>
           )}
           <Trackpad />
         </>
       ) : (
-        <View style={st.card}>
+        <Card>
           <Text style={st.name}>No computer connected</Text>
           <Text style={st.sub}>Connect a Mac or PC on the Devices tab, then use this phone as its trackpad.</Text>
-        </View>
+        </Card>
       )}
     </View>
   );
@@ -460,7 +575,7 @@ function RemoteCard({ r }: { r: RemoteView }) {
     );
   }
   return (
-    <View style={[st.card, { marginBottom: 12 }]}>
+    <Card>
       <Text style={st.name}>Use your computer's mouse and keyboard here</Text>
       <Text style={st.sub}>Move the pointer off the computer's screen and onto this phone: click to tap, scroll with the wheel, type into any text box. Esc is Back; the Windows key (Ctrl on a Mac) is Home.</Text>
       <View style={{ marginTop: 10, flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -471,29 +586,44 @@ function RemoteCard({ r }: { r: RemoteView }) {
         In Accessibility, open “WinLink mouse and keyboard” (sometimes under Installed apps or Downloaded apps) and turn it on.
       </Text>
       {open ? (
-        <View style={{ marginTop: 8 }}>
+        <Part style={{ marginTop: 8 }}>
           <Text style={st.hint}>
             Android 13 and newer block this for apps installed from a file until you allow it: open WinLink's App info, tap ⋮ (top right), then “Allow restricted settings”, and come back to Accessibility. The ⋮ menu only shows after you've tried to turn it on once.
           </Text>
           <View style={{ marginTop: 8, alignItems: "flex-start" }}>
             <Button title="Open App info" kind="quiet" onPress={() => controller.openAppDetails()} />
           </View>
-        </View>
+        </Part>
       ) : null}
-    </View>
+    </Card>
   );
 }
 
 function Trackpad() {
   const g = useRef({ n: 0, most: 0, start: 0, moved: 0, x: 0, y: 0, t: 0, lastTap: 0, second: false, dragging: false }).current;
+  // what the pad shows: a light that follows the fingers, and a square that opens where they tap
+  const x = useSharedValue(0);
+  const y = useSharedValue(0);
+  const lit = useSharedValue(0);
+  const tap = useSharedValue(1);
+  const [kind, setKind] = useState<"left" | "right">("left");
+  const ring = (k: "left" | "right") => { setKind(k); tap.value = 0; tap.value = withTiming(1, { duration: 420, easing: SOFT }); };
   const responder = useMemo(() => {
+    const light = (e: GestureResponderEvent) => {
+      const t = e.nativeEvent.touches;
+      if (!t.length) return;
+      x.value = t.reduce((a, p) => a + p.locationX, 0) / t.length;
+      y.value = t.reduce((a, p) => a + p.locationY, 0) / t.length;
+    };
     const end = () => {
       const now = Date.now();
+      lit.value = withTiming(0, { duration: 320 });
       if (g.dragging) {
         controller.pointerButton("left", false);
         g.dragging = false;
         g.lastTap = 0;
       } else if (g.moved < TAP_MOVE && now - g.start < TAP_MS) {
+        ring(g.most >= 2 ? "right" : "left");
         if (g.most >= 2) {
           controller.pointerClick("right", 1);
           g.lastTap = 0;
@@ -511,11 +641,14 @@ function Trackpad() {
       onMoveShouldSetPanResponder: () => true,
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: (e) => {
+        light(e);
+        lit.value = withTiming(1, { duration: 140 });
         const p = centre(e);
         Object.assign(g, { n: p.n, most: p.n, start: Date.now(), moved: 0, x: p.x, y: p.y, t: Date.now(),
           second: Date.now() - g.lastTap < DOUBLE_MS, dragging: false });
       },
       onPanResponderMove: (e) => {
+        light(e);
         const p = centre(e);
         if (!p.n) return;
         if (p.n !== g.n) {                 // a finger joined or left: start again from here, no jump
@@ -549,11 +682,17 @@ function Trackpad() {
       onPanResponderTerminate: end,
     });
   }, []);
+  const glow = useAnimatedStyle(() => ({ opacity: lit.value, transform: [{ translateX: x.value - 110 }, { translateY: y.value - 110 }, { scale: 0.7 + 0.3 * lit.value }] }));
+  const open = useAnimatedStyle(() => ({ opacity: 1 - tap.value, transform: [{ translateX: x.value - 36 }, { translateY: y.value - 36 }, { scale: 0.3 + 0.9 * tap.value }] }));
   return (
     <View style={{ flex: 1 }}>
         <View {...responder.panHandlers}
           style={{ flex: 1, backgroundColor: c.violet, overflow: "hidden", alignItems: "center", justifyContent: "center", padding: 28 }}>
-          <Image source={GRID} style={[StyleSheet.absoluteFill, { width: "100%", height: "100%" }]} />
+          <View style={StyleSheet.absoluteFill} pointerEvents="none">
+            <Image source={GRID} style={{ width: "100%", height: "100%" }} />
+            <Animated.Image source={LIGHT} style={[st.light, glow]} />
+            <Animated.View style={[st.tap, { borderColor: kind === "right" ? c.pink : c.yellow }, open]} />
+          </View>
           <Text style={[st.soft, { textAlign: "center", lineHeight: 20 }]} pointerEvents="none">
             Move with one finger · tap to click · two-finger tap to right-click · two fingers to scroll · tap, then touch again and move to drag
           </Text>
@@ -590,7 +729,7 @@ function DeviceCard({ d, tone, onSend }: { d: DeviceView; tone: Tone; onSend: ()
        d.trusted ? bar("Forget", forget, false) : null];
   return (
     <Block tone={on ? tone : null}>
-      <View style={st.device}>
+      <Part style={st.device}>
         <View style={{ flex: 1 }}>
           <Text style={[st.cap, !on && { color: c.text3 }]}>{osLabel(d.os)}</Text>
           <Text style={st.big}>{d.name}</Text>
@@ -600,9 +739,9 @@ function DeviceCard({ d, tone, onSend }: { d: DeviceView; tone: Tone; onSend: ()
             <Text style={[st.soft, { marginTop: 0, flexShrink: 1 }, !on && { color: c.text2 }]} numberOfLines={2}>{status}</Text>
           </View>
         </View>
-        <Image source={artOf(d.os)} resizeMode="contain" style={[st.deviceArt, !on && { opacity: 0.35 }]} />
-      </View>
-      {bars.some(Boolean) ? <View style={st.bars}>{bars}</View> : null}
+        <Art source={artOf(d.os)} lit={on} style={st.deviceArt} />
+      </Part>
+      {bars.some(Boolean) ? <Part key={on ? "on" : "off"} style={st.bars}>{bars}</Part> : null}
     </Block>
   );
 }
@@ -637,37 +776,37 @@ function Files({ snap, target, setTarget }: PageProps & { target: string | null;
             <Text style={[st.cap, !opts.length && { color: c.text3 }]}>Files</Text>
             <Text style={st.big}>{opts.length ? "Send to" : "No computer yet"}</Text>
           </View>
-          <Image source={ART.files} resizeMode="contain" style={[st.heroArt, !opts.length && { opacity: 0.35 }]} />
+          <Art source={ART.files} lit={!!opts.length} style={st.heroArt} />
         </View>
         {opts.length ? (
-          <>
+          <Part key="send">
             <Chips options={opts} value={chosen} onChange={setTarget} />
             <View style={{ marginTop: 16, alignItems: "flex-start" }}>
               <Button title="Choose files  →" kind="primary" onPress={pick} />
             </View>
             <Text style={[st.soft, { marginTop: 12 }]}>Or share from any app: Share › WinLink.</Text>
-          </>
-        ) : <Text style={st.sub}>Connect to a computer to send files.</Text>}
+          </Part>
+        ) : <Part key="none"><Text style={st.sub}>Connect to a computer to send files.</Text></Part>}
       </Block>
       <Section title="Transfers">
-        <View style={st.card}>
+        <Card>
           {snap.transfers.length ? snap.transfers.map((t, i) => <TransferRow key={t.key} t={t} first={i === 0} />)
-            : <Text style={st.sub}>No transfers yet.</Text>}
-        </View>
+            : <Part key="none"><Text style={st.sub}>No transfers yet.</Text></Part>}
+        </Card>
       </Section>
       <Section title="Received">
-        <View style={st.card}>
+        <Card>
           {snap.received.length ? snap.received.slice(0, 50).map((r, i) => (
-            <View key={r.uri} style={[st.listRow, i > 0 && st.sep]}>
+            <Part key={r.uri} style={[st.listRow, i > 0 && st.sep]}>
               <View style={{ flex: 1 }}>
                 <Text style={st.name} numberOfLines={1}>{r.name}</Text>
                 <Text style={st.sub}>from {r.from} · {human(r.size)} · {ago(r.at)}</Text>
               </View>
               <Button title="Open" kind="quiet" onPress={() => openReceived(r.uri)} />
               <Button title="Delete" kind="danger" onPress={() => controller.deleteReceived(r.uri)} />
-            </View>
-          )) : <Text style={st.sub}>Files your computers send appear here.</Text>}
-        </View>
+            </Part>
+          )) : <Part key="none"><Text style={st.sub}>Files your computers send appear here.</Text></Part>}
+        </Card>
       </Section>
     </View>
   );
@@ -687,17 +826,17 @@ function TransferRow({ t, first }: { t: TransferView; first: boolean }) {
     : t.state === "done" ? (t.dir === "in" ? "Saved" : "Sent") : t.state === "cancelled" ? (t.error === "cancelled" ? "Cancelled" : `Cancelled ${t.error?.replace("cancelled ", "") ?? ""}`)
     : `Failed${t.error ? `: ${t.error}` : ""}`;
   return (
-    <View style={[st.listRow, !first && st.sep, { alignItems: "flex-start" }]}>
+    <Part style={[st.listRow, !first && st.sep, { alignItems: "flex-start" }]}>
       <View style={{ flex: 1 }}>
         <Text style={st.name} numberOfLines={1}>{t.dir === "in" ? "↓ " : "↑ "}{t.name}</Text>
         <Text style={[st.sub, t.state === "failed" && { color: c.bad }, t.state === "done" && { color: c.good }]} numberOfLines={2}>
           {t.dir === "in" ? "from" : "to"} {t.peer}{t.files ? ` · ${t.files}` : ""} · {state}
         </Text>
-        {t.state === "active" ? <View style={st.bar}><View style={[st.barFill, { width: `${Math.max(2, t.frac * 100)}%` }]} /></View> : null}
+        {t.state === "active" ? <Part><Progress frac={t.frac} /></Part> : null}
       </View>
       {t.state === "active" ? <Button title="Cancel" kind="danger" onPress={() => controller.cancel(t.key)} />
         : <Button title="✕" kind="quiet" onPress={() => controller.dismiss(t.key)} />}
-    </View>
+    </Part>
   );
 }
 
@@ -707,7 +846,7 @@ function AutoClipCard({ a }: { a: AutoClipView }) {
   const cmd = `adb shell pm grant ${a.pkg} android.permission.READ_LOGS`;
   const ready = a.logs && a.overlay;
   return (
-    <View style={st.card}>
+    <Card>
       <View style={st.row}>
         <View style={{ flex: 1 }}>
           <Text style={st.name}>Send copies automatically</Text>
@@ -716,47 +855,47 @@ function AutoClipCard({ a }: { a: AutoClipView }) {
         <Toggle value={a.on} onChange={(v) => controller.setAutoClip(v)} />
       </View>
       {a.on && a.mode ? (
-        <View style={{ marginTop: 12 }}>
+        <Part key="mode" style={{ marginTop: 12 }}>
           <Chips options={[["auto", "Every copy"], ["bubble", "Ask with a button"]]} value={a.mode}
             onChange={(m) => controller.setAutoClipMode(m)} />
           <Text style={[st.hint, { marginTop: 6 }]}>
             {a.mode === "bubble" ? "After each copy, a “Send to PC” button shows at the bottom of the screen for a few seconds. Tap it to send; ignore it and nothing is sent."
               : "Each copy is sent as you make it, no tap needed."}
           </Text>
-        </View>
+        </Part>
       ) : null}
       {a.on && !a.logs ? (
-        <View style={{ marginTop: 12 }}>
+        <Part key="logs" style={{ marginTop: 12 }}>
           <Text style={st.sub}>1. Android only allows this with a permission you give once from a computer. Turn on USB debugging (Settings › Developer options), connect the phone, and run:</Text>
           <Text selectable style={[st.log, { marginTop: 6 }]}>{cmd}</Text>
           <View style={{ marginTop: 8, alignItems: "flex-start" }}>
             <Button title="Copy command" kind="quiet" onPress={() => void Clipboard.setStringAsync(cmd)} />
           </View>
           <Text style={[st.sub, { marginTop: 6 }]}>Then close WinLink fully and open it again. If Android asks whether WinLink may read the device logs, allow it.</Text>
-        </View>
+        </Part>
       ) : null}
       {a.on && !a.overlay ? (
-        <View style={{ marginTop: 12 }}>
+        <Part key="overlay" style={{ marginTop: 12 }}>
           <Text style={st.sub}>{a.logs ? "" : "2. "}Allow WinLink to display over other apps, so it can read each copy for a moment while you're in another app.</Text>
           <View style={{ marginTop: 8, alignItems: "flex-start" }}>
             <Button title="Allow" kind="primary" onPress={() => controller.openOverlaySettings()} />
           </View>
-        </View>
+        </Part>
       ) : null}
       {a.on && ready ? (
-        <Text style={[st.sub, { marginTop: 10, color: a.running ? c.text2 : c.warn }]}>
+        <Part key="state"><Text style={[st.sub, { marginTop: 10, color: a.running ? c.text2 : c.warn }]}>
           {a.running ? (a.mode === "bubble" ? "On. Copy something, then tap “Send to PC”." : "On. Copies go to your connected computers as you make them.")
             : a.refused ? "Android didn't allow WinLink to read its log. Turn the switch off and on, then tap Allow when Android asks."
             : a.paused ? "Starting… If Android asks whether WinLink may access the device logs, tap Allow."
             : "Waiting to start: open WinLink again."}
-        </Text>
+        </Text></Part>
       ) : null}
       {a.on ? (
-        <Text style={[st.hint, { marginTop: 10 }]}>
+        <Part key="about"><Text style={[st.hint, { marginTop: 10 }]}>
           The log permission lets WinLink read Android's system log, not just the clipboard. WinLink only looks for the line Android writes when something is copied, and sends nothing else. Turn this off or uninstall WinLink to take it back.
-        </Text>
+        </Text></Part>
       ) : null}
-    </View>
+    </Card>
   );
 }
 
@@ -766,10 +905,10 @@ function ClipboardPage({ snap }: PageProps) {
       <Title lead={`What you copy on a computer is ready to paste here${Platform.OS === "ios" ? " (while WinLink is open)" : ""}.`}>one clipboard</Title>
       <Block tone={snap.clipboard.enabled ? "green" : null} style={st.pad}>
         <View style={st.row}>
-          <Image source={ART.clipboard} resizeMode="contain" style={[st.heroArt, { marginRight: 14 }, !snap.clipboard.enabled && { opacity: 0.35 }]} />
+          <Art source={ART.clipboard} lit={snap.clipboard.enabled} style={[st.heroArt, { marginRight: 14 }]} />
           <View style={{ flex: 1 }}>
-            <Text style={[st.big, { marginTop: 0 }, snap.clipboard.enabled && { color: c.ink }]}>Share the clipboard</Text>
-            <Text style={[st.soft, snap.clipboard.enabled ? { color: c.ink } : { color: c.text2 }]}>Text and images, with every connected computer.</Text>
+            <Ink on={snap.clipboard.enabled} style={[st.big, { marginTop: 0 }]}>Share the clipboard</Ink>
+            <Ink on={snap.clipboard.enabled} off={c.text2} style={st.soft}>Text and images, with every connected computer.</Ink>
           </View>
           <Toggle value={snap.clipboard.enabled} onChange={(v) => controller.setClipboard(v)} />
         </View>
@@ -777,24 +916,24 @@ function ClipboardPage({ snap }: PageProps) {
           <Button title="Send clipboard now  →" kind={snap.clipboard.enabled ? "ink" : "primary"} onPress={() => void controller.sendClipboard()} />
         </View>
       </Block>
-      <Text style={[st.hint, { marginTop: 0, marginBottom: 12 }]}>
+      <Part><Text style={[st.hint, { marginTop: 0, marginBottom: 12 }]}>
         {Platform.OS === "android"
           ? "Faster: add the “Send clipboard” tile to Quick Settings, or use the button on WinLink's notification."
           : "Faster: make a Shortcut that opens winlink://send-clipboard, then set it on Settings › Accessibility › Touch › Back Tap. Double-tap the back of the phone after copying."}
-      </Text>
+      </Text></Part>
       {snap.autoClip ? <AutoClipCard a={snap.autoClip} /> : null}
       <Section title="History" right={snap.clipboard.history.length ? <Button title="Clear" kind="quiet" onPress={() => controller.clearClipHistory()} /> : undefined}>
-        <View style={st.card}>
+        <Card>
           {snap.clipboard.history.length ? snap.clipboard.history.map((h: ClipItem, i) => (
-            <View key={h.id} style={[st.listRow, i > 0 && st.sep]}>
+            <Part key={h.id} style={[st.listRow, i > 0 && st.sep]}>
               <View style={{ flex: 1 }}>
                 <Text style={st.body} numberOfLines={2}>{h.text}</Text>
                 <Text style={st.sub}>{h.dir === "in" ? "from" : "to"} {h.peer} · {ago(h.at)}</Text>
               </View>
               {h.text !== "Image" ? <Button title="Copy" kind="quiet" onPress={() => void controller.copyAgain(h)} /> : null}
-            </View>
-          )) : <Text style={st.sub}>Nothing yet.</Text>}
-        </View>
+            </Part>
+          )) : <Part key="none"><Text style={st.sub}>Nothing yet.</Text></Part>}
+        </Card>
       </Section>
     </View>
   );
@@ -802,14 +941,19 @@ function ClipboardPage({ snap }: PageProps) {
 
 // ---------------------------------------------------------------- sound
 const METER = [0.45, 0.7, 0.55, 0.9, 0.75, 1, 0.85, 1, 0.7, 0.95, 0.6, 0.8, 0.5, 0.65, 0.4];      // the bars' share of the loudness
+function Meter() {                                 // bars that move like a crowd, drawn without redrawing the page
+  const level = useSharedValue(0);
+  useEffect(() => {
+    const t = setInterval(() => { level.value = withTiming(controller.level(), { duration: 120 }); }, 120);
+    return () => clearInterval(t);
+  }, []);
+  return <View style={st.meter}>{METER.map((share, i) => <MeterBar key={i} level={level} share={share} />)}</View>;
+}
+function MeterBar({ level, share }: { level: SharedValue<number>; share: number }) {
+  return <Animated.View style={[st.meterBar, useAnimatedStyle(() => ({ transform: [{ scaleY: Math.max(0.06, Math.min(1, level.value * 1.5 * share)) }] }))]} />;
+}
 function Sound({ snap }: PageProps) {
   const s = snap.sound;
-  const [level, setLevel] = useState(0);
-  useEffect(() => {
-    if (!s.playingFrom) return;
-    const t = setInterval(() => setLevel(controller.level()), 120);
-    return () => clearInterval(t);
-  }, [s.playingFrom]);
   const opts = targetOptions(snap).filter(([id]) => id !== "all");
   return (
     <View>
@@ -817,21 +961,17 @@ function Sound({ snap }: PageProps) {
       <View>
         <Block tone={s.playingFrom ? "pink" : null} style={[st.pad, { marginBottom: 0 }]}>
           <View style={st.row}>
-            <Image source={ART.sound} resizeMode="contain" style={[st.heroArt, { marginRight: 14 }, !s.playingFrom && { opacity: 0.35 }]} />
+            <Art source={ART.sound} lit={!!s.playingFrom} style={[st.heroArt, { marginRight: 14 }]} />
             <View style={{ flex: 1 }}>
-              <Text style={[st.cap, { color: s.playingFrom ? "rgba(0,0,0,0.62)" : c.text3 }]}>Playing here</Text>
-              <Text style={[st.big, s.playingFrom && { color: c.ink }]}>{s.playingFrom || "Nothing playing"}</Text>
-              <Text style={[st.soft, s.playingFrom ? { color: c.ink } : { color: c.text2 }]}>{s.playingFrom ? s.playingInfo : "On a Mac or PC, turn on Share sound and choose this phone."}</Text>
+              <Ink on={!!s.playingFrom} off={c.text3} style={[st.cap, { opacity: 0.75 }]}>Playing here</Ink>
+              <Ink on={!!s.playingFrom} style={st.big}>{s.playingFrom || "Nothing playing"}</Ink>
+              <Ink on={!!s.playingFrom} off={c.text2} style={st.soft}>{s.playingFrom ? s.playingInfo : "On a Mac or PC, turn on Share sound and choose this phone."}</Ink>
             </View>
             {s.playingFrom ? <Button title="Stop" kind="ink" onPress={() => controller.stopPlayingHere()} /> : null}
           </View>
-          {s.playingFrom ? (
-            <View style={st.meter}>
-              {METER.map((w, i) => <View key={i} style={{ flex: 1, backgroundColor: c.ink, height: `${Math.round(Math.max(0.06, Math.min(1, level * 1.5 * w)) * 100)}%` }} />)}
-            </View>
-          ) : null}
+          {s.playingFrom ? <Part><Meter /></Part> : null}
         </Block>
-        <View style={st.card}>
+        <Card>
           <Text style={st.label}>Latency</Text>
           <Chips options={[["auto", "Auto"], ["lowest", "Lowest"], ["low", "Low"], ["balanced", "Balanced"], ["smooth", "Smooth"]]}
             value={s.latency} onChange={(v) => controller.setLatency(v)} />
@@ -842,11 +982,11 @@ function Sound({ snap }: PageProps) {
           <Text style={[st.label, { marginTop: 14 }]}>Volume</Text>
           <Chips options={[["0.25", "25%"], ["0.5", "50%"], ["0.75", "75%"], ["1", "100%"]]}
             value={String(s.volume)} onChange={(v) => { controller.setVolume(Number(v)); }} />
-        </View>
+        </Card>
       </View>
       {s.canShare ? (
         <Section title="Share this phone's sound">
-          <View style={st.card}>
+          <Card>
             <View style={st.row}>
               <View style={{ flex: 1 }}>
                 <Text style={st.name}>Share sound</Text>
@@ -857,13 +997,13 @@ function Sound({ snap }: PageProps) {
               <Toggle value={s.sharing} onChange={(v) => controller.setSharing(v)} />
             </View>
             {opts.length ? (
-              <>
+              <Part>
                 <Text style={[st.label, { marginTop: 12 }]}>Play on</Text>
                 <Chips options={opts} value={s.target} onChange={(v) => controller.setSoundTarget(v)} />
-              </>
+              </Part>
             ) : null}
-            <Text style={st.hint}>Some apps (Netflix, banking apps) don't allow their sound to be shared.</Text>
-          </View>
+            <Part><Text style={st.hint}>Some apps (Netflix, banking apps) don't allow their sound to be shared.</Text></Part>
+          </Card>
         </Section>
       ) : null}
     </View>
@@ -888,25 +1028,25 @@ function PrintersCard({ printers }: { printers: PrinterView[] }) {
   if (!printers.length) return null;
   return (
     <Section title="Printers">
-      <View style={st.card}>
+      <Card>
         {printers.map((p) => (
-          <View key={`${p.peer}/${p.name}`} style={[st.row, { marginBottom: 8 }]}>
+          <Part key={`${p.peer}/${p.name}`} style={[st.row, { marginBottom: 8 }]}>
             <View style={{ flex: 1 }}>
               <Text style={st.name}>{p.name}</Text>
               <Text style={st.sub}>On {p.peerName}{p.default ? " · its default printer" : ""}</Text>
             </View>
             <Button title="Print a file" onPress={() => void pick(p)} />
-          </View>
+          </Part>
         ))}
         {Platform.OS === "android" ? (
-          <>
+          <Part>
             <Text style={[st.hint, { color: c.text2 }]}>To print from any app, turn on WinLink in Android's printing settings. Then choose these printers in the app's Print screen.</Text>
             <View style={{ marginTop: 8, alignItems: "flex-start" }}>
               <Button title="Printing settings" kind="quiet" onPress={() => controller.openPrintSettings()} />
             </View>
-          </>
+          </Part>
         ) : null}
-      </View>
+      </Card>
     </Section>
   );
 }
@@ -921,21 +1061,21 @@ function UpdateCard({ u }: { u: UpdateView }) {
     : u.state === "failed" ? u.error
     : u.latest ? `Up to date (${u.current}).` : `This is WinLink ${u.current}.`;
   const buttons = !busy ? (
-    <View style={{ marginTop: 12, flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+    <Part key="buttons" style={{ marginTop: 12, flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
       {u.available && u.canInstall ? <Button title="Update now  →" kind="ink" onPress={() => void controller.updates.install()} /> : null}
       {u.available ? <Button title={u.canInstall ? "What's new" : "Release page  →"} kind={u.canInstall ? "inkQuiet" : "ink"} onPress={() => void Linking.openURL(u.url)} />
         : <Button title="Check now" disabled={u.state === "checking"} onPress={() => void controller.updates.check()} />}
-    </View>
+    </Part>
   ) : null;
-  const bar = u.state === "downloading" ? <View style={[st.bar, u.available && { backgroundColor: "rgba(0,0,0,0.18)" }]}><View style={[st.barFill, u.available && { backgroundColor: c.ink }, { width: `${Math.max(2, u.progress * 100)}%` }]} /></View> : null;
+  const bar = u.state === "downloading" ? <Part key="bar"><Progress frac={u.progress} back={u.available ? "rgba(0,0,0,0.18)" : undefined} fill={u.available ? c.ink : undefined} /></Part> : null;
   if (!u.available) {
     return (
-      <View style={st.card}>
+      <Card>
         <Text style={st.name}>New versions</Text>
         <Text style={[st.sub, u.state === "failed" && { color: c.bad }]}>{text}</Text>
         {bar}
         {buttons}
-      </View>
+      </Card>
     );
   }
   return (
@@ -958,17 +1098,17 @@ function Settings({ snap }: PageProps) {
     <View>
       <Title lead="This phone, and how WinLink runs on it.">settings</Title>
       <Section title="This phone">
-        <View style={st.card}>
+        <Card>
           <Text style={st.label}>Name on your computers</Text>
           <View style={[st.row, { gap: 8 }]}>
             <TextInput value={name} onChangeText={setName} style={st.input} maxLength={48} />
             <Button title="Save" disabled={!name.trim() || name === snap.me.name} onPress={() => controller.setName(name)} />
           </View>
-        </View>
+        </Card>
       </Section>
       {Platform.OS === "android" ? (
         <Section title="In the background">
-          <View style={st.card}>
+          <Card>
             <View style={st.row}>
               <View style={{ flex: 1 }}>
                 <Text style={st.name}>Stay connected</Text>
@@ -976,9 +1116,9 @@ function Settings({ snap }: PageProps) {
               </View>
               <Toggle value={snap.keepAlive} onChange={(v) => controller.setKeepAlive(v)} />
             </View>
-          </View>
+          </Card>
           {snap.background ? (
-            <View style={st.card}>
+            <Card>
               <View style={st.row}>
                 <View style={{ flex: 1 }}>
                   <Text style={st.name}>{snap.background.unrestricted ? "Allowed to run in the background" : "Android may pause WinLink"}</Text>
@@ -990,35 +1130,35 @@ function Settings({ snap }: PageProps) {
                 </View>
               </View>
               {!snap.background.unrestricted ? (
-                <View style={[st.row, { marginTop: 10 }]}>
+                <Part style={[st.row, { marginTop: 10 }]}>
                   <Button title="Allow" kind="primary" onPress={() => controller.allowBackground()} />
-                </View>
+                </Part>
               ) : null}
-            </View>
+            </Card>
           ) : null}
         </Section>
       ) : (
         <Section title="In the background">
-          <View style={st.card}>
+          <Card>
             <Text style={st.sub}>iPhones pause apps soon after you leave them. WinLink reconnects as soon as you open it, and sound keeps playing in the background.</Text>
-          </View>
+          </Card>
         </Section>
       )}
       {snap.update ? <Section title="Updates"><UpdateCard u={snap.update} /></Section> : null}
       <Section title="Privacy">
-        <View style={st.card}>
+        <Card>
           <Text style={st.sub}>Devices pair with a 4-digit code, prove they're paired on every connection, and encrypt everything between them. Pairing keys are kept in the phone's secure storage.</Text>
-        </View>
+        </Card>
       </Section>
       <Section title="Activity" right={<Button title={showLog ? "Hide" : "Show"} kind="quiet" onPress={() => setShowLog(!showLog)} />}>
         {showLog ? (
-          <View style={st.card}>
+          <Card>
             {controller.logs().slice(-80).map((l, i) => (
               <Text key={i} style={[st.log, l.level === "warn" && { color: c.warn }, l.level === "error" && { color: c.bad }]}>
                 {new Date(l.t).toLocaleTimeString([], { hour12: false })} {l.msg}
               </Text>
             ))}
-          </View>
+          </Card>
         ) : null}
       </Section>
     </View>
@@ -1034,8 +1174,8 @@ function ShareSheet({ snap }: PageProps) {
   const files = shareIntent.files ?? [];
   const text = shareIntent.text || shareIntent.webUrl || "";
   return (
-    <View style={st.sheetWrap}>
-      <View style={st.sheet}>
+    <Animated.View style={st.sheetWrap} entering={FadeIn.duration(180)} exiting={FadeOut.duration(180)}>
+      <Animated.View style={st.sheet} layout={GLIDE} entering={SlideInDown.duration(340).easing(SOFT)} exiting={SlideOutDown.duration(200)}>
         <Text style={st.big}>{files.length ? `Send ${files.length === 1 ? files[0].fileName : `${files.length} files`}` : "Send to your computer"}</Text>
         {!files.length && text ? <Text style={[st.body, { marginTop: 6 }]} numberOfLines={3}>{text}</Text> : null}
         {opts.length ? (
@@ -1058,8 +1198,8 @@ function ShareSheet({ snap }: PageProps) {
             }} />
           )}
         </View>
-      </View>
-    </View>
+      </Animated.View>
+    </Animated.View>
   );
 }
 
@@ -1080,9 +1220,9 @@ const st = StyleSheet.create({
   lead: { fontSize: 14, color: c.text2, marginTop: 5, marginBottom: 18, lineHeight: 20 },
   h2: { fontSize: 11, fontWeight: "700", letterSpacing: 1.7, textTransform: "uppercase", color: c.text3 },
   sectionHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 30, marginBottom: 6 },
-  card: { backgroundColor: c.card, padding: 15, marginBottom: 12, borderWidth: 1, borderColor: c.line },
-  block: { overflow: "hidden", marginBottom: 12 },
-  blockOff: { backgroundColor: c.card, borderWidth: 1, borderColor: c.line },
+  card: { backgroundColor: c.card, padding: 15, marginBottom: 12, borderWidth: 1, borderColor: c.line, overflow: "hidden" },
+  block: { overflow: "hidden", marginBottom: 12, backgroundColor: c.card, borderWidth: 1, borderColor: c.line },
+  fill: { position: "absolute", left: -1, right: -1, top: -1, bottom: -1, transformOrigin: "50% 100%" },
   grid: { position: "absolute", top: 0, right: 0, width: 420, height: 320 },
   pad: { padding: 17 },
   cap: { fontSize: 11, fontWeight: "700", letterSpacing: 1.5, textTransform: "uppercase", color: c.yellow },
@@ -1118,17 +1258,21 @@ const st = StyleSheet.create({
   knob: { width: 15, height: 15, backgroundColor: "#9A9A9A" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
   chip: { paddingHorizontal: 13, height: 34, borderWidth: 1, borderColor: "rgba(255,255,255,0.32)", justifyContent: "center", maxWidth: 230 },
-  chipOn: { backgroundColor: c.text, borderColor: c.text },
-  chipText: { fontSize: 13.5, color: c.text, fontWeight: "600" },
+  chipOn: { borderColor: "transparent" },
+  chipMark: { position: "absolute", left: 0, top: 0, height: 34, backgroundColor: c.text },
+  chipText: { fontSize: 13.5, fontWeight: "600" },
   input: { flex: 1, height: 42, borderWidth: 1, borderColor: c.edge, backgroundColor: c.bg, paddingHorizontal: 12, color: c.text, fontSize: 15, marginRight: 8 },
   bar: { height: 5, backgroundColor: c.edge, marginTop: 9, overflow: "hidden" },
-  barFill: { height: "100%", backgroundColor: c.yellow },
+  barFill: { height: "100%", width: "100%", transformOrigin: "0% 50%" },
   meter: { flexDirection: "row", alignItems: "flex-end", gap: 4, height: 46, marginTop: 16 },
+  meterBar: { flex: 1, height: "100%", backgroundColor: c.ink, transformOrigin: "50% 100%" },
+  light: { position: "absolute", left: 0, top: 0, width: 220, height: 220 },
+  tap: { position: "absolute", left: 0, top: 0, width: 72, height: 72, borderWidth: 3 },
   padKey: { flex: 1, height: 58, backgroundColor: c.raised, alignItems: "center", justifyContent: "center" },
   tabs: { flexDirection: "row", borderTopWidth: 1, borderTopColor: c.line, backgroundColor: c.bg, paddingBottom: Platform.OS === "android" ? 10 : 0 },
   tab: { flex: 1, alignItems: "center", paddingTop: 11, paddingBottom: 4, gap: 5 },
-  tabMark: { position: "absolute", top: -1, width: 30, height: 3, backgroundColor: c.yellow },
-  glow: { position: "absolute", top: 0, width: 76, height: 56 },
+  tabMark: { position: "absolute", left: 0, top: -1, width: 30, height: 3, backgroundColor: c.yellow },
+  glow: { position: "absolute", left: 0, top: 0, width: 76, height: 56 },
   tabIcon: { width: 23, height: 23 },
   tabText: { fontSize: 10.5, color: c.text3, fontWeight: "600" },
   badge: { position: "absolute", top: -5, right: -9, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: c.yellow, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },

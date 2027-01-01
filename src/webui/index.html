@@ -6,7 +6,9 @@
 <title>WinLink</title>
 <style>
 /* Black whatever theme the computer uses, with a few bold colours in flat blocks and one yellow for the
-   thing to press. Square corners; yellow buttons stand on a solid edge and sink into it when pressed. */
+   thing to press. Square corners; yellow buttons stand on a solid edge and sink into it when pressed.
+   Nothing jumps: whatever changes its size or place glides there (see "motion" in the script). */
+@property --c { syntax: "<color>"; inherits: true; initial-value: #0000; }      /* so a block's colour can fade to another */
 :root {
   --bg: #0e0e0e; --card: #161616; --raised: #242424; --hover: #1c1c1c;
   --text: #ffffff; --text-2: #a8a8a8; --text-3: #8b8b8b;
@@ -19,7 +21,8 @@
   --serif: ui-serif, "New York", "Iowan Old Style", Georgia, "Noto Serif", "DejaVu Serif", serif;
   --sans: "Avenir Next", "Segoe UI Variable Display", "Segoe UI", Cantarell, Ubuntu, system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
-  --spring: cubic-bezier(.3, 1.5, .5, 1);
+  --spring: cubic-bezier(.3, 1.5, .5, 1);      /* a little too far, then back */
+  --glide: cubic-bezier(.2, .85, .25, 1);      /* quick off, slow to stop */
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -36,33 +39,43 @@ input { font: inherit; color: inherit; }
 .hidden { display: none !important; }
 
 /* ---- layout: a rail of pages, a strip with this computer and what's going on, the page */
-.app { display: grid; grid-template-columns: 88px 1fr; height: 100vh; }
+.app { display: grid; grid-template-columns: 88px 1fr; height: 100vh; transition: grid-template-columns .35s var(--glide); }
 aside { border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 16px 0 10px; min-height: 0; overflow: hidden; }
 .logo { width: 40px; height: 40px; margin: 0 auto 12px; display: grid; place-items: center; flex: none; transition: transform .35s var(--spring); }
 .logo svg { width: 38px; height: 38px; stroke-width: 2.3; stroke-linecap: butt; }
 .logo .y { stroke: var(--yellow); } .logo .gap { stroke: var(--bg); stroke-width: 3.9; }       /* linked: each passes over the other once */
 .logo:hover { transform: rotate(-10deg) scale(1.08); }
-nav { display: flex; flex-direction: column; }
+nav { position: relative; display: flex; flex-direction: column; }
+nav::after { content: ""; position: absolute; left: 0; top: 0; width: 3px; height: var(--nh, 34px); background: var(--yellow);
+             transform: translateY(var(--ny, 13px)); transition: transform .5s var(--spring), height .3s; }      /* slides to the page's button */
 .nav { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 11px 2px 9px; color: var(--text-3);
-       font-size: 10.5px; line-height: 1.2; font-weight: 600; text-transform: lowercase; transition: color .15s, transform .12s; }
+       font-size: 10.5px; line-height: 1.2; font-weight: 600; text-transform: lowercase; transition: color .2s, transform .12s, padding .35s var(--glide); }
 .nav svg { width: 21px; height: 21px; stroke-width: 1.45; position: relative; }
-.nav .lbl { position: relative; }
+.nav .lbl { position: relative; max-height: 14px; transition: max-height .35s var(--glide), margin .35s var(--glide), opacity .2s; }
 .nav::before { content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity .3s;
                background: radial-gradient(ellipse 56% 58% at 50% 40%, rgba(255, 255, 255, .24), transparent 72%); }
-.nav::after { content: ""; position: absolute; left: 0; top: 13px; bottom: 13px; width: 3px; background: var(--yellow);
-              transform: scaleY(0); transition: transform .3s var(--spring); }
 .nav:hover, .nav.on { color: var(--text); }
-.nav.on::before { opacity: 1; } .nav.on::after { transform: none; }
+.nav.on::before { opacity: 1; }
+.nav.on svg { animation: nod .5s var(--spring); }
+.nav.on[data-go=settings] svg { animation: turn .8s var(--glide); }
+.nav.on[data-go=sound] svg path:last-child { animation: ring .55s ease-out 2; }
+.nav.on[data-go=controllers] svg { animation: wiggle .5s ease-in-out; }
+.nav.on[data-go=activity] svg path { stroke-dasharray: 52; animation: trace .8s ease-out; }
+@keyframes nod { from { transform: translateY(3px) scale(.82); } }
+@keyframes turn { from { transform: rotate(-150deg); } }
+@keyframes ring { from { opacity: 0; } }
+@keyframes wiggle { 20% { transform: rotate(-13deg); } 50% { transform: rotate(10deg); } 75% { transform: rotate(-5deg); } }
+@keyframes trace { from { stroke-dashoffset: 52; } }
 .nav:active { transform: scale(.94); }
 .nav:focus-visible { outline-offset: -3px; }
 .nav .count { position: absolute; top: 5px; left: calc(50% + 7px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
               font-size: 10px; font-weight: 800; display: grid; place-items: center; background: var(--yellow); color: var(--ink); }
-.nav .count.dot { min-width: 9px; width: 9px; height: 9px; padding: 0; animation: beat 1.4s ease-in-out infinite; }
+.nav .count.dot { min-width: 9px; width: 9px; height: 9px; padding: 0; } .nav .count.dot:not(.pop) { animation: beat 1.4s ease-in-out infinite; }
 @keyframes beat { 50% { transform: scale(1.35); } }
 
-main { overflow-y: auto; min-height: 0; }
+main { position: relative; overflow-y: scroll; overflow-anchor: none; min-height: 0; }      /* (always with its scroll bar's room: content doesn't shift sideways) */
 .top { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; gap: 14px; max-width: 880px; margin: 0 auto;
-       padding: 14px 30px 12px; background: linear-gradient(var(--bg) 82%, transparent); }
+       padding: 14px 30px 12px; background: linear-gradient(var(--bg) 82%, transparent); transition: padding .35s var(--glide); }
 .who { display: flex; align-items: center; gap: 11px; min-width: 0; text-align: left; }
 .avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--olive); display: grid; place-items: center;
           font: 500 17px/1 var(--serif); text-transform: uppercase; flex: none; }
@@ -78,15 +91,21 @@ main { overflow-y: auto; min-height: 0; }
 .coin { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: var(--c); color: var(--ink); }
 .coin svg { width: 11px; height: 11px; stroke-width: 2.3; }
 .stat.busy .coin { animation: beat 1.4s ease-in-out infinite; }
+.pill b { display: inline-block; font-weight: 700; }
 
-.page { display: none; max-width: 880px; margin: 0 auto; padding: 10px 30px 60px; }
+.page { display: none; max-width: 880px; margin: 0 auto; padding: 10px 30px 60px; transition: padding .35s var(--glide); }
+:where(.page > div, .card, .arrangewrap) { display: flow-root; }          /* (their contents' margins stay inside, also while something opens or closes) */
 .page.on { display: block; }
-/* the sections of a page slide in one after another (not re-run when their contents redraw) */
-.page.on > * { animation: rise .42s cubic-bezier(.2, .8, .2, 1) backwards; }
-.page.on > :nth-child(2) { animation-delay: .04s; } .page.on > :nth-child(3) { animation-delay: .08s; }
-.page.on > :nth-child(4) { animation-delay: .12s; } .page.on > :nth-child(5) { animation-delay: .16s; }
-.page.on > :nth-child(6) { animation-delay: .2s; }  .page.on > :nth-child(n+7) { animation-delay: .24s; }
-@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+/* the sections of a page come in one after another, from the side the page is on in the rail; the page left behind goes the other way */
+.page.on > * { animation: rise .5s var(--glide) backwards; animation-delay: .09s; }
+.page.on > :nth-child(2) { animation-delay: .12s; } .page.on > :nth-child(3) { animation-delay: .16s; }
+.page.on > :nth-child(4) { animation-delay: .2s; } .page.on > :nth-child(5) { animation-delay: .24s; }
+.page.on > :nth-child(6) { animation-delay: .28s; }  .page.on > :nth-child(n+7) { animation-delay: .32s; }
+@keyframes rise { from { opacity: 0; transform: translateY(calc(var(--dir, 1) * 18px)); } }
+.page.going { display: block; position: absolute; left: 0; right: 0; pointer-events: none; }
+/* what's new on a page: a row fades in while it opens, anything else pops in */
+.fresh { animation: fresh .34s ease-out backwards; } @keyframes fresh { from { opacity: 0; } }
+.pop { animation: pop .44s var(--spring) backwards; } @keyframes pop { from { opacity: 0; transform: scale(.8); } }
 .head { display: flex; align-items: flex-end; gap: 14px; margin: 6px 0 20px; }
 .head .grow { flex: 1; min-width: 0; }
 h1 { margin: 0; font: 500 33px/1.12 var(--serif); letter-spacing: -.01em; text-transform: lowercase; }
@@ -97,19 +116,20 @@ h2 .spacer { flex: 1; }
 .grow { flex: 1; min-width: 0; }
 
 /* ---- blocks: one flat colour, a faint grid, square corners */
-.block { position: relative; overflow: hidden; background: var(--c); color: var(--on, var(--text)); --grid: rgba(255, 255, 255, .11); transition: background .3s; }
+.block { position: relative; overflow: hidden; display: flow-root; color: var(--on, var(--text)); --grid: rgba(255, 255, 255, .11);
+         background: linear-gradient(var(--c), var(--c)) 0 100% / 100% 100% no-repeat var(--card); transition: --c .4s, background-size .65s var(--glide), color .4s, box-shadow .3s; }
 .block::before { content: ""; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(to right, var(--grid) 1px, transparent 1px) 0 0 / 30px 30px, linear-gradient(to bottom, var(--grid) 1px, transparent 1px) 0 0 / 30px 30px;
   -webkit-mask-image: linear-gradient(250deg, #000, transparent 62%); mask-image: linear-gradient(250deg, #000, transparent 62%); }
 .block > * { position: relative; }
 .block.lite { --on: var(--ink); --grid: rgba(0, 0, 0, .1); }
-.block.off { background: var(--card); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); --grid: rgba(255, 255, 255, .035); }
-.cap { font-size: 10.5px; line-height: 1.3; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; color: var(--yellow); }
+.block.off { background-size: 100% 0; color: var(--text); box-shadow: inset 0 0 0 1px var(--line); --grid: rgba(255, 255, 255, .035); }      /* it drains */
+.cap { font-size: 10.5px; line-height: 1.3; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; color: var(--yellow); transition: color .4s; }
 .lite .cap { color: rgba(0, 0, 0, .62); } .off .cap { color: var(--text-3); }
 .big { font-size: 21px; line-height: 1.2; font-weight: 700; letter-spacing: -.012em; margin-top: 5px; overflow-wrap: anywhere; }
 .soft { font-size: 13px; opacity: .84; margin-top: 5px; }
 .off .soft { color: var(--text-2); opacity: 1; }
-.art { width: auto; stroke: var(--ink); stroke-width: 1.1; overflow: visible; transition: transform .45s var(--spring); pointer-events: none; }
+.art { width: auto; stroke: var(--ink); stroke-width: 1.1; overflow: visible; transition: transform .45s var(--spring), opacity .45s, filter .45s; pointer-events: none; }
 .art .t { fill: #fff; } .art .l { fill: #d4d4d4; } .art .r { fill: #6d6d6d; }
 .art .y.t { fill: var(--yellow); } .art .y.l { fill: #ddd05a; } .art .y.r { fill: #a59b40; }
 .art .v.t { fill: #8d87f0; } .art .v.l { fill: var(--indigo); } .art .v.r { fill: #342f92; }
@@ -119,14 +139,16 @@ h2 .spacer { flex: 1; }
 
 /* ---- cards and rows */
 .card { background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+.row, .actions, .chips, .field, .batch, .file, .clip, .tray { position: relative; }          /* (what leaves one fades out where it was) */
 .row { display: flex; align-items: center; gap: 13px; padding: 13px 15px; min-height: 62px; flex-wrap: wrap; }
 .row > .grow { min-width: 180px; }
 .row + .row, .sep { border-top: 1px solid var(--line); }
 .name { font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
 .sub { color: var(--text-2); font-size: 12px; margin-top: 2px; }
 .sub.good { color: var(--good); } .sub.warn { color: var(--warn); } .sub.bad, .sub .bad { color: var(--bad); } .sub.strong { color: var(--text); }
-.icon { width: 36px; height: 36px; background: var(--raised); color: var(--text-2); display: grid; place-items: center; flex: none; transition: background .25s, color .25s; }
+.icon { width: 36px; height: 36px; background: var(--raised); color: var(--text-2); display: grid; place-items: center; flex: none; transition: background .35s, color .35s; }
 .icon.on { background: var(--c, var(--indigo)); color: var(--on, #fff); }
+.icon.on svg { animation: nod .5s var(--spring); }
 .note { color: var(--text-3); font-size: 12px; margin: 10px 2px 0; }
 .facts .row { min-height: 0; padding: 11px 15px; align-items: baseline; }
 .facts .k { width: 108px; flex: none; color: var(--text-3); font-size: 12.5px; }
@@ -180,15 +202,16 @@ h2 .spacer { flex: 1; }
 .switch input:checked + span::after { transform: translateX(18px); background: var(--ink); }
 .switch input:focus-visible + span { outline: 2px solid #fff; outline-offset: 2px; }
 
-.seg { display: inline-flex; flex-wrap: wrap; box-shadow: inset 0 0 0 1px var(--edge); }
-.seg button { height: 30px; padding: 0 13px; font-size: 12px; font-weight: 600; color: var(--text-2); transition: background .15s, color .15s; }
-.seg button:hover { color: var(--text); }
-.seg button.on { background: #fff; color: var(--ink); }
+.seg { position: relative; display: inline-flex; flex-wrap: wrap; box-shadow: inset 0 0 0 1px var(--edge); }
+.seg::before, .chips::before { content: ""; position: absolute; left: 0; top: 0; width: var(--mw, 0); height: 30px; background: #fff; transform: translate(var(--mx, 0), var(--my, 0));
+  transition: transform .42s var(--glide), width .42s var(--glide); }
+.seg.now::before, .chips.now::before, nav.now::after { transition: none !important; }
+.seg button, .chip { position: relative; height: 30px; padding: 0 13px; font-size: 12px; font-weight: 600; color: var(--text-2); transition: color .25s, box-shadow .25s; }
+.seg button:hover, .chip:hover { color: var(--text); }
 .chips { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
-.chip { height: 30px; padding: 0 13px; font-size: 12px; font-weight: 600; color: var(--text-2); box-shadow: inset 0 0 0 1px var(--edge); transition: background .15s, color .15s; }
-.chip:hover { color: var(--text); }
-.chip.on { background: #fff; color: var(--ink); box-shadow: none; }
-.block .chip { color: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .45); } .block .chip.on { background: #fff; color: var(--ink); }
+.chip { box-shadow: inset 0 0 0 1px var(--edge); }
+.block .chip { color: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .45); }
+.seg button.on, .chip.on, .block .chip.on { color: var(--ink); } .chip.on, .block .chip.on { box-shadow: inset 0 0 0 1px transparent; }
 .field { display: flex; align-items: center; gap: 12px; padding: 0 15px 14px 64px; flex-wrap: wrap; }
 .field > span { color: var(--text-3); font-size: 12px; min-width: 60px; }
 .hint { color: var(--text-3); font-size: 12px; padding: 0 15px 15px 64px; margin-top: -4px; }
@@ -199,22 +222,26 @@ h2 .spacer { flex: 1; }
 .pick > summary::-webkit-details-marker { display: none; }
 .pick > summary svg { width: 12px; height: 12px; transition: transform .15s; }
 .pick[open] > summary svg { transform: rotate(180deg); }
+.pick[open] > .pick-list { animation: unfold .26s var(--glide); transform-origin: 100% 0; } @keyframes unfold { from { opacity: 0; transform: translateY(-7px) scale(.96); } }
+.pick::details-content { opacity: 0; transition: opacity .16s, content-visibility .16s allow-discrete; } .pick[open]::details-content { opacity: 1; }
 .pick-list { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 250px; max-width: 340px; max-height: 280px; overflow: auto; padding: 5px;
              background: #1f1f1f; box-shadow: inset 0 0 0 1px var(--edge), 0 18px 40px rgba(0, 0, 0, .7); }
 .pick-item { display: flex; align-items: center; gap: 11px; padding: 9px 10px; cursor: pointer; }
 .pick-item:hover { background: var(--raised); }
 .pick-item input { position: absolute; opacity: 0; pointer-events: none; }
-.pick-item .tick { flex: none; width: 18px; height: 18px; box-shadow: inset 0 0 0 1.5px #777; display: grid; place-items: center; color: transparent; }
+.pick-item .tick { flex: none; width: 18px; height: 18px; box-shadow: inset 0 0 0 1.5px #777; display: grid; place-items: center; color: transparent; transition: background .15s, box-shadow .15s; }
 .pick-item .tick svg { width: 13px; height: 13px; }
-.pick-item input:checked + .tick { background: var(--yellow); box-shadow: none; color: var(--ink); }
+.pick-item input:checked + .tick { background: var(--yellow); box-shadow: none; color: var(--ink); } .pick-item input:checked + .tick path { stroke-dasharray: 14; animation: trace14 .28s ease-out; }
+@keyframes trace14 { from { stroke-dashoffset: 14; } }
 .pick-item input:focus-visible + .tick { outline: 2px solid #fff; outline-offset: 2px; }
 .pick-item .what { min-width: 0; }
 .pick-item .what div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .pick-item .what small { display: block; color: var(--text-2); font-size: 11.5px; }
 
 /* ---- devices */
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(252px, 1fr)); gap: 14px; }
-.dev { display: flex; flex-direction: column; min-height: 176px; transition: transform .2s var(--spring), box-shadow .2s, background .3s; }
+.grid { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(252px, 1fr)); gap: 14px; }
+.dev { display: flex; flex-direction: column; min-height: 176px; transition: --c .4s, background-size .65s var(--glide), color .4s, transform .25s var(--spring), box-shadow .25s; }
+.dev.pop { animation: arrive .55s var(--spring) backwards; } @keyframes arrive { from { opacity: 0; transform: translateY(18px) scale(.92); } }
 .dev:not(.off):hover { transform: translate(-3px, -3px); box-shadow: 1px 1px 0 var(--shade), 2px 2px 0 var(--shade), 3px 3px 0 var(--shade), 4px 4px 0 var(--shade), 5px 5px 0 var(--shade), 6px 6px 0 var(--shade); }
 .dev { --shade: color-mix(in srgb, var(--c) 45%, #000); }
 .dev:hover .art { transform: translateY(-4px); }
@@ -223,7 +250,7 @@ h2 .spacer { flex: 1; }
 .dev-body .soft { max-width: calc(100% - 92px); }
 .dev .art { position: absolute; right: 16px; bottom: 12px; height: 88px; }
 .dev.off .art { opacity: .38; filter: grayscale(1); }
-.dev-foot { display: flex; height: 40px; }
+.dev-foot { position: relative; display: flex; height: 40px; flex: none; }
 .go { flex: 1; display: flex; align-items: center; justify-content: center; gap: 9px; background: var(--yellow); color: var(--ink); font-size: 13px; font-weight: 700; transition: background .15s; }
 .go:hover { background: #fff59a; } .go svg.arrow { width: 21px; height: 10px; stroke-width: 1.8; transition: transform .2s; }
 .go:active { background: #dcd05a; }
@@ -242,23 +269,41 @@ h2 .spacer { flex: 1; }
 .strip .big { font-size: 17px; margin-top: 0; }
 
 .arrangewrap { padding: 0 15px 15px; }
-.arrange { position: relative; height: 260px; background: var(--violet); overflow: hidden; touch-action: none;
-  background-image: linear-gradient(to right, rgba(255, 255, 255, .1) 1px, transparent 1px), linear-gradient(to bottom, rgba(255, 255, 255, .1) 1px, transparent 1px); background-size: 30px 30px; }
-.tile { position: absolute; width: 114px; height: 70px; background: var(--ink); box-shadow: 0 0 0 1px rgba(255, 255, 255, .22);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: grab; user-select: none;
-  transition: left .25s cubic-bezier(.2, .8, .2, 1), top .25s cubic-bezier(.2, .8, .2, 1), opacity .15s; padding: 0 6px; text-align: center; }
-.tile svg { width: 18px; height: 18px; color: var(--text-2); }
+.tile { position: relative; width: 114px; height: 70px; background: var(--ink); box-shadow: 0 0 0 1px rgba(255, 255, 255, .22);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: grab; user-select: none; padding: 0 6px; text-align: center;
+  transition: background .35s, box-shadow .35s, opacity .25s; }
+.tile svg { width: 18px; height: 18px; color: var(--text-2); transition: color .35s; }
 .tile .nm { font-size: 12px; font-weight: 650; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tile .st { font-size: 10.5px; color: var(--text-2); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile .st { font-size: 10.5px; color: var(--text-2); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color .35s; }
 .tile.on .st, .tile.on svg { color: var(--good); }
+.tile.wait svg { animation: pulse 1.5s ease-in-out infinite; }
 .tile.bad { box-shadow: 0 0 0 2px var(--pink); } .tile.bad .st { color: var(--bad); }
 .tile.me { background: var(--yellow); color: var(--ink); box-shadow: none; cursor: default; } .tile.me svg, .tile.me .st { color: var(--ink); }
-.tile.lifted { opacity: .25; }
-.tile.ghost { position: fixed; z-index: 50; cursor: grabbing; transition: none; box-shadow: 0 0 0 1px #fff, 6px 6px 0 rgba(0, 0, 0, .5); pointer-events: none; }
-.slot { position: absolute; width: 114px; height: 70px; border: 1.5px dashed rgba(255, 255, 255, .5); }
-.slot.hot { border-color: var(--yellow); background: rgba(247, 235, 103, .2); }
+.tile::after { content: ""; position: absolute; inset: 0; box-shadow: 0 0 0 2px var(--good); opacity: 0; pointer-events: none; }
+.tile.on::after, .tile.ping::after { animation: ping 1s .1s ease-out; } @keyframes ping { 12% { opacity: 1; } to { opacity: 0; transform: scale(1.3, 1.5); } }      /* it's connected */
+.tile.pop, .fresh .tile { animation: tilein .5s var(--spring) backwards; } .fresh .tile { animation-delay: calc(.14s + var(--i, 0) * .08s); } @keyframes tilein { from { opacity: 0; scale: .5; } }
+.tile.landed { animation: landed .5s ease-out; } @keyframes landed { 0% { scale: 1.07; } 32% { scale: .94; } 66% { scale: 1.02; } }
+/* each thing in it sits at a grid spot (--x, --y); the middle, the number of rows and the scale are the box's (arrangeFit) */
+.arrange { position: relative; height: calc(var(--rows) * 84px * var(--k) + 16px); background: var(--violet); overflow: hidden; touch-action: none; transition: height .5s var(--glide);
+  background-image: linear-gradient(to right, rgba(255, 255, 255, .1) 1px, transparent 1px), linear-gradient(to bottom, rgba(255, 255, 255, .1) 1px, transparent 1px); background-size: 30px 30px; }
+.arrange > * { position: absolute; left: calc(50% + (var(--x) - var(--mx)) * 128px * var(--k)); top: calc(8px + (var(--y) - var(--my) + .5) * 84px * var(--k));
+  translate: -50% -50%; transform: scale(var(--k)); transition: left .5s var(--glide), top .5s var(--glide), transform .5s var(--glide), scale .25s var(--spring), background .35s, box-shadow .35s, border-color .2s, opacity .25s; }
+.arrange.now, .arrange.now > *, .arrange > .now, .tile.now { transition: none; }
+.tile.away { opacity: 0; transition: none; }          /* its ghost is still on the way */
+.link { width: 22px; height: 6px; background: rgba(255, 255, 255, .32); z-index: 1; }      /* an edge the pointer can cross */
+.link.v { rotate: 90deg; }
+.link.on { background: var(--yellow); box-shadow: 0 0 14px rgba(247, 235, 103, .55); }
+.link.pop, .fresh .link { animation: plug .5s .32s var(--glide) backwards; } .fresh .link { animation-delay: .6s; } @keyframes plug { from { scale: 0 1; opacity: 0; } }
+.cursor { width: 17px; height: 21px; z-index: 4; translate: none; }      /* the pointer, trying the way to a screen */
+.cursor svg { width: 100%; height: 100%; fill: #fff; stroke: #000; stroke-width: 1.3; display: block; }
+.slot { width: 114px; height: 70px; border: 1.5px dashed rgba(255, 255, 255, .5); transition: scale .22s var(--spring), background .15s, border-color .15s, opacity .2s; animation: slotin .36s var(--spring) backwards; animation-delay: calc(var(--i) * 20ms); } @keyframes slotin { from { opacity: 0; scale: .7; } }
+.slot.hot { border-color: var(--yellow); background: rgba(247, 235, 103, .2); scale: 1.05; }
+.slot.away { opacity: 0; scale: .8; }
+.tile.lifted { opacity: .2; }
+.tile.ghost { position: fixed; z-index: 50; cursor: grabbing; pointer-events: none; animation: none; translate: -50% -50%; transform: scale(var(--k, 1)); scale: 1.09; rotate: var(--tilt, 0deg);
+  box-shadow: 0 0 0 1px #fff, 10px 12px 0 rgba(0, 0, 0, .45); transition: scale .25s var(--spring), rotate .2s ease-out, box-shadow .25s; }
+.tile.ghost.flat { scale: 1; rotate: 0deg; box-shadow: 0 0 0 1px rgba(255, 255, 255, .22), 0 0 0 rgba(0, 0, 0, .45); }
 .tray { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; min-height: 86px; padding: 8px 2px 0; }
-.tray .tile { position: relative; }
 .arrangewrap .hint { padding: 0 2px; margin: 6px 0 0; }
 .kvm-notes { margin: 6px 0 0; } .kvm-notes p { margin: 2px 0; font-size: 12px; color: var(--bad); }
 
@@ -266,19 +311,29 @@ h2 .spacer { flex: 1; }
 .drop { display: flex; align-items: center; gap: 20px; padding: 22px 24px 20px; min-height: 178px; }
 .drop::after { content: ""; position: absolute; inset: 7px; border: 2px dashed transparent; pointer-events: none; transition: border-color .15s; }
 .drop.over::after { border-color: var(--yellow); }
-.drop.over .art { transform: translateY(-10px) scale(1.06); }
+.drop.over .art { transform: translateY(-4px) scale(1.06); }
+.sheet { transition: transform .5s var(--spring); }          /* the papers of the drawing fan out, and fly off when something is dropped */
+.drop:hover .sheet { transform: translateY(calc((1 - var(--i)) * 4px)); } .drop.over .sheet { transform: translateY(calc((1 - var(--i)) * 13px)); }
+.drop.sent .sheet { animation: off .9s var(--glide) backwards; animation-delay: calc((2 - var(--i)) * .08s); }
+@keyframes off { 45% { transform: translateY(-110px); opacity: 0; } 46% { transform: translateY(45px); opacity: 0; } }
 .drop .art { height: 136px; margin: 0 14px; }
 .drop .actions { margin-top: 15px; flex-wrap: wrap; }
 .sendto { display: flex; align-items: center; gap: 11px; margin-top: 14px; font-size: 12px; flex-wrap: wrap; }
 .batch { display: flex; align-items: center; gap: 13px; padding: 12px 15px; }
 .batch + .batch, .file + .file, .clip + .clip { border-top: 1px solid var(--line); }
 .dir { width: 28px; height: 28px; background: var(--raised); display: grid; place-items: center; flex: none; color: var(--text-2); }
+.dir { overflow: hidden; }
 .dir.in { background: var(--green); color: var(--ink); } .dir.out { background: var(--indigo); color: #fff; }
 .dir svg { width: 14px; height: 14px; stroke-width: 2; }
+.dir.busy svg { animation: climb 1.3s ease-in-out infinite; } .dir.in.busy svg { animation-direction: reverse; }      /* on its way */
+@keyframes climb { from { transform: translateY(15px); } 35%, 65% { transform: none; } to { transform: translateY(-15px); } }
+.dir.done path { stroke-dasharray: 24; animation: trace24 .45s .15s ease-out backwards; } @keyframes trace24 { from { stroke-dashoffset: 24; } }
 .batch .meta { display: flex; flex-wrap: wrap; gap: 0 7px; color: var(--text-2); font-size: 12px; margin-top: 2px; }
 .batch .meta .bad { color: var(--bad); } .batch .meta .good { color: var(--good); }
 .bar { height: 5px; background: var(--raised); margin-top: 8px; overflow: hidden; }
-.bar i { display: block; height: 100%; background: var(--yellow); transition: width .25s; }
+.bar i { position: relative; display: block; height: 100%; background: var(--yellow); overflow: hidden; transition: width .6s linear; }
+.bar i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .8), transparent); animation: shine 1.7s linear infinite; }
+@keyframes shine { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 .lite .bar { background: rgba(0, 0, 0, .14); } .lite .bar i { background: var(--ink); }
 .file { display: flex; align-items: center; gap: 13px; padding: 10px 15px; }
 .file .ext { width: 36px; height: 36px; background: var(--c, var(--raised)); color: var(--on, #fff); display: grid; place-items: center;
@@ -301,6 +356,7 @@ h2 .spacer { flex: 1; }
 .hero .art { height: 112px; margin: 0 6px; }
 .hero.off .art { opacity: .38; filter: grayscale(1); }
 .hero .grow { min-width: 200px; }
+.hero.hop .art { animation: hop .6s var(--glide); } @keyframes hop { 30% { transform: translateY(-9px) rotate(-2deg); } 60% { transform: translateY(2px); } }      /* something was copied */
 .hero .bad { color: var(--bad); } .hero.lite .bad { color: #6d1230; font-weight: 700; }
 
 /* ---- clipboard */
@@ -314,6 +370,7 @@ input[type=range] { -webkit-appearance: none; appearance: none; flex: 1; max-wid
 input[type=range]::-webkit-slider-runnable-track { height: 4px;
   background: linear-gradient(to right, var(--yellow) var(--v, 100%), var(--edge) var(--v, 100%)); }
 input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 18px; margin-top: -7px; background: #fff; }
+.meter.pop { transform-origin: 50% 100%; animation: meterin .5s var(--spring) backwards; } @keyframes meterin { from { transform: scaleY(0); } }
 .meter { display: flex; gap: 4px; align-items: flex-end; height: 74px; flex: none; }
 .meter i { width: 7px; height: 100%; background: var(--ink); transform: scaleY(.06); transform-origin: bottom; transition: transform .14s ease-out; }
 
@@ -323,7 +380,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px;
 .t-head .grow { min-width: 210px; }
 .t-prog { text-align: right; font-size: 12px; }
 .t-prog b { font-size: 15px; }
-.segs { display: flex; gap: 3px; margin-top: 6px; } .segs i { width: 9px; height: 5px; background: rgba(255, 255, 255, .2); transition: background .2s; } .segs i.on { background: var(--yellow); }
+.segs { display: flex; gap: 3px; margin-top: 6px; } .segs i { width: 9px; height: 5px; background: rgba(255, 255, 255, .2); transition: background .2s; } .segs i.on { background: var(--yellow); animation: nod .35s var(--spring); }
 .t-main { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(236px, 1fr); gap: 6px 24px; align-items: center; padding: 10px 0 18px; }
 .padsvg { width: 100%; height: auto; max-height: 330px; overflow: visible; stroke: none; }
 .padsvg .body { fill: #121212; stroke: rgba(255, 255, 255, .85); stroke-width: 1.6; }
@@ -338,7 +395,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px;
 .padsvg g.key { transform-box: fill-box; transform-origin: center; transition: transform .08s; } .padsvg g.key.on { transform: scale(1.13); }
 .shaking .padsvg { animation: shake .09s linear infinite; }
 @keyframes shake { 25% { transform: translate(-2px, 1px); } 50% { transform: translate(2px, -1px); } 75% { transform: translate(-1px, -2px); } }
-.t-dead .padsvg { opacity: .4; }
+.padsvg { transition: opacity .35s; } .t-dead .padsvg { opacity: .4; }
 .sticks { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .stick { display: grid; justify-items: center; text-align: center; font-size: 11px; }
 .stick svg { width: 100%; max-width: 124px; height: auto; stroke: none; }
@@ -350,9 +407,12 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px;
 .cell { position: relative; padding: 9px 2px 8px; text-align: center; box-shadow: inset -1px -1px 0 rgba(255, 255, 255, .1); transition: background .14s, color .14s; }
 .cell b { display: block; font-size: 12.5px; font-weight: 750; line-height: 1.25; } .cell span { font: 500 11px/1.3 var(--mono); opacity: .66; }
 .cell.tried::after { content: ""; position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; background: var(--green); }
+.cell.tried::after { animation: pop .3s var(--spring); }
+.t-all .cell { animation: wave .6s var(--glide) backwards; animation-delay: calc(var(--i) * 30ms); } @keyframes wave { 35% { transform: translateY(-7px); background: var(--green); } }      /* everything works */
 .cell.on { background: var(--yellow); color: var(--ink); transition: none; } .cell.on span { opacity: 1; } .cell.on::after { background: var(--ink); }
 .t-foot { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; padding: 11px 20px 12px; font-size: 12px; }
-.t-foot.done { background: var(--mint); color: var(--ink); font-weight: 650; font-size: 13px; animation: rise .4s var(--spring); }
+.t-foot.done { background: var(--mint); color: var(--ink); font-weight: 650; font-size: 13px; }
+.t-foot { transition: background .4s, color .4s; }
 .t-foot .grow { min-width: 200px; } .t-foot.done .btn { color: var(--ink); }
 
 /* ---- activity */
@@ -367,6 +427,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px;
 .log.info .lv { color: #9d98f5; } .log.warning .lv { color: var(--warn); } .log.error .lv, .log.critical .lv { color: var(--bad); }
 .log.warning { background: rgba(247, 235, 103, .07); } .log.error, .log.critical { background: rgba(213, 129, 152, .13); }
 .log .m { white-space: pre-wrap; word-break: break-word; }
+.log.new { animation: logline .35s var(--glide); } @keyframes logline { from { opacity: 0; transform: translateX(-10px); } }
 
 .toast { position: fixed; left: calc(50% + 44px); bottom: 22px; transform: translate(-50%, 18px); opacity: 0; pointer-events: none;
          max-width: min(560px, calc(100% - 180px)); padding: 12px 17px; background: var(--mint); color: var(--ink); font-size: 13px; font-weight: 650;
@@ -376,7 +437,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px;
 /* ---- any window size: medium -> a slimmer rail; small -> the pages along the bottom */
 @media (max-width: 760px) {
   .app { grid-template-columns: 62px 1fr; }
-  .nav { padding: 13px 2px; } .nav .lbl { display: none; }
+  .nav { padding: 13px 2px; } .nav .lbl { max-height: 0; margin-top: -5px; opacity: 0; }
   .top { padding: 12px 18px 10px; } .page { padding: 8px 18px 44px; }
   .t-main { grid-template-columns: 1fr; } .cells { grid-template-columns: repeat(4, 1fr); }
   .toast { left: calc(50% + 31px); }
@@ -386,8 +447,8 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px;
   aside { order: 2; padding: 0; border-right: 0; border-top: 1px solid var(--line); }
   .logo { display: none; }
   nav { flex-direction: row; }
-  .nav { flex: 1; min-width: 0; padding: 9px 0 8px; gap: 4px; font-size: 9px; } .nav .lbl { display: block; } .nav svg { width: 19px; height: 19px; }
-  .nav::after { left: 22%; right: 22%; top: 0; bottom: auto; width: auto; height: 3px; transform: scaleX(0); }
+  .nav { flex: 1; min-width: 0; padding: 9px 0 8px; gap: 4px; font-size: 9px; } .nav .lbl { max-height: 12px; margin-top: 0; opacity: 1; } .nav svg { width: 19px; height: 19px; }
+  nav::after { width: var(--nw, 30px); height: 3px; transform: translateX(var(--nx, 0)); transition: transform .5s var(--spring), width .3s; }
   main { order: 1; }
   .top { padding: 12px 14px 10px; } .who-text { display: none; } .page { padding: 4px 14px 32px; }
   h1 { font-size: 28px; }
@@ -528,6 +589,7 @@ const I = {
   play: '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg>',
   pause: '<svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg>',
   swap: '<svg viewBox="0 0 24 24"><path d="M8 19V5m0 0L4 9m4-4 4 4M16 5v14m0 0 4-4m-4 4-4-4"/></svg>',
+  tick: '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.8 4.8L19.5 7.5"/></svg>',
 };
 I.controllers = I.gamepad;
 const ARROW = '<svg class="arrow" viewBox="0 0 20 10"><path d="M1 5h17M14 1l4 4-4 4"/></svg>';
@@ -551,8 +613,8 @@ const ART = {
     + side("l", [0, 2, 4], [64, 2, 4], [64, -10, 46], [0, -10, 46]) + side("f0", [3.5, 1, 7.5], [60.5, 1, 7.5], [60.5, -9, 42.5], [3.5, -9, 42.5])
     + side("f1 n", [10, -3, 21.5], [34, -3, 21.5], [34, -7.6, 37.5], [10, -7.6, 37.5]) + box(0, 0, 0, 64, 44, 4)
     + on("t", 0, 0, 4, `<rect class="f0" x="7" y="9" width="50" height="17"/><rect class="o" x="23" y="30" width="18" height="9"/>`)),
-  files: art("-63 -31 114 96", box(0, 0, 0, 56, 70, 3, "v") + box(5, 5, 18, 56, 70, 3, "y") + box(10, 10, 36, 56, 70, 3)
-    + on("t", 10, 10, 39, `<rect class="f4 n" x="8" y="9" width="20" height="16"/><path d="M34 11h15M34 17h15M34 23h9M8 34h41M8 41h41M8 48h41M8 55h24"/>`)),
+  files: art("-63 -31 114 96", [box(0, 0, 0, 56, 70, 3, "v"), box(5, 5, 18, 56, 70, 3, "y"), box(10, 10, 36, 56, 70, 3)
+    + on("t", 10, 10, 39, `<rect class="f4 n" x="8" y="9" width="20" height="16"/><path d="M34 11h15M34 17h15M34 23h9M8 34h41M8 41h41M8 48h41M8 55h24"/>`)].map((g, i) => `<g class="sheet" style="--i:${i}">${g}</g>`).join("")),
   clipboard: art("-22 -68 82 112", box(-8, -9, -6, 66, 24, 6, "k") + box(0, 0, 0, 50, 5, 66, "y")
     + on("l", 0, 5, 66, `<rect x="6" y="9" width="38" height="51" fill="#fff"/><path d="M12 22h26M12 29h26M12 36h16"/><rect class="f3 n" x="12" y="43" width="26" height="11"/><rect class="f0" x="15" y="4" width="20" height="10"/>`)),
   sound: art("-31 -72 69 112", box(0, 0, 0, 42, 34, 70, "k")
@@ -591,12 +653,262 @@ function shareMenu(list, act, allOn, extra) {
       <span class="what"><div>${esc(x.name)}</div>${extra(x) ? `<small>${extra(x)}</small>` : ""}</span></label>`).join("")}</div></details>`;
 }
 const seg = (act, options, current) => `<div class="seg">${options.map(([v, l]) => `<button class="${v === current ? "on" : ""}" data-act="${act}" data-v="${v}">${esc(l)}</button>`).join("")}</div>`;
+
+// ---------------------------------------------------------------- motion
+// Nothing on a page jumps. A redraw keeps every element that's still there (blend), so a switch, a bar or a colour
+// goes from how it was to how it is. And inside glide(), what's new opens up, what's gone closes, what got another
+// size or place makes its way there, and the rest of the page goes along. That's all on springs: when something
+// changes again half way, they just get a new goal and keep their speed.
+const stillness = matchMedia("(prefers-reduced-motion: reduce)");
+let still = false;                               // (for a screenshot)
+const calm = () => still || stillness.matches || document.hidden;
+/** One step of a spring: [place, speed]. z: 1 stops where it should, less goes past it first. */
+function spring(x, v, to, dt, w = 14, z = 1) {
+  for (let i = 0; i < 4; i++) { v += (-w * w * (x - to) - 2 * z * w * v) * dt / 4; x += v * dt / 4; }
+  return [x, v];
+}
+
+// ---- a redraw that keeps what's there. Each element remembers what it is among its neighbours and how it was drawn.
+const nameOf = (n) => n.nodeType !== 1 ? "text" : n.dataset.key || n.id
+  || (n.dataset.act ? `${n.dataset.act} ${n.dataset.v ?? n.dataset.id ?? n.dataset.path ?? ""}` : `${n.localName} ${n.classList[0] || ""}`);
+const looks = (n) => n.nodeType !== 1 ? n.data : Object.fromEntries([...n.attributes].map((a) => [a.name, a.value]));
+const parts = (n) => [...n.childNodes].filter((c) => c.nodeType === 1 || c.data.trim() || !c.data.includes("\n"));     // (not the line breaks in the code)
+const words = (t) => (t || "").split(/\s+/).filter(Boolean);
+const scrap = document.createElement("i").style;
+let change = null;                               // while glide() makes one: what came, and what left
+
+function adopt(n) {
+  n._is = nameOf(n); n._was = looks(n);
+  if (n.nodeType !== 1) return n;
+  const own = new Set(parts(n));
+  for (const c of [...n.childNodes]) own.has(c) ? adopt(c) : c.remove();
+  return n;
+}
+/** Make have's contents those of want. */
+function blend(have, want) {
+  const old = new Map();
+  for (const n of have.childNodes) if (n._is && !n._gone) old.has(n._is) ? old.get(n._is).push(n) : old.set(n._is, [n]);
+  const next = parts(want).map((w) => [w, old.get(nameOf(w))?.shift()]);
+  for (const n of [...old.values()].flat()) {
+    if (n.nodeType === 1 && change) { n._gone = true; change.left.push(n); } else n.remove();
+  }
+  let at = have.firstChild;
+  for (const [w, n] of next) {
+    while (at && (!at._is || at._gone)) at = at.nextSibling;
+    if (!n) { have.insertBefore(adopt(w), at); if (w.nodeType === 1) change?.came.push(w); continue; }
+    if (n === at) at = at.nextSibling; else have.insertBefore(n, at);
+    patch(n, w);
+  }
+}
+function patch(n, w) {                           // (only what's drawn differently than last time: the rest may be the page's own doing)
+  const was = n._was, now = n._was = looks(w);
+  if (n.nodeType !== 1) { if (now !== was) { n.data = now; reword(n.parentElement, was, now); } return; }
+  for (const k of new Set([...Object.keys(was), ...Object.keys(now)])) {
+    if (was[k] === now[k]) continue;
+    if (k === "class") {
+      const a = words(was.class), b = words(now.class);
+      n.classList.remove(...a.filter((c) => !b.includes(c)));
+      n.classList.add(...b.filter((c) => !a.includes(c)));
+    } else if (k === "style") {
+      scrap.cssText = was.style || "";
+      for (const q of [...scrap]) if (!w.style.getPropertyValue(q)) n.style.removeProperty(q);
+      for (const q of w.style) n.style.setProperty(q, w.style.getPropertyValue(q));
+    } else if (k in now) n.setAttribute(k, now[k]);
+    else n.removeAttribute(k);
+    if (k === "value" && n !== document.activeElement) n.value = now.value;
+  }
+  if (n.type === "checkbox" && !(performance.now() < n._till)) n.checked = "checked" in now;
+  if (!("data-js" in now)) blend(n, w);          // (data-js: other code draws its contents)
+}
+/** A text that says something else fades over, a count rolls up or down. (Not times and percentages ticking along.) */
+function reword(el, was, now) {
+  if (!change || !el) return;
+  const bare = (t) => t.replace(/[\d.,:%]+/g, "");
+  if ("roll" in el.dataset) el.animate([{transform: `translateY(${+now < +was ? -80 : 80}%)`, opacity: 0}, {transform: "none", opacity: 1}], {duration: 420, easing: "cubic-bezier(.2, .85, .25, 1)"});
+  else if (bare(was) !== bare(now)) el.animate([{opacity: .1}, {opacity: 1}], {duration: 340, easing: "ease-out"});
+}
 const last = {};
-function paint(id, html) {                 // true: it was redrawn
+function paint(id, html) {                       // true: it was redrawn
   if (last[id] === html) return false;
+  const el = $(id), t = document.createElement("template"), outer = change;
+  if (last[id] === undefined || !el.getClientRects().length) change = null;      // the first time, or not on the open page: simply there
   last[id] = html;
-  $(id).innerHTML = html;
+  t.innerHTML = html;
+  try { blend(el, t.content); } finally { change = outer; }
   return true;
+}
+function write(id, text) {                       // the same for a line of text
+  const el = $(id), was = el.textContent;
+  if (was === text) return;
+  el.textContent = text;
+  if (was && el.getClientRects().length) reword(el, was, text);
+}
+
+// ---- the springs. gap: how much room an element takes beyond its own height (below 0: it's still opening, above 0: still
+// closing); x and y: how far it is from its place.
+const moves = new Map();
+let ticking = 0, pace = 14, known = null, span = [0, 0];
+
+/** How high an element is, whatever an animation scales it to. */
+const highOf = (el, r) => Math.abs(r.height - (el.offsetHeight ?? r.height)) > 1 ? el.offsetHeight : r.height;
+/** Where everything on the open page is, counted from the top of the page (so scrolling makes no difference). */
+function look() {
+  const m = $("main"), r0 = m.getBoundingClientRect(), at = new Map();
+  for (const [sel, down] of [[".page.on, .page.on :not(svg *, .arrange *, [data-js] *)", m.scrollTop], [".stats, .stats :not(svg *)", 0]]) {
+    for (const el of m.querySelectorAll(sel)) {
+      const r = el.getBoundingClientRect();
+      if (r.width || r.height) at.set(el, {x: r.left - r0.left, y: r.top - r0.top + down, w: r.width, h: highOf(el, r)});
+    }
+  }
+  return at;
+}
+/** edge: how far down the visible part the change is (the element's end, when not given). Above that part, it's the page
+ *  that moves along instead, so that what you're looking at stays where it is. */
+function mover(el, edge = el.getBoundingClientRect().bottom - $("main").getBoundingClientRect().top) {
+  let m = moves.get(el);
+  if (m) return m;
+  const s = getComputedStyle(el), n = el.nextElementSibling;
+  const stacked = !/flex|grid/.test(getComputedStyle(el.parentNode).display);      // (there, margins that meet become one)
+  m = {gap: 0, x: 0, y: 0, v: 0, vx: 0, vy: 0, to: 0, shown: 0, mb: parseFloat(s.marginBottom) || 0, mt: stacked && n ? parseFloat(getComputedStyle(n).marginTop) || 0 : 0,
+       above: edge < 60 && !el.closest(".top")};
+  moves.set(el, m);
+  if (!ticking) { ticking = performance.now(); requestAnimationFrame(tick); }
+  return m;
+}
+function put(el, m) {
+  const unit = m.above ? 1 : devicePixelRatio || 1, gap = Math.round(m.gap * unit) / unit;
+  m.shown = gap;
+  el.style.marginBottom = gap ? `${(gap > 0 && m.mt ? m.mt : m.mb) + gap}px` : "";
+  el.style.clipPath = gap < 0 ? `inset(-12px -12px ${-gap}px)` : "";
+  el.style.translate = Math.abs(m.x) + Math.abs(m.y) > .05 ? `${m.x.toFixed(2)}px ${m.y.toFixed(2)}px` : "";
+}
+function tick(t) {
+  fit();                                         // (the window may have got another size since the last frame)
+  const dt = Math.min(.05, Math.max(0, (t - ticking) / 1000));
+  let down = 0;
+  for (const [el, m] of moves) {
+    const was = m.shown;
+    [m.gap, m.v] = spring(m.gap, m.v, m.to, dt, pace); [m.x, m.vx] = spring(m.x, m.vx, 0, dt, pace); [m.y, m.vy] = spring(m.y, m.vy, 0, dt, pace);
+    if (Math.abs(m.gap - m.to) < .4 && Math.hypot(m.x, m.y) < .3 && Math.hypot(m.v, m.vx, m.vy) < 14) { m.gap = m.to; m.x = m.y = 0; moves.delete(el); }
+    put(el, m);
+    if (m.above) down += m.shown - was;
+    if (el._gone && !moves.has(el)) el.remove();
+  }
+  if (down) $("main").scrollTop += down;
+  ticking = moves.size ? t : 0;
+  if (ticking) requestAnimationFrame(tick);
+  known = look();
+}
+function stop() {                                // everything is where it belongs, now
+  for (const [el, m] of moves) el._gone ? el.remove() : put(el, Object.assign(m, {gap: 0, x: 0, y: 0}));
+  moves.clear();
+}
+document.addEventListener("visibilitychange", () => document.hidden && stop());
+
+/** A page that gets shorter keeps its height for as long as you're scrolled down there, so that what you just clicked
+ *  stays under the pointer. Scrolling up gives the height back. */
+function hold(now) {
+  const m = $("main"), p = document.querySelector(".page.on"), h = m.scrollTop + m.clientHeight - p.offsetTop;
+  if (m.scrollTop <= 0) p.style.minHeight = "";
+  else if (now || parseFloat(p.style.minHeight) > h) p.style.minHeight = h + "px";
+}
+$("main").addEventListener("scroll", () => hold(false), {passive: true});
+
+/** Make a change to the page, and let it glide there instead of jumping. */
+function glide(make) {
+  if (change) return make();                     // part of a bigger one
+  hold(true);
+  if (calm()) { make(); known = look(); return mark(); }
+  const before = look(), mine = change = {came: [], left: []};
+  try { make(); } finally { change = null; settle(before, mine.came, mine.left); known = look(); mark(); }
+}
+/** before: what look() said. slack: after a change of the window's width, moves up to this are just that. */
+function settle(before, came, left, slack = 0) {
+  // What's new takes no room yet and what's gone still has all of its own, so nothing has moved so far. In a stack
+  // they open and close; in a line or a grid they pop in and fade out, and the others close the ranks.
+  const how = new Map([...came, ...left].map((el) => {
+    const s = getComputedStyle(el), host = el.parentNode, p = getComputedStyle(host), r = el.getBoundingClientRect(), m = moves.get(el), b = before.get(el), q = before.get(host);
+    return [el, {out: s.position === "absolute", host, free: p.position === "static", w: r.width, h: r.height, was: b && q && {x: b.x - q.x - host.clientLeft, y: b.y - q.y - host.clientTop, w: b.w, h: b.h},
+      room: highOf(el, r) + (parseFloat(s.marginTop) || 0) + (m ? m.mb : parseFloat(s.marginBottom) || 0),
+      loose: s.position === "absolute" || s.display.startsWith("inline") || p.display.includes("grid") || (p.display.includes("flex") && !p.flexDirection.startsWith("column"))}];
+  }));
+  for (const el of came) {
+    const h = how.get(el), c = h.loose ? "pop" : "fresh";
+    if (el._quiet) continue;
+    el.classList.add(c);
+    setTimeout(() => el.classList.remove(c), 1700);
+    if (!h.loose && h.room > 0) { const m = mover(el, el.getBoundingClientRect().top - $("main").getBoundingClientRect().top); m.gap = -h.room; put(el, m); }
+  }
+  for (const el of left) {
+    const h = how.get(el);
+    if (!h.w || !h.h || el._quiet) { el.remove(); moves.delete(el); continue; }
+    for (const x of [el, ...el.querySelectorAll("[id]")]) x.removeAttribute("id");
+    el.inert = true;
+    if (h.loose) {
+      if (!h.out) {                              // (out of the line, where it was)
+        if (!h.was) { el.remove(); continue; }
+        if (h.free) h.host.style.position = "relative";
+        Object.assign(el.style, {position: "absolute", left: h.was.x + "px", top: h.was.y + "px", width: h.was.w + "px", height: h.was.h + "px", margin: 0});
+      }
+      el.animate([{opacity: 1, scale: 1}, {opacity: 0, scale: .85}], {duration: 200, easing: "ease-in", fill: "forwards"});
+      setTimeout(() => { el.remove(); if (h.free && ![...h.host.children].some((c) => c._gone)) h.host.style.position = ""; }, 200);
+    } else {
+      mover(el).to = -h.room;
+      el.animate([{opacity: 1}, {opacity: 0}], {duration: 220, easing: "ease-out", fill: "forwards"});
+    }
+  }
+  // Whatever got another height by itself (a text that wraps, one more row of cards) makes up for it, the innermost first
+  for (const [el, b] of [...before].reverse()) {
+    if (el._gone || el.localName === "svg" || !el.isConnected) continue;
+    const r = el.getBoundingClientRect(), by = b.h - highOf(el, r);
+    if (Math.abs(by) <= (slack ? 10 : .5) || !(r.width || r.height) || getComputedStyle(el).display.startsWith("inline")) continue;
+    const m = mover(el, b.y + b.h - $("main").scrollTop);
+    m.gap += by;
+    put(el, m);
+  }
+  // Whatever is somewhere else comes from where it was. (Not counting what it's in: that takes it along.)
+  const after = look(), ways = new Map();
+  for (const [el, b] of before) {
+    const a = after.get(el), up = ways.get(el.parentNode) || [0, 0];
+    if (!a || el._gone) continue;
+    const way = [b.x - a.x, b.y - a.y], x = way[0] - up[0], y = way[1] - up[1];
+    if (Math.hypot(x, y) <= slack + .5 || getComputedStyle(el).display === "inline") { ways.set(el, up); continue; }
+    ways.set(el, way);
+    const m = mover(el);
+    m.x += x; m.y += y;
+    put(el, m);
+  }
+  const far = Math.max(0, ...[...moves.values()].map((m) => Math.max(Math.abs(m.gap - m.to), Math.hypot(m.x, m.y))));
+  pace = 15 - 4.5 * Math.min(1, far / 500);      // all at the same pace, and a long way takes a little longer
+}
+/** The window got another size: what wraps or moves to another row because of it glides too. Dragging its edge moves
+ *  the rest bit by bit anyway; when it's maximised in one go, everything glides. */
+function fit() {
+  const m = $("main"), w = m.clientWidth, h = m.clientHeight, by = Math.abs(w - span[0]), leap = by > 120, was = leap && known?.get($("arrange"))?.w;
+  if (!by && h === span[1]) return;
+  span = [w, h];
+  if (by) {
+    scaleTiles(!leap); mark(true);
+    if (known && !calm()) {
+      settle(known, [], [], leap ? 0 : by + 16);
+      const off = was ? (was - $("arrange").offsetWidth) / 2 : 0;        // (the screens count from its middle)
+      if (off) for (const t of $("arrange").children) t.animate([{translate: `calc(-50% + ${off}px) -50%`}, {translate: "-50% -50%"}], {duration: 650, easing: "cubic-bezier(.25, .6, .2, 1)"});
+    }
+  }
+  known = look();
+}
+/** Put the markers at what's chosen: the page in the rail, one of several. They slide there, or not. */
+function mark(atOnce, rail = atOnce) {
+  const at = (box, b, set) => {
+    if ((box.id === "nav" ? rail : atOnce) || !box.style.length) { box.classList.add("now"); setTimeout(() => box.classList.remove("now"), 60); }
+    for (const k in set) box.style.setProperty(k, b ? set[k] + "px" : "0px");
+  };
+  for (const box of document.querySelectorAll(".page.on .seg, .page.on .chips")) {
+    const b = [...box.children].find((c) => c.classList.contains("on") && !c._gone);
+    at(box, b, {"--mx": b?.offsetLeft, "--my": b?.offsetTop, "--mw": b?.offsetWidth});
+  }
+  const n = document.querySelector(".nav.on");
+  if (n) at($("nav"), n, {"--ny": n.offsetTop + 13, "--nh": n.offsetHeight - 26, "--nx": n.offsetLeft + n.offsetWidth * .22, "--nw": n.offsetWidth * .56});
 }
 function ago(ts) {
   if (!ts) return "";
@@ -615,26 +927,42 @@ const store = {   // remembering the last page is a nicety; some web views don't
 };
 let page = store.get("page") || "devices";
 function go(p) {
+  const old = document.querySelector(".page.on"), now = document.querySelector(`.page[data-page="${p}"]`), m = $("main"), order = PAGES.map(([id]) => id);
+  if (old === now) return void m.scrollTo({top: 0, behavior: calm() ? "auto" : "smooth"});
+  const dir = order.indexOf(p) < order.indexOf(page) ? -1 : 1;
   page = p; store.set("page", p);
-  document.querySelectorAll(".page").forEach((el) => el.classList.toggle("on", el.dataset.page === p));
+  stop();
+  now._back?.();                                 // (it was still on its way out)
+  if (old && !calm()) {                          // the page left behind fades where it was, the other way
+    old.style.top = old.offsetTop - m.scrollTop + "px";
+    old.classList.add("going");
+    const a = old.animate([{opacity: 1, transform: "none"}, {opacity: 0, transform: `translateY(${-dir * 18}px)`}], {duration: 120, easing: "ease-out", fill: "forwards"});
+    const timer = setTimeout(old._back = () => { clearTimeout(timer); a.cancel(); old.classList.remove("going"); old.style.top = ""; old._back = null; }, 120);
+  }
+  old?.classList.remove("on");
+  now.style.minHeight = "";
+  now.style.setProperty("--dir", dir);
+  now.classList.add("on");
   document.querySelectorAll(".nav").forEach((el) => el.classList.toggle("on", el.dataset.go === p));
-  $("main").scrollTop = 0;
-  if (p === "activity") scrollLogs(true);
-  if (p === "devices") placeTiles();
+  m.scrollTop = 0;
+  if (p === "activity") scrollLogs();
+  if (p === "devices") scaleTiles();
   if (p === "controllers") autoTest(); else { picked = null; endTest(); }
+  known = look();
+  mark(true, false);
 }
 let badges = {};
 function paintNav() {
   paint("nav", PAGES.map(([id, label]) => {
     const b = badges[id];
-    return `<button class="nav ${id === page ? "on" : ""}" data-go="${id}" title="${label}">${I[id]}<span class="lbl">${label}</span>${b ? `<span class="count ${b === true ? "dot" : ""}">${b === true ? "" : b}</span>` : ""}</button>`;
+    return `<button class="nav ${id === page ? "on" : ""}" data-key="${id}" data-go="${id}" title="${label}">${I[id]}<span class="lbl">${label}</span>${b ? `<span class="count ${b === true ? "dot" : ""}" data-roll>${b === true ? "" : b}</span>` : ""}</button>`;
   }).join(""));
 }
 
 // ---- render
 let state = null;
-function render(s) {
-  state = s;
+function render(s) { state = s; glide(() => renderAll(s)); }
+function renderAll(s) {
   const connected = s.devices.filter((d) => d.state === "on").length;
   const active = s.files.batches.filter((b) => b.state === "active").length;
   const pads = s.shared ? s.shared.pads.length + s.shared.here.pads.length : 0;
@@ -642,9 +970,9 @@ function render(s) {
   $("me-name").textContent = s.me.name;
   $("me").textContent = `This ${thisOne()}${s.me.extra || ""}`;
   $("settings-sub").textContent = `This ${thisOne()} is “${s.me.name}” on your other devices.`;
-  $("devices-sub").textContent = connected ? `${connected === 1 ? "One is" : `${connected} are`} linked to this ${thisOne()} right now.`
-    : "Open WinLink on your other computers and phones: they show up here.";
-  const stat = (go, c, ic, n, label, busy) => `<button class="stat ${busy ? "busy" : ""}" data-go="${go}"><span class="pill"><span class="coin" style="--c:var(--${c})">${I[ic]}</span>${n}</span><small>${label}</small></button>`;
+  write("devices-sub", connected ? `${connected === 1 ? "One is" : `${connected} are`} linked to this ${thisOne()} right now.`
+    : "Open WinLink on your other computers and phones: they show up here.");
+  const stat = (go, c, ic, n, label, busy) => `<button class="stat ${busy ? "busy" : ""}" data-key="${go}" data-go="${go}"><span class="pill"><span class="coin" style="--c:var(--${c})">${I[ic]}</span><b data-roll>${n}</b></span><small>${label}</small></button>`;
   paint("stats", stat("devices", "yellow", "devices", connected, connected ? "connected" : "searching", !connected)
     + stat("files", "pink", "swap", active, active === 1 ? "transfer" : "transfers", active > 0)
     + stat("controllers", "green", "gamepad", pads, pads === 1 ? "controller" : "controllers"));
@@ -656,15 +984,17 @@ function render(s) {
 }
 
 // ---------------------------------------------------------------- keyboard and mouse (Deskflow)
-const CELL_W = 128, CELL_H = 84, TILE_W = 114, TILE_H = 70;
-let kvmDrag = null;            // the tile being dragged (the card isn't redrawn meanwhile)
+const CELL_W = 128, CELL_H = 84, TILE_W = 114;
+let kvmDrag = null;            // the screen being dragged (the card isn't redrawn meanwhile)
+let landing = null;            // ends the flight of one that was let go
+let kvmFit = {cols: 3}, kvmK = 1, kvmOn = null;
 
 function renderKvm(s) {
   const k = s.kvm;
   if (!k || kvmDrag) return;
-  let h;
+  let h, placed = [];
   if (!k.available) {
-    h = `<div class="row">${icon("keyboard")}
+    h = `<div class="row" data-key="get">${icon("keyboard")}
       <div class="grow"><div class="name">One keyboard and mouse for all your computers</div>
       <div class="sub">${k.outdated ? `This computer has Deskflow ${esc(k.outdated)}; WinLink needs ${esc(k.needs)} or newer. Update it, then come back.`
         : "Move the pointer off the edge of this screen and keep working on the next computer. Uses Deskflow (free, open source): install it on each computer and WinLink sets everything up."}</div></div>
@@ -672,19 +1002,20 @@ function renderKvm(s) {
   } else {
     const sub = k.role === "client" ? `Following ${esc(k.following)}'s keyboard and mouse${k.path ? ` · ${esc(k.path)}` : "."}`
       : k.share ? esc(k.status || "Drag your other computers next to this one.") : "Use it on your other computers: move the pointer off this screen's edge.";
-    h = `<div class="row">${icon("keyboard", k.share || k.role === "client", "violet")}
+    h = `<div class="row" data-key="share">${icon("keyboard", k.share || k.role === "client", "violet")}
       <div class="grow"><div class="name">Share this ${s.me.kind === "mac" ? "Mac" : "PC"}'s keyboard and mouse</div><div class="sub ${k.role === "client" ? "good" : ""}">${sub}</div>
       ${k.problem ? `<div class="sub bad">${esc(k.problem)}</div>` : ""}</div>${sw("kvm_share", k.share)}</div>`;
-    if (k.needs_accessibility && (k.share || k.role)) h += `<div class="row">${icon("keyboard", true, "pink")}
+    if (k.needs_accessibility && (k.share || k.role)) h += `<div class="row" data-key="permission">${icon("keyboard", true, "pink")}
       <div class="grow"><div class="name">macOS needs your permission</div><div class="sub bad">Turn WinLink on under Privacy &amp; Security › Accessibility so it can use the keyboard and mouse.</div></div>
       <button class="btn" data-act="kvm_accessibility">Open settings</button></div>`;
     if (k.share) {
-      const placed = k.computers.filter((c) => c.pos), waiting = k.computers.filter((c) => !c.pos);
+      placed = k.computers.filter((c) => c.pos);
+      const waiting = k.computers.filter((c) => !c.pos);
       // which screens the pointer can reach from this one (touching edges), so a stranded one shows at once
       const at = new Map(placed.map((c) => [c.pos.join(","), c])), seen = new Set(["0,0"]), todo = [[0, 0]];
       while (todo.length) {
         const [x, y] = todo.pop();
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        for (const [dx, dy] of AROUND) {
           const key = `${x + dx},${y + dy}`;
           if (at.has(key) && !seen.has(key)) { seen.add(key); todo.push([x + dx, y + dy]); }
         }
@@ -695,139 +1026,211 @@ function renderKvm(s) {
       const long = (c) => c.text && c.text.length > 18;
       const status = (c) => !c.pos ? "Drag to place" : c.reachable === false ? "Not touching" : c.on ? "Connected"
         : long(c) ? "Not available" : (c.text || "Waiting…");
-      const tile = (c) => `<div class="tile ${c.on && c.reachable !== false ? "on" : ""} ${c.reachable === false || long(c) ? "bad" : ""}" data-kvm="${attr(c.id)}" ${c.pos ? `data-x="${c.pos[0]}" data-y="${c.pos[1]}"` : ""} title="${attr(c.text || "")}">
+      const spot = ([x, y], i = 0) => `style="--x:${x};--y:${y};--i:${i}"`;
+      const tile = (c, i) => `<div class="tile ${c.on && c.reachable !== false ? "on" : ""} ${c.reachable === false || long(c) ? "bad" : c.pos && !c.on ? "wait" : ""}"
+        data-key="screen-${attr(c.id)}" data-kvm="${attr(c.id)}" ${c.pos ? spot(c.pos, i + 1) : ""} title="${attr(c.text || "")}">
         ${I[c.os] || I.windows}<span class="nm">${esc(c.name)}</span><span class="st">${esc(status(c))}</span></div>`;
-      const notes = k.computers.filter((c) => !c.on && long(c)).map((c) => `<p>${esc(c.text)}</p>`).join("");
-      h += `<div class="arrangewrap"><div class="arrange" id="arrange">
-          <div class="tile me" data-x="0" data-y="0" title="${attr(k.me.name)}">${I[k.me.os] || I.windows}<span class="nm">${esc(k.me.name)}</span><span class="st">This ${s.me.kind === "mac" ? "Mac" : "PC"}</span></div>
-          ${placed.map(tile).join("")}</div>
+      // the edges the pointer crosses: a plug between two screens that touch
+      const all = [{id: "me", pos: [0, 0], on: true, reachable: true}, ...placed].filter((c) => c.reachable);
+      const links = all.flatMap((a) => all.filter((b) => b.pos[0] - a.pos[0] + b.pos[1] - a.pos[1] === 1 && (b.pos[0] === a.pos[0] || b.pos[1] === a.pos[1]))
+        .map((b) => `<i class="link ${a.pos[0] === b.pos[0] ? "v" : ""} ${a.on && b.on ? "on" : ""}" data-key="link-${attr(a.id)}-${attr(b.id)}" ${spot([(a.pos[0] + b.pos[0]) / 2, (a.pos[1] + b.pos[1]) / 2])}></i>`)).join("");
+      const notes = k.computers.filter((c) => !c.on && long(c)).map((c) => `<p data-key="${attr(c.id)}">${esc(c.text)}</p>`).join("");
+      kvmFit = arrangeFit([[0, 0], ...placed.map((c) => c.pos)]);
+      kvmK = arrangeScale();
+      h += `<div class="arrangewrap"><div class="arrange" id="arrange" style="--mx:${kvmFit.mx};--my:${kvmFit.my};--rows:${kvmFit.rows};--k:${kvmK}">
+          <div class="tile me" data-key="screen-me" ${spot([0, 0])} title="${attr(k.me.name)}">${I[k.me.os] || I.windows}<span class="nm">${esc(k.me.name)}</span><span class="st">This ${s.me.kind === "mac" ? "Mac" : "PC"}</span></div>
+          ${placed.map(tile).join("")}${links}</div>
         ${notes ? `<div class="kvm-notes">${notes}</div>` : ""}
         <div class="tray" id="kvm-tray">${waiting.length ? waiting.map(tile).join("") : `<span class="sub">${k.computers.length ? "Drag a screen here to take it out." : "Connect another computer or an Android phone to place it here."}</span>`}</div>
         <p class="hint">Arrange the screens the way they stand on your desk. Screens that touch are linked: the pointer moves across their shared edge. An Android phone placed here is used with this mouse and keyboard too (turn on WinLink in the phone's Accessibility settings).</p></div>`;
       const mac = k.me.os === "mac";
-      h += `<div class="row"><div class="grow"><div class="name">Swap Ctrl and ⌘ between Mac and PC</div>
+      h += `<div class="row" data-key="swap"><div class="grow"><div class="name">Swap Ctrl and ⌘ between Mac and PC</div>
         <div class="sub">${mac ? "⌘C on this Mac is Ctrl+C on a PC (and Ctrl is the Windows key there)."
           : "Ctrl+C on this PC is ⌘C on a Mac (and the Windows key is Ctrl there)."} Off: every key stays as it is.</div></div>${sw("kvm_swap_keys", k.swap_keys)}</div>`;
     }
-    h += `<div class="row"><div class="grow"><div class="name">Let other computers control this one</div>
+    h += `<div class="row" data-key="allow"><div class="grow"><div class="name">Let other computers control this one</div>
       <div class="sub">When a paired computer shares its keyboard and mouse and places this one next to it.</div></div>${sw("kvm_allow", k.allow)}</div>`;
-    if (k.can_elevate) h += `<div class="row"><div class="grow"><div class="name">Work over admin windows</div>
+    if (k.can_elevate) h += `<div class="row" data-key="elevated"><div class="grow"><div class="name">Work over admin windows</div>
       <div class="sub">Keeps the keyboard and mouse working while Task Manager or another administrator window is in front. Windows asks for permission each time WinLink starts it. (The sign-in and UAC screens stay off-limits.)</div>
       ${k.elevated_problem ? `<div class="sub bad">${esc(k.elevated_problem)}</div>` : ""}</div>${sw("kvm_elevated", k.elevated)}</div>`;
   }
   paint("kvm", h);
-  placeTiles();
+  // a screen that just got connected: the pointer tries the way there
+  const on = new Set(placed.filter((c) => c.on && c.reachable).map((c) => c.id));
+  if (kvmOn) for (const id of on) if (!kvmOn.has(id)) setTimeout(trip, 350, id);
+  kvmOn = k.share ? on : null;
 }
 
-// Tiles sit on a grid; the arrangement is centred and the box grows with it (plus a free ring around).
-function arrangeBox() {
-  const box = $("arrange");
-  if (!box || !box.clientWidth) return null;      // on a hidden page: placed when the page is shown
-  const cells = [...box.querySelectorAll(".tile[data-x]")].map((t) => [+t.dataset.x, +t.dataset.y]);
-  const xs = cells.map((c) => c[0]), ys = cells.map((c) => c[1]);
-  const minX = Math.min(...xs) - 1, maxX = Math.max(...xs) + 1, minY = Math.min(...ys) - 1, maxY = Math.max(...ys) + 1;
-  // Shrink the whole arrangement to the window's width (never grow it): a narrow window cut screens off.
-  const k = Math.max(0.45, Math.min(1, (box.clientWidth - 12) / ((maxX - minX + 1) * CELL_W)));
-  const cw = CELL_W * k, ch = CELL_H * k;
-  box.style.height = (maxY - minY + 1) * ch + 16 + "px";
-  const ox = (box.clientWidth - (maxX - minX + 1) * cw) / 2 + (cw - TILE_W * k) / 2 - minX * cw;
-  const oy = 8 + (ch - TILE_H * k) / 2 - minY * ch;
-  return {box, ox, oy, k, cw, ch, minX, maxX, minY, maxY};
+// Screens sit on a grid around this computer's, with a free ring around them; the box is centred on them and grows
+// with them, and a window too narrow for them all makes them smaller.
+const AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+function arrangeFit(cells) {
+  const xs = cells.map((c) => c[0]), ys = cells.map((c) => c[1]), x0 = Math.min(...xs) - 1, x1 = Math.max(...xs) + 1, y0 = Math.min(...ys) - 1, y1 = Math.max(...ys) + 1;
+  return {mx: (x0 + x1) / 2, my: y0, cols: x1 - x0 + 1, rows: y1 - y0 + 1};
 }
-/** Where grid spot (x, y) goes in the arrangement, and at what size. */
-function putAt(el, g, x, y) {
-  el.style.left = g.ox + x * g.cw + "px";
-  el.style.top = g.oy + y * g.ch + "px";
-  el.style.transform = g.k < 1 ? `scale(${g.k})` : "";
-  el.style.transformOrigin = "top left";
+function arrangeScale() {
+  const w = $("kvm").clientWidth - 30;           // (not on the open page: as it was, until it is)
+  return w > 0 ? +Math.max(.45, Math.min(1, (w - 12) / (kvmFit.cols * CELL_W))).toFixed(4) : kvmK;
 }
-function placeTiles() {
-  const g = arrangeBox();
-  if (!g) return;
-  g.box.querySelectorAll(".tile[data-x]").forEach((t) => putAt(t, g, +t.dataset.x, +t.dataset.y));
+function scaleTiles(atOnce = true) {
+  const box = $("arrange"), k = arrangeScale();
+  if (!box || k === kvmK) return;
+  kvmK = k;
+  if (atOnce) { box.classList.add("now"); setTimeout(() => box.classList.remove("now"), 60); }
+  box.style.setProperty("--k", k);
 }
-window.addEventListener("resize", placeTiles);
-if (window.ResizeObserver) new ResizeObserver(() => placeTiles()).observe(document.body);
+const screenOf = (id) => [...document.querySelectorAll("#kvm .tile")].find((t) => t.dataset.key === `screen-${id}` && !t._gone);
+const placeOf = (el) => ["--x", "--y"].map((v) => +el.style.getPropertyValue(v));
 
-// Free spots next to the screens already placed (not counting the one being moved).
-function freeSpots(except) {
-  const taken = new Set(), spots = new Map();
-  document.querySelectorAll("#arrange .tile[data-x]").forEach((t) => { if (t.dataset.kvm !== except) taken.add(`${t.dataset.x},${t.dataset.y}`); });
-  taken.forEach((key) => {
+/** Free spots next to the screens already placed (not counting the one being moved), the closest to this one first. */
+function freeSpots(id) {
+  const taken = new Set(["0,0"]), spots = new Map();
+  for (const c of state.kvm.computers) if (c.pos && c.id !== id) taken.add(c.pos.join(","));
+  for (const key of taken) {
     const [x, y] = key.split(",").map(Number);
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const k2 = `${x + dx},${y + dy}`;
-      if (!taken.has(k2) && Math.abs(x + dx) <= 6 && Math.abs(y + dy) <= 6) spots.set(k2, [x + dx, y + dy]);
+    for (const [dx, dy] of AROUND) {
+      const to = [x + dx, y + dy];
+      if (!taken.has(to.join(",")) && Math.abs(to[0]) <= 6 && Math.abs(to[1]) <= 6) spots.set(to.join(","), to);
     }
-  });
-  return [...spots.values()];
+  }
+  return [...spots.values()].sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
 }
 
+// ---- moving a screen: it lifts off, the free spots show, it flies to where it's let go and clicks into place
 document.addEventListener("pointerdown", (e) => {
-  const t = e.target.closest(".tile[data-kvm]");
-  if (!t || e.button !== 0) return;
+  const t = e.target.closest("#kvm .tile[data-kvm]");
+  if (!t || e.button !== 0 || kvmDrag) return;
   e.preventDefault();
-  const r = t.getBoundingClientRect();
-  const ghost = t.cloneNode(true);
-  ghost.classList.add("ghost");
-  Object.assign(ghost.style, {left: r.left + "px", top: r.top + "px", transform: t.style.transform, transformOrigin: "top left"});
-  document.body.appendChild(ghost);
-  t.classList.add("lifted");
-  kvmDrag = {id: t.dataset.kvm, tile: t, ghost, dx: e.clientX - r.left, dy: e.clientY - r.top, spot: null};
-  // show where it can go
-  const g = arrangeBox();
-  if (g) for (const [x, y] of freeSpots(kvmDrag.id)) {
-    const slot = document.createElement("div");
-    slot.className = "slot";
-    slot.dataset.x = x; slot.dataset.y = y;
-    putAt(slot, g, x, y);
-    g.box.appendChild(slot);
-  }
+  landing?.();                                   // (still on its way somewhere: it's there now)
+  const r = t.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  kvmDrag = {id: t.dataset.kvm, tile: t, ghost: null, x, y, vx: 0, vy: 0, k: r.width / TILE_W, vk: 0, dx: e.clientX - x, dy: e.clientY - y, from: [e.clientX, e.clientY], at: performance.now(), spot: null};
 });
-document.addEventListener("pointermove", (e) => {
-  if (!kvmDrag) return;
-  kvmDrag.ghost.style.left = e.clientX - kvmDrag.dx + "px";
-  kvmDrag.ghost.style.top = e.clientY - kvmDrag.dy + "px";
-  // the nearest free spot under the tile's centre
-  const gr = kvmDrag.ghost.getBoundingClientRect();
-  const cx = e.clientX - kvmDrag.dx + gr.width / 2, cy = e.clientY - kvmDrag.dy + gr.height / 2;
-  let best = null, bestD = 1e9;
-  document.querySelectorAll("#arrange .slot").forEach((sl) => {
-    const r = sl.getBoundingClientRect(), d = Math.hypot(r.left + r.width / 2 - cx, r.top + r.height / 2 - cy);
-    sl.classList.remove("hot");
-    if (d < bestD) { bestD = d; best = sl; }
+function lift(d) {
+  const g = d.ghost = d.tile.cloneNode(true);
+  g.className = "tile ghost flat"; g.removeAttribute("style"); g.style.setProperty("--k", d.k);
+  document.body.appendChild(g);
+  carry(d);
+  requestAnimationFrame(() => d === kvmDrag && g.classList.remove("flat"));
+  d.tile.classList.add("lifted");
+  freeSpots(d.id).forEach(([x, y], i) => {
+    const slot = document.createElement("div");
+    slot.className = "slot"; slot.style.cssText = `--x:${x};--y:${y};--i:${i}`;
+    $("arrange")?.appendChild(slot);
   });
-  kvmDrag.spot = best && bestD < gr.width * 0.7 ? best : null;
-  if (kvmDrag.spot) kvmDrag.spot.classList.add("hot");
+}
+const carry = (d) => { d.ghost.style.left = d.x + "px"; d.ghost.style.top = d.y + "px"; };
+document.addEventListener("pointermove", (e) => {
+  const d = kvmDrag;
+  if (!d || (!d.ghost && Math.hypot(e.clientX - d.from[0], e.clientY - d.from[1]) < 4)) return;
+  if (!d.ghost) lift(d);
+  const x = e.clientX - d.dx, y = e.clientY - d.dy, now = performance.now(), dt = Math.max(.008, (now - d.at) / 1000), ease = Math.min(1, dt * 14);
+  d.vx += ((x - d.x) / dt - d.vx) * ease; d.vy += ((y - d.y) / dt - d.vy) * ease;
+  Object.assign(d, {x, y, at: now});
+  carry(d);
+  d.ghost.style.setProperty("--tilt", `${Math.max(-7, Math.min(7, d.vx / 130)).toFixed(1)}deg`);        // it leans into the movement
+  clearTimeout(d.rest); d.rest = setTimeout(() => { d.vx = d.vy = 0; d.ghost?.style.setProperty("--tilt", "0deg"); }, 70);
+  let best = null, near = TILE_W * .7 * kvmK;    // the nearest free spot
+  for (const sl of document.querySelectorAll("#arrange .slot")) {
+    const r = sl.getBoundingClientRect(), far = Math.hypot(r.left + r.width / 2 - x, r.top + r.height / 2 - y);
+    if (far < near) { near = far; best = sl; }
+  }
+  if (best !== d.spot) { d.spot?.classList.remove("hot"); best?.classList.add("hot"); d.spot = best; }
 });
 function endDrag(e) {
-  if (!kvmDrag) return;
   const d = kvmDrag;
+  if (!d) return;
   kvmDrag = null;
-  d.ghost.remove();
-  d.tile.classList.remove("lifted");
-  document.querySelectorAll("#arrange .slot").forEach((sl) => sl.remove());
-  const grid = {};
-  (state?.kvm?.computers || []).forEach((c) => { if (c.pos) grid[c.id] = c.pos; });
-  if (d.spot) grid[d.id] = [+d.spot.dataset.x, +d.spot.dataset.y];
-  else if ($("kvm-tray") && e && e.type === "pointerup") {
+  clearTimeout(d.rest);
+  const c = state?.kvm?.computers.find((x) => x.id === d.id), was = c?.pos;
+  if (!c) { d.ghost?.remove(); d.tile.classList.remove("lifted"); return; }
+  let to = was;                                  // (let go over no free spot: back to where it was)
+  if (!d.ghost) {
+    if (was || e.type !== "pointerup") return;
+    to = freeSpots(d.id)[0];                     // just a click on a screen that waits: to the nearest free spot
+    lift(d);
+  } else if (d.spot) to = placeOf(d.spot);
+  else if (e.type === "pointerup") {
     const r = $("arrange")?.getBoundingClientRect();
-    const inBox = r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-    if (inBox) { renderKvm(state); return; }         // dropped on no free spot: put it back
-    delete grid[d.id];                                // dropped outside (the tray): take it out
+    if (!(r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom)) to = null;      // let go outside: taken out
   }
-  const c = (state?.kvm?.computers || []).find((x) => x.id === d.id);
-  if (c) c.pos = grid[d.id] || null;                  // show it there straight away
-  last.kvm = null;
-  renderKvm(state);
-  api("kvm_grid", JSON.stringify(grid));
+  for (const sl of document.querySelectorAll("#arrange .slot")) { sl.classList.add("away"); setTimeout(() => sl.remove(), 220); }
+  d.tile.classList.remove("lifted");
+  const moved = String(was || "") !== String(to || "");
+  if (moved) {
+    d.tile._quiet = true;                        // (its ghost shows it meanwhile)
+    d.tile.classList.add("now");
+    c.pos = to;
+    glide(() => renderKvm(state));               // there straight away, without waiting for Python
+    screenOf(d.id)?.classList.remove("pop");     // (it flies there instead)
+    api("kvm_grid", JSON.stringify(Object.fromEntries(state.kvm.computers.filter((x) => x.pos).map((x) => [x.id, x.pos]))));
+  }
+  land(d, moved && to);
 }
 document.addEventListener("pointerup", endDrag);
 document.addEventListener("pointercancel", endDrag);
 
+/** The dragged screen flies from where it was let go, with the speed it had, to its tile, and becomes it. */
+function land(d, placed) {
+  let at = performance.now();
+  const ends = landing = (well) => {
+    if (landing === ends) landing = null;
+    d.ghost.remove(); d.over = true;
+    const tile = screenOf(d.id);
+    if (!tile) return;
+    tile._quiet = false;
+    tile.classList.add("now"); tile.classList.remove("away", "pop"); setTimeout(() => tile.classList.remove("now"), 60);
+    if (!well) return;
+    tile.classList.add("landed"); setTimeout(() => tile.classList.remove("landed"), 600);
+    if (!placed) return;
+    for (const o of document.querySelectorAll("#arrange .tile")) {        // the screens it touches feel it
+      const [ox, oy] = placeOf(o), [tx, ty] = placeOf(tile), dx = ox - tx, dy = oy - ty;
+      if (Math.abs(dx) + Math.abs(dy) === 1) o.animate([{translate: "-50% -50%"}, {translate: `calc(-50% + ${dx * 7}px) calc(-50% + ${dy * 7}px)`}, {translate: "-50% -50%"}], {duration: 380, easing: "ease-out"});
+    }
+    if (kvmOn?.has(d.id)) setTimeout(trip, 250, d.id);
+  };
+  d.ghost.classList.add("flat"); d.ghost.style.setProperty("--tilt", "0deg");
+  const step = (t) => {
+    if (d.over) return;
+    const tile = screenOf(d.id), r = tile?.getBoundingClientRect(), dt = Math.min(.034, Math.max(0, (t - at) / 1000));
+    if (!r?.width || calm()) return ends();
+    at = t;
+    tile.classList.add("away");
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    [d.x, d.vx] = spring(d.x, d.vx, x, dt, 19, .78); [d.y, d.vy] = spring(d.y, d.vy, y, dt, 19, .78); [d.k, d.vk] = spring(d.k, d.vk, r.width / TILE_W, dt, 19);
+    carry(d); d.ghost.style.setProperty("--k", d.k.toFixed(4));
+    if (Math.hypot(d.x - x, d.y - y) > .7 || Math.hypot(d.vx, d.vy) > 40) requestAnimationFrame(step); else ends(true);
+  };
+  step(at);
+}
+/** What placing a screen is for: the pointer goes from this one to it, across the edges they share. */
+function trip(id) {
+  const box = $("arrange"), goal = screenOf(id), here = screenOf("me");
+  if (!box || !goal || !here || calm() || kvmDrag || box.querySelector(".cursor")) return;
+  const open = new Map([...box.querySelectorAll(".tile")].filter((t) => !t._gone).map((t) => [placeOf(t).join(","), t])), ways = [[[0, 0]]], seen = new Set(["0,0"]);
+  let way = null;
+  while (ways.length && !way) {                  // the shortest way, screen by screen
+    const w = ways.shift(), [x, y] = w[w.length - 1];
+    if (open.get(`${x},${y}`) === goal) way = w;
+    else for (const [dx, dy] of AROUND) { const key = `${x + dx},${y + dy}`; if (open.has(key) && !seen.has(key)) { seen.add(key); ways.push([...w, [x + dx, y + dy]]); } }
+  }
+  if (!way || way.length < 2) return;
+  const c = document.createElement("div"), last = way.length - 1;
+  c.className = "cursor";
+  c.innerHTML = '<svg viewBox="0 0 17 21"><path d="M2 1.5v15l3.9-3.4 2.5 6 2.6-1.1-2.5-5.9H14z"/></svg>';
+  box.appendChild(c);
+  const to = ([x, y], i) => `translate(${(box.clientWidth / 2 + (x - kvmFit.mx) * CELL_W * kvmK + (i ? i === last ? 8 : 0 : -14)).toFixed(1)}px, ${(8 + (y - kvmFit.my + .5) * CELL_H * kvmK + (i ? 6 : 10)).toFixed(1)}px)`;
+  const ms = 420 + 430 * last;
+  c.style.cssText = `left:0;top:0;transform:${to(way[last], last)}`;
+  c.animate(way.map((p, i) => ({transform: to(p, i)})), {duration: ms, easing: "cubic-bezier(.55, 0, .2, 1)"});
+  c.animate([{opacity: 0}, {opacity: 1, offset: .2}, {opacity: 1}], {duration: ms});
+  setTimeout(() => { goal.classList.add("ping"); setTimeout(() => goal.classList.remove("ping"), 1200); }, ms - 60);
+  setTimeout(() => c.animate([{opacity: 1}, {opacity: 0}], {duration: 260, fill: "forwards"}), ms + 420);
+  setTimeout(() => c.remove(), ms + 680);
+}
+
 function renderDevices(s) {
   const asks = s.devices.filter((d) => d.state === "ask" || d.state === "wait");
-  paint("requests", asks.map((d) => `<div class="block lite ask" style="--c:var(--${d.repair ? "pink" : "yellow"})"><div class="ask-in">
+  paint("requests", asks.map((d) => `<div class="block lite ask" data-key="${attr(d.id)}" style="--c:var(--${d.repair ? "pink" : "yellow"})"><div class="ask-in">
       <div class="grow"><div class="cap">${d.state === "wait" ? "Waiting" : d.repair ? "Careful" : "New device"}</div><div class="big">${esc(d.name)}</div>
         <div class="soft">${d.state === "wait" ? `Waiting for ${esc(d.name)} to allow. It should show this code.`
           : d.repair ? "Wants to pair again. Only allow if you reinstalled WinLink on it."
@@ -837,7 +1240,7 @@ function renderDevices(s) {
         <button class="btn line" data-act="answer" data-id="${d.id}" data-v="0">Decline</button></div>` : ""}</div></div>`).join(""));
   const rest = s.devices.filter((d) => d.state !== "ask" && d.state !== "wait");
   if (!rest.length && !asks.length) {
-    paint("devices", `<div class="card empty">${ART.mac}<div class="name"><span class="pulse"></span>Looking for your other computers…</div>
+    paint("devices", `<div class="card empty" data-key="none">${ART.mac}<div class="name"><span class="pulse"></span>Looking for your other computers…</div>
       <div>Open WinLink on them. They'll appear here on the same Wi‑Fi, or anywhere once “Connect from anywhere” is on.</div></div>`);
   } else {
     paint("devices", `<div class="grid">${rest.map((d) => {
@@ -854,7 +1257,7 @@ function renderDevices(s) {
       }
       const kin = s.devices.filter((x) => x.os === d.os).map((x) => x.id).sort();
       const c = (TONES[d.os] || TONES.windows)[kin.indexOf(d.id) % 2], lite = LITE.includes(c);
-      return `<div class="block dev ${d.state === "on" ? (lite ? "lite" : "") : "off"}" style="--c:var(--${c})${lite ? ";--dot:var(--ink)" : ""}">
+      return `<div class="block dev ${d.state === "on" ? (lite ? "lite" : "") : "off"}" data-key="${attr(d.id)}" style="--c:var(--${c})${lite ? ";--dot:var(--ink)" : ""}">
         <div class="dev-body"><div class="cap">${KIND[d.os] || "Computer"}</div><div class="big">${esc(d.name)}</div><div class="soft">${sub}</div>${ART[d.os] || ART.windows}</div>
         ${foot ? `<div class="dev-foot">${foot}</div>` : ""}</div>`;
     }).join("")}</div>`);
@@ -875,8 +1278,8 @@ function renderFiles(s) {
   paint("sendto", f.targets.length > 1 ? `<span>Send to</span><div class="chips">${f.targets.map((t) =>
     `<button class="chip ${t.id === f.target ? "on" : ""}" data-act="set_file_target" data-id="${t.id}">${esc(t.name)}</button>`).join("")}</div>`
     : f.targets.length === 1 ? `<span>Sends to <b>${esc(f.targets[0].name)}</b></span>` : `<span>Connect a device to send files.</span>`);
-  paint("batches", f.batches.length ? f.batches.map((b) => `<div class="batch">
-      <span class="dir ${b.dir}">${b.dir === "in" ? I.down : I.up}</span>
+  paint("batches", f.batches.length ? f.batches.map((b) => `<div class="batch" data-key="${attr(b.key)}">
+      <span class="dir ${b.dir} ${b.state === "active" ? "busy" : b.state === "done" ? "done" : ""}" data-key="${b.state === "done" ? "done" : "going"}">${b.state === "done" ? I.tick : b.dir === "in" ? I.down : I.up}</span>
       <div class="grow"><div class="name">${esc(b.name)}</div>
         <div class="meta"><span>${b.dir === "in" ? "from" : "to"} ${esc(b.peer)}</span>${b.files ? `<span>· ${b.files}</span>` : ""}
           <span class="${b.state === "failed" ? "bad" : b.state === "done" ? "good" : ""}">· ${esc(b.status)}</span></div>
@@ -888,7 +1291,7 @@ function renderFiles(s) {
       </div></div>`).join("") : `<div class="empty small">No transfers yet.</div>`);
   const q = ($("file-search").value || "").toLowerCase();
   const rec = f.received.filter((r) => !q || r.name.toLowerCase().includes(q) || r.from.toLowerCase().includes(q));
-  paint("received", rec.length ? rec.map((r) => `<div class="file">
+  paint("received", rec.length ? rec.map((r) => `<div class="file" data-key="${attr(r.path)}">
       <span class="ext" ${EXT[extOf(r.name).toLowerCase()] ? tone(EXT[extOf(r.name).toLowerCase()]) : ""}>${esc(extOf(r.name))}</span>
       <div class="grow"><div class="name">${esc(r.name)}</div>
         <div class="sub">${r.from ? `from ${esc(r.from)} · ` : ""}${esc(r.size)} · ${ago(r.at)}${r.folder && r.folder !== "." ? ` · ${esc(r.folder)}` : ""}</div></div>
@@ -898,13 +1301,14 @@ function renderFiles(s) {
         <button class="iconbtn danger" title="Delete" data-act="file_delete" data-path="${attr(r.path)}">${I.trash}</button>
       </div></div>`).join("") : `<div class="empty small">${q ? "Nothing matches." : "Files you receive will be listed here."}</div>`);
   const cl = s.cleanup;
-  if (document.activeElement?.id !== "days") paint("cleanup", `<div class="row">${icon("trash", cl.enabled, "rust")}
+  paint("cleanup", `<div class="row">${icon("trash", cl.enabled, "rust")}
       <div class="grow"><div class="name">Auto-clean received files</div><div class="sub">${esc(cl.text)}</div></div>${sw("set_cleanup", cl.enabled)}</div>
     ${cl.enabled ? `<div class="field"><span>Keep for</span><div class="stepper">
       <button data-act="days_step" data-v="-1">−</button><input id="days" type="number" min="1" max="365" value="${cl.days}">
       <span class="unit">${cl.days === 1 ? "day" : "days"}</span><button data-act="days_step" data-v="1">+</button></div></div>` : ""}`);
 }
 
+let newest = null;
 function renderClipboard(s) {
   const c = s.clipboard;
   paint("clip-toggle", `<div class="block lite hero ${c.enabled ? "" : "off"}" style="--c:var(--green)">${ART.clipboard}
@@ -912,7 +1316,12 @@ function renderClipboard(s) {
       <div class="soft">Text, images and files copied here appear on your other computers, and theirs here. Files travel only when you paste them${s.me.kind === "mac" ? " (⌘V in Finder)" : ""}.</div>
       ${c.problem ? `<div class="soft bad">${esc(c.problem)}</div>` : ""}</div>
     ${sw("set_clipboard", c.enabled)}</div>`);
-  paint("clip-history", c.history.length ? c.history.map((h) => `<div class="clip">
+  if (newest !== null && c.history[0] && c.history[0].id !== newest) {        // something was copied: the drawing hops
+    const hero = $("clip-toggle").firstElementChild;
+    hero.classList.remove("hop"); void hero.offsetWidth; hero.classList.add("hop");
+  }
+  newest = c.history[0]?.id ?? 0;
+  paint("clip-history", c.history.length ? c.history.map((h) => `<div class="clip" data-key="${h.id}">
       <span class="dir ${h.dir}">${h.dir === "in" ? I.down : I.up}</span>
       <div class="grow"><div class="text ${h.kind === "image" ? "image" : ""}">${esc(h.preview) || "<i>empty</i>"}</div>
         <div class="sub">${h.dir === "in" ? "from" : "to"} ${esc(h.peer)} · ${ago(h.at)}</div></div>
@@ -925,16 +1334,16 @@ function renderSound(s) {
   const so = s.sound;
   let html = "";
   if (so.can_receive) {
-    html += `<div class="block lite hero ${so.recv.playing ? "" : "off"}" style="--c:var(--pink)">${so.recv.playing ? `<div class="meter" id="meter">${"<i></i>".repeat(14)}</div>` : ART.sound}
+    html += `<div class="block lite hero ${so.recv.playing ? "" : "off"}" style="--c:var(--pink)">${so.recv.playing ? `<div class="meter" id="meter" data-js>${"<i></i>".repeat(14)}</div>` : ART.sound}
         <div class="grow"><div class="cap">Playing here</div><div class="big">${so.recv.playing ? esc(so.recv.from || "Playing") : "Nothing playing"}</div><div class="soft">${esc(so.recv.text)}</div></div>
         ${so.recv.playing ? `<button class="btn ink" data-act="stop_playing">Stop</button>` : ""}</div>
-      <div class="card"><div class="field" style="padding-top:15px"><span>Latency</span>${seg("set_latency", so.latencies, so.latency)}</div>
+      <div class="card" data-key="play"><div class="field" style="padding-top:15px"><span>Latency</span>${seg("set_latency", so.latencies, so.latency)}</div>
       <div class="hint">${{auto: "As low as this network allows: starts around 40 ms on Wi‑Fi and only adds delay if sound breaks up.", lowest: "About 20 ms, for videos and games on good Wi‑Fi. May crackle on a busy network.",
         low: "About 50 ms. Lip-sync stays right for video.", balanced: "About 120 ms. A safe middle ground.", smooth: "About 300 ms. Never crackles, even on weak links; good for music."}[so.latency]} Changes apply instantly.</div>
       <div class="volume"><span style="min-width:60px">Volume</span><input type="range" id="volume" min="0" max="100" value="${Math.round(so.recv.volume * 100)}" style="--v:${Math.round(so.recv.volume * 100)}%"></div></div>`;
   }
   if (so.can_send) {
-    html += `<h2>Share this ${thisOne()}'s sound</h2><div class="card">
+    html += `<h2>Share this ${thisOne()}'s sound</h2><div class="card" data-key="share">
       <div class="row">${icon("sound", so.send.enabled, "pink")}
         <div class="grow"><div class="name">Share sound</div><div class="sub ${so.send.tone}">${esc(so.send.text)}</div></div>
         ${so.send.fix === "privacy" ? `<button class="btn primary" data-act="open_privacy">Open settings</button>` : ""}${sw("set_audio", so.send.enabled)}</div>
@@ -945,7 +1354,7 @@ function renderSound(s) {
         cd: "16-bit, half the data of lossless. Sounds the same to most ears.", saver: "16-bit mono at half the sample rate: an eighth of the data, for weak links."}[so.quality]}</div></div>`;
   }
   if (!so.can_send) html += `<p class="note">This computer can play sound from your other devices, but can't share its own.${so.send_hint ? ` ${esc(so.send_hint)}` : ""}</p>`;
-  if (document.activeElement?.id !== "volume") paint("sound", html);
+  paint("sound", html);
 }
 
 // ---------------------------------------------------------------- printers and game controllers (printing.py, gamepad.py)
@@ -955,17 +1364,17 @@ function renderShared(s) {
   const here = d.here;
   // printers
   let h = "";
-  if (d.print_pending) h += `<div class="row">${icon("printer", true, "yellow")}<div class="grow"><div class="name">Print ${esc(d.print_pending)}</div>
+  if (d.print_pending) h += `<div class="row" data-key="pending">${icon("printer", true, "yellow")}<div class="grow"><div class="name">Print ${esc(d.print_pending)}</div>
       <div class="sub strong">Pick a printer below.</div></div><button class="btn quiet" data-act="print_cancel">Cancel</button></div>`;
   for (const p of d.printers) {
-    h += `<div class="row">${icon("printer", true, "purple")}<div class="grow"><div class="name">${esc(p.name)}</div>
+    h += `<div class="row" data-key="${attr(p.peer)} ${attr(p.name)}">${icon("printer", true, "purple")}<div class="grow"><div class="name">${esc(p.name)}</div>
       <div class="sub">On ${esc(p.peer_name)}${p.default ? " · its default printer" : ""}</div></div>
       <button class="btn ${d.print_pending ? "primary" : ""}" data-act="print_choose" data-id="${attr(p.peer)}" data-v="${attr(p.name)}" ${d.print_status ? "disabled" : ""}>${d.print_pending ? "Print here" : "Print a file…"}</button></div>`;
   }
-  if (!d.printers.length) h += `<div class="row">${icon("printer")}<div class="grow"><div class="name">No printers from other computers</div>
+  if (!d.printers.length) h += `<div class="row" data-key="none">${icon("printer")}<div class="grow"><div class="name">No printers from other computers</div>
       <div class="sub">A computer with a printer shares it here once it's connected.${s.me.kind === "mac" ? " Then print from any app: in the print dialog, PDF › Print with WinLink." : " Print PDFs and pictures to it from here."}</div></div></div>`;
-  if (d.print_status) h += `<div class="row"><div class="grow"><div class="sub">${esc(d.print_status)}</div></div></div>`;
-  h += `<div class="row">${icon("printer", d.share_printers && here.printers.length, "purple")}<div class="grow"><div class="name">Share this computer's printers</div>
+  if (d.print_status) h += `<div class="row" data-key="status"><div class="grow"><div class="sub">${esc(d.print_status)}</div></div></div>`;
+  h += `<div class="row" data-key="share">${icon("printer", d.share_printers && here.printers.length, "purple")}<div class="grow"><div class="name">Share this computer's printers</div>
       <div class="sub">${here.printers.length > 1 ? (d.share_printers ? `${here.printers.filter((p) => p.shared).length} of ${here.printers.length} shared. Choose which your other computers and phones can print to.` : `${here.printers.length} printers.`)
         : here.printers.length ? esc(here.printers[0].name) + ". Your other computers and phones can print to it."
         : "This computer has no printers."}</div></div>${shareMenu(here.printers, "set_share_printer", d.share_printers,
@@ -980,19 +1389,19 @@ function renderShared(s) {
       : p.driver ? `<button class="btn primary" data-act="pad_driver">Install driver</button><button class="btn quiet" data-act="pad_use" data-id="${attr(p.peer)}" data-v="${attr(p.id)}">Use here</button>`
       : d.can_use_pads ? `<button class="btn primary" data-act="pad_use" data-id="${attr(p.peer)}" data-v="${attr(p.id)}">Use here${ARROW}</button>` : "";
     const sub = p.using ? `<i class="dot live" style="--dot:var(--good)"></i>${esc(p.status)}` : p.error ? `<span class="bad">${esc(p.error)}</span>` : `On ${esc(p.peer_name)}`;
-    h += `<div class="row">${icon("gamepad", p.using, "green")}<div class="grow"><div class="name">${esc(p.name)}</div>
+    h += `<div class="row" data-key="${attr(p.key)}">${icon("gamepad", p.using, "green")}<div class="grow"><div class="name">${esc(p.name)}</div>
       <div class="sub ${p.using ? "good" : ""}">${sub}</div></div><div class="actions">${testBtn(p.key)}${btn}</div></div>`;
   }
-  if (d.pads.length && !d.can_use_pads) h += `<div class="row"><div class="grow"><div class="sub">${esc(d.pads_why_not)}</div></div></div>`;
-  if (!d.pads.length) h += `<div class="row">${icon("gamepad")}<div class="grow"><div class="name">None right now</div>
+  if (d.pads.length && !d.can_use_pads) h += `<div class="row" data-key="why"><div class="grow"><div class="sub">${esc(d.pads_why_not)}</div></div></div>`;
+  if (!d.pads.length) h += `<div class="row" data-key="none">${icon("gamepad")}<div class="grow"><div class="name">None right now</div>
       <div class="sub">Connect a controller to another of your computers and use it on this one: games here see an Xbox controller.${d.can_use_pads ? "" : " " + esc(d.pads_why_not)}</div></div></div>`;
   paint("pads", h);
   $("pads-here-title").textContent = `On this ${thisOne()}`;
-  h = here.pads.map((p) => `<div class="row">${icon("gamepad", true, "indigo")}<div class="grow"><div class="name">${esc(p.name)}</div>
+  h = here.pads.map((p) => `<div class="row" data-key="${attr(p.key)}">${icon("gamepad", true, "indigo")}<div class="grow"><div class="name">${esc(p.name)}</div>
       <div class="sub ${p.used_by ? "good" : ""}">${p.used_by ? `<i class="dot live" style="--dot:var(--good)"></i>In use on ${esc(p.used_by)}`
         : !d.share_pads ? "Only used here: sharing is off" : p.shared ? "Your other computers can use it" : "Not shared"}</div></div>
       <div class="actions">${testBtn(p.key)}</div></div>`).join("");
-  h += `<div class="row">${icon("swap", d.share_pads && here.pads.length, "indigo")}<div class="grow"><div class="name">Share this computer's controllers</div>
+  h += `<div class="row" data-key="share">${icon("swap", d.share_pads && here.pads.length, "indigo")}<div class="grow"><div class="name">Share this computer's controllers</div>
       <div class="sub">${!here.can_read_pads ? "This computer can't read controllers."
         : here.pads.length > 1 ? (d.share_pads ? `${here.pads.filter((p) => p.shared).length} of ${here.pads.length} shared. Choose which your other computers can use.` : `${here.pads.length} controllers.`)
         : here.pads.length ? "Your other computers can then use it in their games." : "No controller connected to this computer."}</div></div>${shareMenu(here.pads, "set_share_pad", d.share_pads,
@@ -1013,7 +1422,7 @@ let tester = {key: null}, picked = null, asked = {key: null, at: 0}, shakes = 0;
 function freshTest(key) {
   cancelAnimationFrame(tester.frame);
   tester = {key, name: tester.key === key ? tester.name : "", tried: new Set(), reach: [0, 1].map(() => Array(SECTORS).fill(0)), still: [null, null],
-            s: tester.key === key ? tester.s : null, els: null, frame: 0};
+            s: tester.key === key ? tester.s : null, els: null, frame: 0, all: null};
 }
 /** The Controllers page shows a controller by itself: the one picked with its Test button, else the one used
  *  here from another computer, else this computer's first. It stops when the page isn't looked at. */
@@ -1041,7 +1450,7 @@ const PAD_ART = (() => {
   const trigger = (k, x) => `<g data-k="${k}"><path class="cap2" d="M${x} 38V16Q${x} 4 ${x + 12} 4H${x + 54}Q${x + 66} 4 ${x + 66} 16V38Z"/><rect class="fill" data-fill="${k}" x="${x + 2}" y="38" width="62" height="0"/><text x="${x + 33}" y="15">${k}</text></g>`;
   const stick = (k, i, x, y) => `<g data-k="${k}"><circle class="well" cx="${x}" cy="${y}" r="31"/><g data-knob="${i}"><circle class="knob" cx="${x}" cy="${y}" r="20"/><circle cx="${x}" cy="${y}" r="13" fill="none" stroke="rgba(0,0,0,.45)" stroke-width="1.5"/></g></g>`;
   const bar = (k, x, y, w, h) => key(k, "", `<rect class="cap2" x="${x}" y="${y}" width="${w}" height="${h}"/>`);
-  return `<svg class="padsvg" viewBox="14 0 442 294">${trigger("LT", 92)}${trigger("RT", 302)}
+  return `<svg class="padsvg" viewBox="14 0 442 294" data-js>${trigger("LT", 92)}${trigger("RT", 302)}
     <g data-k="LB"><rect class="cap2" x="80" y="43" width="104" height="24"/><text x="132" y="52">LB</text></g><g data-k="RB"><rect class="cap2" x="276" y="43" width="104" height="24"/><text x="328" y="52">RB</text></g>
     ${[9, 8, 7, 6, 5, 4, 3, 2, 1].map((i) => `<path class="deep" transform="translate(${i} ${i})" d="${PAD_BODY}"/>`).join("")}<path class="body" d="${PAD_BODY}"/>
     ${stick("L3", 0, 126, 122)}${stick("R3", 1, 281, 164)}
@@ -1070,14 +1479,14 @@ function renderTester(s) {
     const where = mine ? `On this ${thisOne()}` : `From ${esc(p?.peer_name || "another computer")}${using ? " · what games here get" : ""}`;
     const say = t.error ? `<span class="grow">${esc(t.error)}</span><button class="btn line" data-act="pad_test" data-v="${attr(t.key)}">Try again</button>`
       : !t.live ? `<span class="grow"><span class="pulse"></span>${mine ? "It's gone. Turn it on, or plug it in again." : "Connecting to it…"}</span>`
-      : `<span class="grow" id="t-say"></span><button class="btn quiet" id="t-again" data-act="pad_again">Start over</button>`;
+      : `<span class="grow" id="t-say" data-js></span><button class="btn quiet hidden" id="t-again" data-act="pad_again">Start over</button>`;
     html = `<div class="block tester ${t.live ? "" : "t-dead"}" style="--c:var(--violet)"><div class="t-in">
         <div class="t-head"><div class="grow"><div class="cap">${where}</div><div class="big">${esc(tester.name || "Controller")}</div></div>
-          <div class="t-prog"><b id="t-count">0</b> of ${CHECKS.length} tried<div class="segs" id="t-segs">${"<i></i>".repeat(CHECKS.length)}</div></div></div>
-        <div class="t-main">${PAD_ART}<div><div class="sticks">${stickView(0)}${stickView(1)}</div>
+          <div class="t-prog" data-js><b id="t-count">0</b> of ${CHECKS.length} tried<div class="segs" id="t-segs">${"<i></i>".repeat(CHECKS.length)}</div></div></div>
+        <div class="t-main">${PAD_ART}<div><div class="sticks" data-js>${stickView(0)}${stickView(1)}</div>
           ${t.rumble ? `<div class="vib"><div class="cap">Vibration</div><div class="actions"><button class="btn line" data-act="pad_shake" data-v="255,0">Strong</button>
             <button class="btn line" data-act="pad_shake" data-v="0,255">Light</button><button class="btn line" data-act="pad_shake" data-v="255,255">Both</button></div></div>` : ""}</div></div></div>
-      <div class="cells">${CELLS.map(([k, label, title]) => `<div class="cell" data-cell="${k}" title="${title || ""}"><b>${label}</b><span></span></div>`).join("")}</div>
+      <div class="cells" data-js>${CELLS.map(([k, label, title], i) => `<div class="cell" data-cell="${k}" style="--i:${i}" title="${title || ""}"><b>${label}</b><span></span></div>`).join("")}</div>
       <div class="t-foot" id="t-foot">${say}</div></div>${!mine && !using && t.live && d.can_use_pads ? `<p class="note">Only looking: games on this PC don't see it until you choose Use here below.</p>` : ""}`;
   }
   if (paint("tester", html) || (t && !tester.els)) {
@@ -1140,8 +1549,12 @@ function drawPad() {
   els.segs.forEach((e, i) => e.classList.toggle("on", i < n));
   if (say) {
     const all = n === CHECKS.length;
-    foot.classList.toggle("done", all);
-    say.textContent = all ? "Everything on it works: every button, both triggers and both sticks." : "Press every button, squeeze both triggers, and roll each stick around its edge.";
+    if (foot.classList.toggle("done", all) !== tester.all) {
+      tester.all = all;
+      $("tester").firstElementChild.classList.toggle("t-all", all);
+      say.textContent = all ? "Everything on it works: every button, both triggers and both sticks." : "Press every button, squeeze both triggers, and roll each stick around its edge.";
+      if (all) say.animate([{opacity: 0, transform: "translateY(9px)"}, {opacity: 1, transform: "none"}], {duration: 450, easing: "ease-out"});
+    }
     $("t-again").classList.toggle("hidden", !n);
   }
 }
@@ -1182,7 +1595,6 @@ function renderUpdate(s) {
     <div class="row">${icon("activity", u.auto, "green")}
       <div class="grow"><div class="name">Install updates automatically</div><div class="sub">When a new version is out, WinLink installs it and restarts by itself, but only while no sound is playing and no files are moving.</div></div>
       ${sw("set_auto_update", u.auto)}</div>`);
-  $("update-banner").classList.toggle("hidden", !(u.available || busy));
   paint("update-banner", u.available || busy ? `<div class="block lite strip" style="--c:var(--mint)"><div class="grow"><div class="big">A new version of WinLink</div>
       <div class="soft">${updateText(u)}</div>${bar}</div><div class="actions">${updateButtons(u, "ink")}</div></div>` : "");
 }
@@ -1190,7 +1602,7 @@ function renderUpdate(s) {
 function renderSettings(s) {
   $("mac-only").classList.toggle("hidden", !s.notch.available);
   paint("notch", `<div class="row">${icon("notch", s.notch.enabled, "indigo")}
-    <div class="grow"><div class="name">Drop files on the notch</div><div class="sub">Drag files or folders to the top of the screen and drop them on a device.</div></div>
+    <div class="grow"><div class="name">WinLink in the notch</div><div class="sub">Drag files or folders to the top of the screen and drop them on a device. Devices that want to pair, transfers and messages show there too.</div></div>
     ${sw("set_notch", s.notch.enabled)}</div>`);
   $("win-only").classList.toggle("hidden", !s.sendto?.available);
   if (s.sendto?.available) paint("sendto-menu", `<div class="row">${icon("files", s.sendto.enabled, "indigo")}
@@ -1227,9 +1639,9 @@ function renderSettings(s) {
 // ---- live log
 const logs = []; let logLevel = "all", logPaused = false, pendingLogs = [];
 const LV = {debug: 0, info: 1, warning: 2, error: 3, critical: 3};
-function logRow(l) {
+function logRow(l, isNew) {
   const t = new Date(l.t * 1000).toLocaleTimeString([], {hour12: false});
-  return `<div class="log ${l.level}"><span class="t">${t}</span><span class="lv">${l.level === "warning" ? "warn" : l.level}</span><span class="m">${esc(l.msg)}</span></div>`;
+  return `<div class="log ${l.level} ${isNew ? "new" : ""}"><span class="t">${t}</span><span class="lv">${l.level === "warning" ? "warn" : l.level}</span><span class="m">${esc(l.msg)}</span></div>`;
 }
 function shown(l) {
   const q = ($("log-search").value || "").toLowerCase();
@@ -1237,25 +1649,27 @@ function shown(l) {
 }
 function redrawLogs() {
   const box = $("logbox"), list = logs.filter(shown);
-  box.innerHTML = list.length ? list.map(logRow).join("") : `<div class="empty">${logs.length ? "Nothing matches." : "Nothing logged yet."}</div>`;
+  box.innerHTML = list.length ? list.map((l) => logRow(l)).join("") : `<div class="empty">${logs.length ? "Nothing matches." : "Nothing logged yet."}</div>`;
   $("log-count").textContent = `${list.length} of ${logs.length} lines${logPaused ? " · paused" : ""}`;
-  scrollLogs(true);
+  scrollLogs();
+  if (!calm() && page === "activity") box.animate([{opacity: .2}, {opacity: 1}], {duration: 280, easing: "ease-out"});
 }
-function scrollLogs(force) { const b = $("logbox"); if (force || b.scrollHeight - b.scrollTop - b.clientHeight < 60) b.scrollTop = b.scrollHeight; }
+function scrollLogs(softly) { const b = $("logbox"); b.scrollTo({top: b.scrollHeight, behavior: softly && !calm() ? "smooth" : "auto"}); }
 function addLogs(lines) {
   if (logPaused) { pendingLogs.push(...lines); $("log-count").textContent = `${pendingLogs.length} new lines waiting · paused`; return; }
   const box = $("logbox"), atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
   if (!logs.length) box.innerHTML = "";
   logs.push(...lines);
   if (logs.length > 1000) { logs.splice(0, logs.length - 1000); redrawLogs(); return; }
-  box.insertAdjacentHTML("beforeend", lines.filter(shown).map(logRow).join(""));
+  const few = lines.length < 9 && page === "activity";        // (a few at a time come in one by one)
+  box.insertAdjacentHTML("beforeend", lines.filter(shown).map((l) => logRow(l, few)).join(""));
   while (box.children.length > 1000) box.firstChild.remove();
   $("log-count").textContent = `${logs.filter(shown).length} of ${logs.length} lines`;
-  if (atBottom) scrollLogs(true);
+  if (atBottom) scrollLogs(few);
 }
 $("log-level").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
-  logLevel = b.dataset.lv; [...$("log-level").children].forEach((x) => x.classList.toggle("on", x === b)); redrawLogs();
+  logLevel = b.dataset.lv; [...$("log-level").children].forEach((x) => x.classList.toggle("on", x === b)); mark(); redrawLogs();
 });
 $("log-search").addEventListener("input", redrawLogs);
 $("log-pause").addEventListener("click", () => {
@@ -1273,12 +1687,14 @@ function level(x) {                       // how loud it is now (0..1): bars tha
 }
 let toastTimer;
 function toast(text, seconds = 5) {
-  const t = $("toast"); t.textContent = text; t.classList.add("show");
+  const t = $("toast");
+  if (t.classList.contains("show") && !calm()) t.animate([{scale: .94}, {scale: 1}], {duration: 320, easing: "cubic-bezier(.3, 1.5, .5, 1)"});
+  t.textContent = text; t.classList.add("show");
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), seconds * 1000);
 }
 
-// ---- talking to Python (pywebview); sample data in a plain browser
-const api = (name, ...args) => window.pywebview?.api?.[name]?.(...args);
+// ---- talking to Python (pywebview); in a plain browser, to sample.js
+const api = (name, ...args) => (window.pywebview?.api ?? window.sampleApi)?.[name]?.(...args);
 document.addEventListener("click", (e) => {
   const nav = e.target.closest("[data-go]"); if (nav) return go(nav.dataset.go);
   const sendBtn = e.target.closest("[data-go-files]"); if (sendBtn) { api("set_file_target", sendBtn.dataset.goFiles); return go("files"); }
@@ -1286,7 +1702,7 @@ document.addEventListener("click", (e) => {
   if (!el || el.tagName === "INPUT") return;
   const act = el.dataset.act;
   if (act === "pad_shake") return shake(el);
-  if (act === "pad_again") { freshTest(tester.key); last.tester = null; return renderTester(state); }
+  if (act === "pad_again") { freshTest(tester.key); return renderTester(state); }
   if (act === "pad_test") { picked = el.dataset.v; $("main").scrollTo({top: 0, behavior: "smooth"}); }
   if (act === "answer") api(act, el.dataset.id, el.dataset.v === "1");
   else if (act === "days_step") { const i = $("days"), v = Math.max(1, Math.min(365, (+i.value || 7) + +el.dataset.v)); i.value = v; api("set_cleanup_days", v); }
@@ -1313,6 +1729,8 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("change", (e) => {
   if (e.target.matches("input[type=checkbox][data-act]")) {
     const t = e.target;
+    t._till = performance.now() + 900;           // what comes next may be from before this click; then it shows what's true
+    clearTimeout(t._sync); t._sync = setTimeout(() => { if (t._was) t.checked = "checked" in t._was; }, 950);
     if (t.dataset.v !== undefined) api(t.dataset.act, t.dataset.v, t.checked);     // one of several (a printer...)
     else api(t.dataset.act, t.checked);
   }
@@ -1321,103 +1739,26 @@ document.addEventListener("change", (e) => {
 document.addEventListener("keydown", (e) => { if (e.target.id === "days" && e.key === "Enter") e.target.blur(); });
 document.addEventListener("input", (e) => {
   if (e.target.id === "volume") { e.target.style.setProperty("--v", e.target.value + "%"); api("set_volume", e.target.value / 100); }
-  if (e.target.id === "file-search" && state) renderFiles(state);
+  if (e.target.id === "file-search" && state) glide(() => renderFiles(state));
 });
 const drop = $("drop");
 ["dragenter", "dragover"].forEach((t) => document.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
 ["dragleave", "drop"].forEach((t) => document.addEventListener(t, (e) => { e.preventDefault(); if (t === "drop" || !e.relatedTarget) drop.classList.remove("over"); }));
-setInterval(() => state && (renderFiles(state), renderClipboard(state)), 15000);
+document.addEventListener("drop", () => { drop.classList.remove("sent"); void drop.offsetWidth; drop.classList.add("sent"); });
+setInterval(() => state && glide(() => { renderFiles(state); renderClipboard(state); }), 15000);
 
 $("art-files").innerHTML = ART.files;
 if (!PAGES.some(([id]) => id === page)) page = "devices";
 paintNav(); go(page);
 
 window.winlink = { render, level, toast, logs: addLogs, go, pad: onPad };
-let sampleTimer = null;
-window.addEventListener("pywebviewready", () => { clearInterval(sampleTimer); api("ready"); });
-setTimeout(() => {               // opened in a browser: show sample data (#page=sound opens a page)
+window.addEventListener("resize", fit);
+new ResizeObserver(fit).observe($("main"));
+window.addEventListener("pywebviewready", () => api("ready"));
+setTimeout(() => {               // opened in a browser: sample data, and something that answers like Python does
   if (window.pywebview) return;
-  showSample();
-  const m = location.hash.match(/page=(\w+)/);
-  if (m) {                      // a screenshot: no fades, no moving meter
-    const still = document.createElement("style");
-    still.textContent = "*, *::before, *::after { transition: none !important; animation: none !important; }";
-    document.head.appendChild(still);
-    clearInterval(sampleTimer);
-    level(.72);
-    go(m[1]);
-    samplePad(1.9);
-  }
+  document.body.appendChild(Object.assign(document.createElement("script"), {src: "sample.js"}));
 }, 800);
-function showSample() {
-  const now = Date.now() / 1000;
-  render({
-    me: {name: "Sam’s MacBook Air", kind: "mac"},
-    devices: [
-      {id: "1", name: "Msi", os: "windows", state: "on", route: "tailscale", status: "Connected", trusted: true},
-      {id: "2", name: "Studio PC", os: "windows", state: "on", route: "wifi", status: "Connected", trusted: true},
-      {id: "5", name: "Pixel 9", os: "android", state: "on", route: "wifi", status: "Connected", trusted: true},
-      {id: "4", name: "Office iMac", os: "mac", state: "away", status: "Offline", trusted: true},
-      {id: "3", name: "Studio Laptop", os: "windows", state: "ask", code: "4821", trusted: false},
-    ],
-    anywhere: {enabled: true, tone: "good", text: "On · signed in until 30 Apr", sign_in: false, sign_out: true},
-    clipboard: {enabled: true, history: [
-      {id: 4, dir: "in", kind: "files", preview: "12V_LM_DRV + 2 more · 48.1 MB", peer: "Studio PC", at: now - 20, save: true},
-      {id: 3, dir: "in", kind: "text", preview: "Meeting moved to 4:30, same room as last week. Bring the gerbers for the 12V driver board.", peer: "Msi", at: now - 40},
-      {id: 2, dir: "out", kind: "image", preview: "Image · 1470 × 956", peer: "Msi", at: now - 600},
-      {id: 1, dir: "out", kind: "text", preview: "https://login.tailscale.com/admin/machines", peer: "Msi, Studio PC", at: now - 5400}]},
-    files: {targets: [{id: "1", name: "Msi"}, {id: "2", name: "Studio PC"}, {id: "all", name: "All devices"}], target: "1", downloads: "/Users/sam/Downloads",
-      received: [
-        {path: "/a", name: "12V G.zip", size: "29.9 KB", at: now - 300, from: "Msi", folder: "12V_LM_DRV"},
-        {path: "/b", name: "Quarterly report final v3.pdf", size: "4.2 MB", at: now - 4000, from: "Studio PC", folder: "."},
-        {path: "/c", name: "IMG_2041.HEIC", size: "3.1 MB", at: now - 90000, from: "Msi", folder: "."}],
-      batches: [
-        {key: "a", dir: "out", name: "12V_LM_DRV", peer: "Msi", state: "active", frac: .42, status: "42% · retrying: no response in time", files: "17 of 44 files", size: "2.1 MB"},
-        {key: "b", dir: "in", name: "Quarterly report final v3.pdf", peer: "Studio PC", state: "done", frac: 1, status: "Saved · 4.2 MB", path: "/x", files: ""},
-        {key: "c", dir: "in", name: "Holiday photos", peer: "Msi", state: "cancelled", frac: .3, status: "Cancelled on Msi · removed", files: "12 of 80 files"}]},
-    cleanup: {enabled: true, days: 7, text: "On · 12 received files (48.3 MB) · next goes to the Trash in 3 days"},
-    sound: {can_send: true, can_receive: true, quality: "auto", latency: "auto",
-      send: {enabled: false, text: "Off. Turn it on to play this Mac's sound on another device.", tone: "muted",
-        targets: [{id: "1", name: "Msi"}, {id: "2", name: "Studio PC"}, {id: "5", name: "Pixel 9"}], target: "5", fix: null},
-      qualities: [["auto", "Auto"], ["lossless", "Lossless"], ["cd", "CD quality"], ["saver", "Data saver"]],
-      latencies: [["auto", "Auto"], ["lowest", "Lowest"], ["low", "Low"], ["balanced", "Balanced"], ["smooth", "Smooth"]],
-      recv: {playing: true, text: "Playing from Studio PC · 48 kHz 32-bit float · 45 ms behind", volume: .8, from: "Studio PC"}},
-    notch: {available: true, enabled: true}, sendto: {available: false, enabled: true}, debug_log: false,
-    kvm: {available: true, share: true, allow: true, swap_keys: true, role: "server", following: null, problem: "", needs_accessibility: false,
-      status: "Move the pointer off this screen's edge to reach the computers placed below.", download: "",
-      me: {name: "Sam’s MacBook Air", os: "mac"},
-      computers: [{id: "1", name: "Msi", os: "windows", pos: [1, 0], text: "Connected", on: true, reachable: true},
-                  {id: "2", name: "Studio PC", os: "windows", pos: [2, 0], text: "Connected", on: true, reachable: true},
-                  {id: "6", name: "Office iMac", os: "mac", pos: [0, 1], text: "Connected", on: true, reachable: true}]},
-    shared: {test: {key: "here/x0", live: true, error: "", rumble: true}, printers: [{peer: "1", peer_name: "Msi", name: "HP LaserJet M110w", default: true}], print_pending: null, print_status: "",
-             pads: [{peer: "2", peer_name: "Studio PC", id: "x0", name: "Xbox controller", key: "2/x0", using: true, status: "In use here, from Studio PC", error: "", driver: false}],
-             can_use_pads: true, pads_why_not: "", share_printers: true, share_pads: true,
-             here: {printers: [{name: "Brother HL-L2350DW", default: true, shared: true}, {name: "Canon PIXMA G3010", default: false, shared: true},
-                     {name: "Microsoft Print to PDF", default: false, shared: false}],
-                   pads: [{id: "x0", key: "here/x0", name: "Xbox One controller", used_by: "Msi", shared: true}, {id: "x1", key: "here/x1", name: "DualSense Wireless Controller", used_by: "", shared: false}],
-                   can_read_pads: true}},
-    update: {current: "2026.11.16", latest: "2026.12.1", available: true, can_install: true, state: "idle", progress: 0,
-             error: "", checked_at: now, auto: false, url: ""},
-    about: {version: "2026.11.16", id: "3f9c2e1d7b8a4c605e1f2a9d8c7b6e54", port: 50555, paired: ["Msi", "Pixel 9", "Studio PC"]},
-    startup: {login: true, login_error: "", tray: true, tray_ok: true, tray_kind: "menubar", tray_note: ""},
-  });
-  addLogs([
-    {n: 1, t: now - 70, level: "info", msg: "WinLink started on Sam’s MacBook Air (mac)"},
-    {n: 2, t: now - 64, level: "info", msg: "connected to Pixel 9 via wifi (192.168.1.42)"},
-    {n: 3, t: now - 58, level: "info", msg: "sent Quarterly report final v3.pdf (4401152 bytes) to Studio PC via wifi (192.168.1.20) in 0.4s"},
-    {n: 4, t: now - 45, level: "warning", msg: "sending 12V_LM_DRV/gerbers.zip to Msi stopped at 39% (sending: no response in time); resuming"},
-    {n: 5, t: now - 38, level: "info", msg: "12V_LM_DRV/gerbers.zip to Msi moved from Tailscale to Wi-Fi at 41%"},
-    {n: 6, t: now - 30, level: "info", msg: "Msi: moved from Tailscale to Wi-Fi"},
-    {n: 7, t: now - 22, level: "info", msg: "keeping the computer awake: playing sound from Studio PC"},
-    {n: 8, t: now - 12, level: "warning", msg: "203.0.113.7 failed to prove it's paired; ignoring that address for a minute"}]);
-  let t = 0; sampleTimer = setInterval(() => { level(.55 + .4 * Math.sin(t += .5)); samplePad(t / 4); }, 60);
-}
-function samplePad(t) {                          // somebody playing (or, in a screenshot, in the middle of it)
-  const keys = Object.values(BITS), n = Math.floor(t * 2.2), turn = (v) => Math.round(Math.max(-1, Math.min(1, v)) * 32767);
-  const at = (k) => ({b: keys[k % 14] | (k % 3 ? 0 : 0x100), a: [turn(Math.cos(t * 3)), turn(Math.sin(t * 3)), turn(.5 * Math.cos(t * 2)), turn(.45 * Math.sin(t))], t: [Math.round(127 + 127 * Math.sin(t * 1.7)), Math.round(127 - 127 * Math.cos(t))]});
-  if (!sampleTimer || t === 1.9) for (let k = 0; k < 9; k++) { const s = at(k); for (let a = 0; a < 7; a++) { s.a[0] = turn(Math.cos(a / 3.4 + k / 5)); s.a[1] = turn(Math.sin(a / 3.4 + k / 5)); onPad("here/x0", {...s, a: [...s.a]}); } }
-  onPad("here/x0", at(n));
-}
 </script>
 </body>
 </html>

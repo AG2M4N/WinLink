@@ -1,0 +1,177 @@
+// WinLink's page with its sample data, in both engines it runs in (WebKit on a Mac and Linux, Chromium on Windows):
+//   fresh    random changes at random moments, many half way through the last one: it ends up as if it were drawn afresh
+//   jumps    how far any heading, card, row or screen moves from one frame to the next, whatever changes
+//   still    what you're looking at stays where it is when something above it changes; so does a switch you click
+//   drags    moving screens around, also when something comes in between
+//
+//   npm i --no-save playwright && npx playwright install chromium webkit && node page_motion.mjs [webkit|chromium] [part]
+import fs from "fs";
+import http from "http";
+import path from "path";
+import { createRequire } from "module";
+import { fileURLToPath } from "url";
+
+const pw = createRequire(import.meta.url)(process.env.PLAYWRIGHT || "playwright");       // (or a copy somewhere else, and its browsers)
+const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../../src/webui"), BROWSER = {chromium: process.env.CHROMIUM, webkit: process.env.WEBKIT};
+const engines = ["webkit", "chromium"].filter((e) => !process.argv[2] || process.argv[2] === e), only = process.argv[3];
+let good = 0, bad = 0;
+const check = (name, ok, info = "") => { ok ? good++ : bad++; console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok ? "" : "  " + (typeof info === "string" ? info : JSON.stringify(info))}`); };
+
+const server = http.createServer((q, r) => {
+  if (q.url === "/favicon.ico") { r.writeHead(204); return r.end(); }        // (browsers ask for one)
+  const f = path.join(WEB, decodeURIComponent(q.url.split("?")[0]));
+  if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); }
+  r.writeHead(200, {"content-type": f.endsWith(".js") ? "text/javascript" : "text/html; charset=utf-8"}); r.end(fs.readFileSync(f));
+}).listen(0);
+const url = `http://127.0.0.1:${server.address().port}/index.html`;
+
+// ---------------------------------------------------------------- these run in the page
+function inPage() {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms)), frame = () => new Promise(requestAnimationFrame);
+  /** The largest move of anything in one frame (at 60 a second) while `change` plays out. */
+  window.jumps = async (change, ms = 1000) => {
+    const look = () => { const m = new Map(); for (const e of document.querySelectorAll(".page.on h2, .page.on .card, .page.on .block, .page.on .row, .page.on .batch, .page.on .clip, .page.on .file, .arrange .tile")) { const r = e.getBoundingClientRect(); if (r.height && !e._gone) m.set(e, [r.left, r.top]); } return m; };
+    await frame(); let was = look(), then = performance.now(), worst = 0, who = ""; const end = then + ms; change();
+    while (performance.now() < end) {
+      await frame(); const now = look(), t = performance.now(), frames = Math.max(1, (t - then) / 16.7);
+      for (const [e, [x, y]] of now) { const p = was.get(e), d = p ? Math.hypot(x - p[0], y - p[1]) / frames : 0; if (d > worst) { worst = d; who = e.dataset.key || e.id || e.className; } }
+      was = now; then = t;
+    }
+    return [Math.round(worst), who];
+  };
+  /** How far something got from where it was while `change` plays out. */
+  window.strays = async (sel, change) => {
+    const el = document.querySelector(sel), y0 = el.getBoundingClientRect().top, end = performance.now() + 1100; let far = 0; change();
+    while (performance.now() < end) { await frame(); far = Math.max(far, Math.abs(el.getBoundingClientRect().top - y0)); }
+    return far;
+  };
+  /** Random changes, then everything that's different from a page drawn afresh. */
+  window.fresh = async (seed, steps) => {
+    let x = seed, n = 100; const rnd = () => (x = (x * 1103515245 + 12345) % 2147483648) / 2147483648, any = (a) => a[Math.floor(rnd() * a.length)], some = (p) => rnd() < p;
+    const s = structuredClone(S), cut = (a) => a.length && a.splice(Math.floor(rnd() * a.length), 1), mix = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } };
+    const text = () => any(["Short", "A longer line that may need two rows when the window isn't very wide, and then some more of it to be sure", "On · signed in until 30 Apr"]);
+    clearInterval(window.sampleTimer); window.sampleApi = {};
+    const d = s.shared, change = {
+      device: () => s.devices.splice(Math.floor(rnd() * (s.devices.length + 1)), 0, {id: String(++n), name: "PC " + n, os: any(["windows", "mac", "linux", "android"]), state: any(["on", "free", "busy", "away", "ask", "wait"]), route: any(["wifi", "tailscale"]), status: text(), code: any([undefined, "1234"]), trusted: some(.5)}),
+      gone: () => cut(s.devices), none: () => some(.15) && (s.devices = []), other: () => s.devices.length && (any(s.devices).state = any(["on", "free", "busy", "away", "ask"])), order: () => mix(s.devices),
+      anywhere: () => Object.assign(s.anywhere, {enabled: some(.5), tone: any(["good", "bad", "muted"]), text: text(), sign_in: some(.4), sign_out: some(.5), busy: some(.3)}),
+      share: () => Object.assign(s.kvm, {share: some(.7), problem: some(.3) ? text() : "", can_elevate: some(.3)}),
+      screens: () => { const spots = [[1, 0], [2, 0], [0, 1], [-1, 0], [0, -1], [3, 0], [1, 1], [2, 2]]; mix(spots); s.kvm.computers = s.kvm.computers.slice(0, 7); if (some(.4)) s.kvm.computers.push({id: String(++n), name: "S" + n, os: "windows"}); if (some(.3)) cut(s.kvm.computers); s.kvm.computers.forEach((c, i) => Object.assign(c, {pos: some(.7) ? spots[i] : null, on: some(.6), text: any(["", "Connected", "Doesn't accept keyboard and mouse from other computers"])})); },
+      send: () => s.files.batches.unshift({key: "k" + ++n, dir: any(["in", "out"]), name: "File " + n, peer: "Msi", state: any(["active", "done", "failed"]), frac: rnd(), status: text(), files: any(["", "3 of 9 files"]), path: any(["", "/p"])}), unsend: () => cut(s.files.batches), further: () => s.files.batches.forEach((b) => { b.frac = rnd(); b.status = Math.round(b.frac * 100) + "%"; if (some(.2)) b.state = any(["active", "done"]); }),
+      got: () => s.files.received.unshift({path: "/" + ++n, name: `f${n}.${any(["pdf", "zip", "txt"])}`, size: "1 KB", at: 1, from: "Msi", folder: "."}), ungot: () => cut(s.files.received), targets: () => { s.files.targets = [{id: "1", name: "Msi"}, {id: "2", name: "Studio PC"}, {id: "all", name: "All"}].slice(0, Math.floor(rnd() * 4)); s.files.target = any(["1", "2", "all"]); },
+      clean: () => Object.assign(s.cleanup, {enabled: some(.5), days: any([1, 7, 30]), text: text()}), copy: () => s.clipboard.history.unshift({id: ++n, dir: any(["in", "out"]), kind: "text", preview: text(), peer: "Msi", at: 1, save: some(.3)}), uncopy: () => cut(s.clipboard.history), clip: () => Object.assign(s.clipboard, {enabled: some(.6), problem: some(.2) ? text() : ""}),
+      sound: () => { Object.assign(s.sound.recv, {playing: some(.5), text: text()}); Object.assign(s.sound, {latency: any(["auto", "low", "smooth"]), quality: any(["auto", "cd"])}); Object.assign(s.sound.send, {enabled: some(.5), target: any(["1", "2", "5"]), fix: some(.3) ? "privacy" : null}); },
+      printers: () => Object.assign(d, {printers: [1, 2, 3].filter(() => some(.5)).map((i) => ({peer: String(i), peer_name: "P" + i, name: "Printer " + i, default: some(.5)})), print_pending: some(.3) ? "a.pdf" : null, print_status: some(.3) ? text() : "", share_printers: some(.6)}),
+      pads: () => { d.pads = [1, 2].filter(() => some(.6)).map((i) => ({peer: "1", peer_name: "Msi", id: "x" + i, name: "Pad " + i, key: "1/x" + i, using: some(.5), status: "In use", error: some(.3) ? text() : "", driver: some(.3)})); d.here.pads = [1, 2, 3].filter(() => some(.5)).map((i) => ({id: "m" + i, key: "here/m" + i, name: "Mine " + i, used_by: any(["", "Msi"]), shared: some(.5)})); d.can_use_pads = some(.7); d.pads_why_not = "Because"; },
+      test: () => { const all = [...d.pads, ...d.here.pads]; d.test = all.length && some(.75) ? {key: any(all).key, live: some(.7), error: some(.15) ? text() : "", rumble: some(.7)} : null; },
+      update: () => Object.assign(s.update, {available: some(.5), can_install: some(.7), state: any(["idle", "checking", "downloading", "installing", "failed"]), progress: rnd(), error: text(), auto: some(.5)}),
+      settings: () => { Object.assign(s.startup, {login: some(.5), tray: some(.5), tray_note: some(.3) ? text() : ""}); Object.assign(s.notch, {available: some(.7), enabled: some(.5)}); s.debug_log = some(.5); s.sendto.available = some(.3); },
+    };
+    for (let i = 0; i < steps; i++) {
+      for (let k = 1 + Math.floor(rnd() * 3); k--;) change[any(Object.keys(change))]();
+      winlink.render(structuredClone(s));
+      if (d.test?.live && some(.5)) winlink.pad(d.test.key, {b: Math.floor(rnd() * 65535), a: [1, 2, 3, 4].map(() => Math.floor(rnd() * 65535 - 32768)), t: [Math.floor(rnd() * 255), 0]});
+      if (some(.14)) winlink.go(any(["devices", "files", "clipboard", "sound", "controllers", "activity", "settings"]));
+      if (some(.1)) document.getElementById("main").scrollTop = rnd() * 900;
+      await wait(rnd() * (seed % 2 ? 60 : 200));
+    }
+    await wait(2300);
+    paintNav();
+    const own = ["hop", "now", "ping", "done", "t-all"], wrong = [];        // (classes the page gives things by itself)
+    const say = (n, top) => n.nodeType === 3 ? n.data.replace(/\s+/g, " ") : (top ? "" : `<${n.localName}${[...n.attributes].filter((a) => !["style", "class"].includes(a.name)).map((a) => ` ${a.name}=${a.value}`).sort().join("")} .${n.id === "t-again" ? "" : [...n.classList].filter((c) => !own.includes(c)).sort().join(".")} {${[...n.style].filter((p) => !/^--m[xyw]$/.test(p) || n.id === "arrange").sort().map((p) => p + ":" + n.style.getPropertyValue(p).trim()).join(";")}}>`)
+      + (n.hasAttribute("data-js") ? "" : [...n.childNodes].filter((k) => k.nodeType === 1 || k.data?.trim()).map((k) => say(k)).join(""));
+    for (const id in last) {
+      const want = document.createElement("div"); want.innerHTML = last[id];
+      const a = say(document.getElementById(id), true), b = say(want, true); let i = 0;
+      if (a !== b) { while (a[i] === b[i]) i++; wrong.push(`#${id} has "${a.slice(Math.max(0, i - 60), i + 80)}" instead of "${b.slice(Math.max(0, i - 15), i + 80)}"`); }
+    }
+    for (const c of document.querySelectorAll("input[type=checkbox]")) if (c._was && c.checked !== ("checked" in c._was)) wrong.push("a switch shows the wrong state: " + c.dataset.act);
+    for (const q of [".ghost", ".slot", ".cursor", ".going"]) if (document.querySelector(q)) wrong.push("left over: " + q);
+    if ([...document.querySelectorAll("#main *")].some((e) => e._gone)) wrong.push("something that went is still there");
+    if (moves.size) wrong.push(moves.size + " still moving");
+    return wrong;
+  };
+}
+
+// ---------------------------------------------------------------- the parts
+const PARTS = {
+  fresh: (open) => [1, 2, 3, 4].map((seed) => async (say) => {
+    const p = await open(seed % 3 ? 940 : 760), wrong = await p.evaluate((seed) => fresh(seed, 80), seed + 40);
+    say(`80 random changes end up as drawn afresh (${seed})`, !wrong.length, wrong.slice(0, 2));
+  }),
+
+  jumps: (open) => [
+    ["a device asks to connect", "devices", "S.devices.push({id: '90', name: 'New', os: 'mac', state: 'ask', code: '1234'}); push(0)"],
+    ["a card starts another row", "devices", "S.devices.push({id: '91', name: 'A', os: 'mac', state: 'on', route: 'wifi'}, {id: '92', name: 'B', os: 'linux', state: 'on', route: 'wifi'}); push(0)"],
+    ["sharing the keyboard and mouse off", "devices", "document.querySelector('input[data-act=kvm_share]').click()"],
+    ["a screen is placed", "devices", "sampleApi.kvm_grid(JSON.stringify({1: [1, 0], 2: [2, 0], 6: [0, 1], 7: [0, -1]}))"],
+    ["a file starts sending", "files", "sampleApi.choose_files()"],
+    ["something is copied", "clipboard", "sampleApi.clip_copy('2')"],
+    ["the controller is unplugged", "controllers", "S.shared.test = null; S.shared.here.pads = []; S.shared.pads = []; push(0)"],
+  ].map(([name, page, change]) => async (say) => {
+    const p = await open(); await p.evaluate((page) => winlink.go(page), page); await p.waitForTimeout(900);
+    const [px, who] = await p.evaluate((change) => jumps(new Function(change)), change);
+    say(`${name}: at most 60 px a frame`, px <= 60, `${px} px (${who})`);
+  }).concat([["dragging the window's edge, three cards a row to two", 980, 880, 10], ["maximising it", 800, 1400, 600]].map(([name, from, to, step]) => async (say) => {
+    const p = await open(from); await p.evaluate(() => winlink.go("devices")); await p.waitForTimeout(900);
+    const r = p.evaluate(() => jumps(() => {}, 1600)); await p.waitForTimeout(100);
+    for (let w = from; w !== to;) { w += Math.sign(to - w) * step; await p.setViewportSize({width: w, height: 660}); await p.waitForTimeout(16); }
+    const [px, who] = await r; say(`${name}: at most 70 px a frame`, px <= 70, `${px} px (${who})`);
+  })),
+
+  still: (open) => [
+    ["a device asks, above", "S.devices.push({id: '90', name: 'Above', os: 'mac', state: 'ask', code: '1111'}); push(0)"], ["requests are answered, above", "S.devices = S.devices.filter((d) => d.state !== 'ask'); push(0)"],
+    ["three more cards, above", "for (const i of [1, 2, 3]) S.devices.push({id: 'n' + i, name: 'N' + i, os: 'mac', state: 'on', route: 'wifi'}); push(0)"], ["three cards go, above", "S.devices.splice(1, 3); push(0)"], ["the update notice goes, above", "S.update.available = false; push(0)"],
+    ["sharing turned off: its switch stays under the pointer", "document.querySelector('input[data-act=kvm_share]').click()", "input[data-act=kvm_share]"],
+    ["the first one connects, and the icon above stops pulsing", "Object.assign(S.devices[0], {state: 'on', route: 'wifi'}); push(0)", "#arrange", "for (const d of S.devices) d.state = 'away'; push(0)"],
+  ].map(([name, change, sel = "#arrange", first]) => async (say) => {
+    const p = await open(); if (first) { await p.evaluate((first) => new Function(first)(), first); await p.waitForTimeout(700); } await toArrangement(p); if (first) await p.waitForTimeout(500 + Math.random() * 900);
+    const far = await p.evaluate(([sel, change]) => strays(sel, new Function(change)), [sel, change]);
+    say(name, far <= 1.01, `it moved ${far.toFixed(1)} px`);
+  }),
+
+  drags: (open) => [
+    ["a waiting screen goes to the free spot it's dropped on", async (d) => { await d.drag("7", [0, -1]); return await d.at("Den PC") === "0,-1" && await d.sent() === 1; }],
+    ["a click places it at the nearest free spot", async (d) => { await d.p.mouse.click(...await d.mid("7")); await d.rest(); return ["-1,0", "0,-1"].includes(await d.at("Den PC")); }],
+    ["a click on a placed one changes nothing", async (d) => { await d.p.mouse.click(...await d.mid("2")); await d.rest(); return await d.at("Studio PC") === "2,0" && await d.sent() === 0; }],
+    ["a placed one moves", async (d) => { await d.drag("2", [1, -1]); return await d.at("Studio PC") === "1,-1"; }],
+    ["dropped outside, it's taken out", async (d) => { const f = await d.mid("2"); await d.carry(f, [f[0], 640]); await d.rest(); return await d.at("Studio PC") === ""; }],
+    ["dropped on another screen, it goes back", async (d) => { await d.carry(await d.mid("2"), await d.mid("me")); await d.rest(); return await d.at("Studio PC") === "2,0" && await d.sent() === 0; }],
+    ["news while dragging waits until it's dropped", async (d) => { await d.carry(await d.mid("7"), await d.spot([0, -1]), false); await d.p.evaluate(() => { S.devices.push({id: "55", name: "Late", os: "mac", state: "on", route: "wifi"}); push(0); }); await d.p.waitForTimeout(600); const held = await d.p.evaluate(() => !!document.querySelector(".ghost")); await d.p.mouse.move(...await d.spot([0, -1])); await d.p.mouse.up(); await d.rest(); return held && await d.at("Den PC") === "0,-1"; }],
+    ["sharing is turned off while it flies", async (d) => { await d.carry(await d.mid("7"), await d.spot([0, -1])); await d.p.waitForTimeout(60); await d.p.evaluate(() => { S.kvm.share = false; push(0); }); await d.rest(); return await d.p.evaluate(() => !document.querySelector("#kvm .tile")); }],
+    ["the page changes while dragging", async (d) => { await d.carry(await d.mid("7"), await d.spot([0, -1]), false); await d.p.evaluate(() => winlink.go("files")); await d.p.mouse.up(); await d.rest(); await d.p.evaluate(() => winlink.go("devices")); await d.rest(); return true; }],
+    ["five moves in a row", async (d) => { for (const to of [[0, -1], [1, -1], [-1, 0], [1, 1], [3, 0]]) { await d.carry(await d.mid("7"), await d.spot(to)); await d.p.waitForTimeout(90); } await d.rest(); return await d.at("Den PC") === "3,0"; }],
+  ].map(([name, go]) => async (say) => {
+    const p = await open(); await toArrangement(p);
+    await p.evaluate(() => { window.sent = 0; const real = sampleApi.kvm_grid; sampleApi.kvm_grid = (j) => { sent++; real(j); }; });
+    const d = {p, rest: () => p.waitForTimeout(1300), sent: () => p.evaluate(() => sent), at: (name) => p.evaluate((name) => String(state.kvm.computers.find((c) => c.name === name).pos || ""), name),
+      mid: (id) => p.evaluate((id) => { const r = screenOf(id).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, id),
+      spot: ([x, y]) => p.evaluate(([x, y]) => { const r = document.getElementById("arrange").getBoundingClientRect(); return [r.left + r.width / 2 + (x - kvmFit.mx) * CELL_W * kvmK, r.top + 8 + (y - kvmFit.my + .5) * CELL_H * kvmK]; }, [x, y]),
+      carry: async (a, b, drop = true) => { await p.mouse.move(...a); await p.mouse.down(); for (let i = 1; i <= 8; i++) { await p.mouse.move(a[0] + (b[0] - a[0]) * i / 8, a[1] + (b[1] - a[1]) * i / 8); await p.waitForTimeout(12); } if (drop) await p.mouse.up(); },
+      drag: async (id, to) => { await d.carry(await d.mid(id), await d.spot(to)); await d.rest(); }};
+    const ok = await go(d), left = await p.evaluate(() => [".ghost", ".slot", ".lifted", ".away", "#kvm .now"].filter((q) => document.querySelector(q)));
+    say(name, ok && !left.length, {ok, left});
+  }),
+};
+async function toArrangement(p) {
+  await p.evaluate(() => winlink.go("devices")); await p.waitForTimeout(700);
+  await p.evaluate(() => { const m = document.getElementById("main"); m.scrollTop += document.getElementById("kvm").getBoundingClientRect().top - 80; }); await p.waitForTimeout(250);
+}
+
+for (const engine of engines) {
+  const browser = await pw[engine].launch({executablePath: BROWSER[engine]});
+  for (const part in PARTS) {
+    if (only && only !== part) continue;
+    const jobs = PARTS[part](null).length, atOnce = part === "jumps" ? 2 : 4;         // (measuring needs a machine that isn't busy)
+    for (let i = 0; i < jobs; i += atOnce) await Promise.all([...Array(Math.min(atOnce, jobs - i)).keys()].map(async (k) => {
+      const errors = []; let p;
+      const open = async (width = 940) => { p = await browser.newPage({viewport: {width, height: 660}}); p.on("pageerror", (e) => errors.push(e.message)); p.on("console", (m) => m.type() === "error" && errors.push(m.text())); await p.goto(url); await p.waitForTimeout(1600); await p.evaluate(inPage); return p; };
+      await PARTS[part](open)[i + k]((name, ok, info) => check(`${engine} ${part}: ${name}`, ok && !errors.length, errors.length ? errors[0] : info)).catch((e) => check(`${engine} ${part} ${i + k}`, false, e.message.slice(0, 300)));
+      await p?.close();
+    }));
+  }
+  await browser.close();
+}
+server.close();
+console.log(`\n${good}/${good + bad} passed`);
+process.exit(bad ? 1 : 0);

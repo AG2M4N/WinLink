@@ -294,11 +294,29 @@ It needs **WinLink Full** on the phone (`WinLink-Full.apk`) and keyboard and mou
 
 <p align="center"><img src="docs/screenshots/files.png" width="640" alt="Files: transfers with progress"></p>
 
-- **Mac, Windows and Linux app:** drop files on the window; on a Mac, drop them on the notch; on Windows,
+- **Mac, Windows and Linux app:** drop files on the window; on a Mac, drop them on the notch (below); on Windows,
   right-click → *Send to → WinLink*; on Linux, from Files, Dolphin or Nemo.
 - **Android app:** *Share → WinLink* from any app. Received files go to *Downloads › WinLink*.
 - Progress and **Cancel** on both sides. If the connection drops it carries on where it stopped, and
   switches to your home Wi‑Fi by itself when you get home.
+
+</details>
+
+<details>
+<summary>⬛ <b>The notch on your Mac</b>: drop files on it, see what arrives, allow new devices</summary>
+<br>
+
+<p align="center"><img src="docs/screenshots/notch.png" width="680" alt="WinLink in the notch: a device that wants to pair with its code, a file on its way, and the cards to drop files on"></p>
+
+Turn it on under **Settings → WinLink in the notch**. It's invisible until there's something to show:
+
+- **Drag files to the top of the screen** and drop them on a device's card.
+- **A device that wants to pair** shows there with its code: allow or decline it without opening WinLink.
+- **Files on the move** show how far they are, then shrink to two small ears beside the notch. Point at them to see
+  more or to stop a transfer; when a file has arrived, **Show** opens its folder.
+- **Messages** from WinLink, while its window isn't in front.
+
+On a Mac without a notch it's a slim pill at the top of the screen.
 
 </details>
 

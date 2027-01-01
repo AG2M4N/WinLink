@@ -131,12 +131,23 @@ Three releases came out of it: [2026.11.9](https://github.com/AG2M4N/WinLink/rel
   has the same ones at the top of `mobile/App.tsx`, the notch in `src/notch_mac.py`, Android's own dialogs and launch
   screen in `mobile/plugins/black-theme.js`. The drawings are made in the page (`iso`, `box`, `ART`); the phone's
   `assets/art/*.png` are pictures of them.
+- **Motion:** nothing jumps. A redraw keeps the elements that are still there (`paint`, `blend`), so switches, bars and
+  colours animate by themselves (CSS). `glide()` around a change lets what's new open, what's gone close, and everything
+  that changed size or place get there on springs, the rest of the page with it; `fit()` does the same when the window
+  changes size, and `hold()` keeps what you clicked under the pointer when a page gets shorter. New lists need a
+  `data-key` per item, and what other code draws into needs `data-js`.
+- **The page in a browser:** open `src/webui/index.html`. `sample.js` gives it sample data and answers clicks like Python
+  does; the app never loads it. The phone app's motion is Reanimated's (`Part`, `Block`, `Chips` in `App.tsx`).
 - **Controllers page:** the tester. `gamepad.Tester` reads one controller 60 times a second, only while the page is
   looked at, and `onPad` draws it. Another computer's controller can be tested without using it (`Use(virtual=False)`).
 - **WinLink's own virtual controllers on Windows** look like real ones to XInput, and ViGEm's own answer for their
   slot is wrong. `_ViGEm` lets each one rest at tiny stick values of its own, and `_Windows.list()` leaves out the slot
   that shows exactly what was last sent.
 - Responsive layout: a slimmer sidebar below 760 px, bottom bar below 480 px.
+- **The notch (`src/notch_mac.py`, Mac):** one hand-drawn panel. `Notch.wanted()` picks what it shows (drop cards, a
+  pairing request, transfers, a message, or the two ears) from `App._notch_live()`; `NotchView` springs to that size
+  and draws it, with the window's drawings (`iso`, `box`) as paths. It uses no processor time while there's nothing to
+  show. A click in the first half second is ignored: it was meant for what was there before.
 - The keyboard-and-mouse arrangement scales (`putAt`).
 - The KVM tile shows a short status, with notes underneath.
 - The *Detailed logging* switch layout is fixed, and there's a *Work over admin windows* row.
@@ -151,6 +162,12 @@ Three releases came out of it: [2026.11.9](https://github.com/AG2M4N/WinLink/rel
   - `windows-controllers`: `mobile/tests/harness/win_controllers.py` on GitHub's Windows 11, with the real ViGEmBus
     driver and the real window: which controllers are listed, the tester, vibration, the black title bar. It leaves
     pictures of the window with the run.
+  - `page-motion`: `mobile/tests/harness/page_motion.mjs` opens the page in WebKit and Chromium: random changes end up as
+    if drawn afresh, nothing moves far in one frame, what you look at stays put, screens can be dragged around.
+  - `mac-notch`: `mobile/tests/harness/mac_notch.py` runs the notch panel with made-up events and clicks. Add `pill` to see
+    it as on a Mac without a notch (GitHub's have none), `calm` for reduced motion.
+  - `phone-app` (only when started with *phone* ticked): builds the Android app and runs it on an emulator, paired with a
+    real WinLink (`mobile/tests/harness/android_app.py`), filming it.
   - `linux-trackpad`: `mobile/tests/harness/linux_trackpad.py` creates the real uinput device and
     reads its events back, 10 checks.
   - `phone-socket-threads`: `mobile/tests/harness/TcpThreadsTest.java` shows that 1,000 connections

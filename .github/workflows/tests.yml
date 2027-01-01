@@ -4,6 +4,9 @@ name: Tests
 # when pasted), controllers and the window on Windows, and file copy-paste between two WinLink nodes on Linux.
 on:
   workflow_dispatch:
+    inputs:
+      phone: {description: "Also the Android app, on an emulator (25 minutes)", type: boolean, default: false}
+      apk_run: {description: "... as built by this earlier run (its number), instead of building it", default: ""}
   push:
     branches: [main]
     paths: ["src/**", "mobile/tests/harness/**", "mobile/vendor/**", ".github/workflows/tests.yml"]
@@ -49,6 +52,33 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always()
         with: {name: "windows-window-${{ matrix.runner }}", path: "${{ runner.temp }}/window/*.png", retention-days: 7}
+
+  # Nothing on the page jumps, and however it's changed it ends up as if drawn afresh
+  page-motion:
+    name: The window's page (${{ matrix.engine }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: {engine: [webkit, chromium]}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: {node-version: "24"}
+      - run: cd "$RUNNER_TEMP" && npm init -y > /dev/null && npm i --silent playwright@1.64.1 && npx playwright install --with-deps ${{ matrix.engine }}
+      - run: PLAYWRIGHT="$RUNNER_TEMP/node_modules/playwright" node mobile/tests/harness/page_motion.mjs ${{ matrix.engine }}
+
+  mac-notch:
+    name: The notch panel (Mac)
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: pip install pyobjc-framework-Cocoa pyobjc-framework-Quartz
+      - run: python mobile/tests/harness/mac_notch.py
+      - run: python mobile/tests/harness/mac_notch.py calm
 
   clipboard-files:
     name: Copied files between computers
@@ -108,3 +138,60 @@ jobs:
       - run: |
           javac -d out mobile/vendor/react-native-tcp-socket/android/src/main/java/com/asterinet/react/tcpsocket/Threads.java mobile/tests/harness/TcpThreadsTest.java
           java -cp out com.asterinet.react.tcpsocket.TcpThreadsTest
+
+  # The Android app on an emulator, paired with a real WinLink. Only when asked for: building it takes a while.
+  phone-app-build:
+    name: Android app (for the emulator)
+    if: inputs.phone && !inputs.apk_run
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: {node-version: "24", cache: npm, cache-dependency-path: mobile/package-lock.json}
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: "17"}
+      - uses: actions/setup-go@v6
+        with: {go-version-file: helper/go.mod, cache-dependency-path: helper/go.sum}
+      - run: sh helper/build_android.sh
+      - working-directory: mobile
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npx expo prebuild -p android --clean
+          cd android && ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/emulator.apk"
+      - uses: actions/upload-artifact@v6
+        with: {name: emulator-apk, path: "${{ runner.temp }}/emulator.apk", retention-days: 7}
+
+  phone-app:
+    name: Android app
+    needs: phone-app-build
+    if: always() && inputs.phone && (needs.phone-app-build.result == 'success' || inputs.apk_run)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions: {actions: read, contents: read}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: pip install cryptography zeroconf numpy
+      - uses: actions/download-artifact@v7
+        with: {name: emulator-apk, path: apk, run-id: "${{ inputs.apk_run || github.run_id }}", github-token: "${{ github.token }}"}
+      - name: Let the emulator use the machine's virtualisation
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          ram-size: 4096M
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          script: python mobile/tests/harness/android_app.py apk/emulator.apk "$RUNNER_TEMP/phone"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with: {name: android-app, path: "${{ runner.temp }}/phone", retention-days: 7}
