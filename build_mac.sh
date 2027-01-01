@@ -3,6 +3,8 @@
 #   sh build_mac.sh
 # Keyboard and mouse: if bin/Deskflow.app exists (the release workflow builds it from Deskflow's
 # source), it goes inside WinLink.app; otherwise WinLink uses an installed Deskflow.
+# Screens: if bin/stream exists (python3 packaging/stream/fetch.py mac-arm64, or mac-x86_64), Sunshine and Moonlight go inside
+# too, as their developers signed them.
 # Signing: set WINLINK_SIGN_IDENTITY to a codesigning identity (security find-identity -v -p codesigning)
 # so macOS keeps WinLink's permissions across rebuilds; otherwise it's signed ad hoc (packaging/mac/sign.sh).
 set -e
@@ -32,10 +34,20 @@ plutil -replace CFBundleShortVersionString -string "${V:?no VERSION in src/net.p
 plutil -replace CFBundleVersion -string "$V" "$P"
 plutil -insert NSLocalNetworkUsageDescription -string "WinLink finds your other computers on this Wi-Fi to share the clipboard, files and sound." "$P"
 plutil -insert NSBonjourServices -json '["_winlink._tcp"]' "$P"
+# (Sunshine runs as a part of WinLink, so macOS asks for WinLink and shows these)
+plutil -insert NSAudioCaptureUsageDescription -string "So that another of your computers hears this one while it has its screen open, or plays its sound." "$P"
+plutil -insert NSScreenCaptureUsageDescription -string "So that another of your computers can open this one's screen." "$P"
+plutil -insert NSMicrophoneUsageDescription -string "WinLink doesn't use the microphone. macOS asks this for a part of it that sends this computer's sound." "$P"
 if [ -d "$L/bin/Deskflow.app" ]; then
   mkdir -p build/dist/WinLink.app/Contents/Library
   ditto "$L/bin/Deskflow.app" build/dist/WinLink.app/Contents/Library/Deskflow.app
   cp "$L"/bin/Deskflow-*.txt build/dist/WinLink.app/Contents/Library/ 2>/dev/null || true   # its licence and source
+fi
+if [ -d "$L/bin/stream/Sunshine.app" ]; then
+  mkdir -p build/dist/WinLink.app/Contents/Library
+  for a in Sunshine.app Moonlight.app; do ditto "$L/bin/stream/$a" "build/dist/WinLink.app/Contents/Library/$a"; done
+  cp "$L/bin/stream/versions.json" build/dist/WinLink.app/Contents/Library/stream-versions.json
+  cp "$L/bin/stream/SOURCES.txt" build/dist/WinLink.app/Contents/Library/stream-SOURCES.txt
 fi
 sh packaging/mac/sign.sh build/dist/WinLink.app
 rm -rf WinLink.app && ditto build/dist/WinLink.app WinLink.app

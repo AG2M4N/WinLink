@@ -33,6 +33,9 @@ import stream_view
 from stream_pair import Identity, Server, StreamError
 from tailnet import is_tailscale
 
+if sys.platform == "win32":
+    import stream_setup
+
 log = logging.getLogger("winlink")
 IS_WIN, IS_MAC = sys.platform == "win32", sys.platform == "darwin"
 
@@ -74,15 +77,17 @@ def _kept(path):
         return {}
 
 
+def clean_size(m):
+    return {k: int(m[k]) for k in ("w", "h", "hz")} if isinstance(m, dict) and all(isinstance(m.get(k), (int, float)) and 0 < m[k] < 20000 for k in ("w", "h", "hz")) else None
+
+
 def clean_sender(d):
     """What another computer says about its screen (net.clean_shared), checked. None: it doesn't share it."""
     if not isinstance(d, dict):
         return None
-    def size(m):
-        return {k: int(m[k]) for k in ("w", "h", "hz")} if isinstance(m, dict) and all(isinstance(m.get(k), (int, float)) and 0 < m[k] < 20000 for k in ("w", "h", "hz")) else None
     return {"chip": str(d["chip"])[:20] if d.get("chip") else None, "card": str(d.get("card") or "")[:80],
-            "cores": max(1, min(512, int(d["cores"]))) if isinstance(d.get("cores"), int) else 4, "monitor": size(d.get("monitor")),
-            "virtual": bool(d.get("virtual")), "games": [g[:80] for g in d["games"] if isinstance(g, str) and g][:300] if isinstance(d.get("games"), list) else []}
+            "cores": max(1, min(512, int(d["cores"]))) if isinstance(d.get("cores"), int) else 4, "monitor": clean_size(d.get("monitor")),
+            "virtual": bool(d.get("virtual")), "ready": d.get("ready") is not False, "games": [g[:80] for g in d["games"] if isinstance(g, str) and g][:300] if isinstance(d.get("games"), list) else []}
 
 
 class Screens:
@@ -94,7 +99,7 @@ class Screens:
     def __init__(self, node, settings, folder, on_change, tell=lambda text: None, busy=lambda peer, on: None):
         self.node, self.settings, self.folder = node, settings, folder
         self.on_change, self.tell, self.busy = on_change, tell, busy
-        for key, value in (("share_screen", False), ("screen_mode", "auto"), ("screen_chip", None)):
+        for key, value in (("share_screen", False), ("screen_mode", "auto"), ("screen_chip", None), ("screen_extra", None)):
             settings.data.setdefault(key, value)
         send, show = program("sunshine"), program("moonlight")
         self.host = stream_host.Sunshine(send, os.path.join(folder, "host")) if send else None
@@ -108,17 +113,22 @@ class Screens:
         self.rest = None                         # threading.Timer: stop the sending program
         self._screen, self._screen_at = None, 0.0
         self._games, self._games_at = [], 0.0
+        self.setup = None                        # Windows: what's been set up (stream_setup.state)
+        self.setting_up = False
+        self.extra = None                        # Windows: stream_setup.WayBack while the extra screen is the one that's shown
+        if IS_WIN and self.host is not None:
+            threading.Thread(target=self._look_at_windows, args=(True,), daemon=True, name="screen set-up").start()
 
     # ================================================================ this computer's screen, for others
     def shared(self):
         """What the other devices are told: None, or what they need to choose a good picture."""
         if self.host is None or not self.settings["share_screen"]:
             return None
-        if time.monotonic() - self._screen_at > 20 or self._screen is None:
+        if (time.monotonic() - self._screen_at > 20 or self._screen is None) and self.extra is None:
             self._screen, self._screen_at = here.screen(), time.monotonic()
-        chip = self.settings["screen_chip"] or {}
-        return {"chip": chip.get("id"), "card": chip.get("card", ""), "cores": os.cpu_count() or 4, "monitor": self._screen, "virtual": False,
-                "games": [g["name"] for g in self.games()]}
+        chip, setup = self.settings["screen_chip"] or {}, self.setup or {}
+        return {"chip": chip.get("id"), "card": chip.get("card", ""), "cores": os.cpu_count() or 4, "monitor": self._screen, "virtual": bool(setup.get("screen")),
+                "ready": setup.get("firewall") is not False, "games": [g["name"] for g in self.games()]}
 
     def games(self):
         if time.monotonic() - self._games_at > 300 or not self._games_at:
@@ -145,12 +155,13 @@ class Screens:
             self.trying = True
             self.on_change()
             try:
-                was = self.host.running
-                self._start_host()
+                if not self.host.running:
+                    # (reachable from this computer only: Windows would ask about its firewall)
+                    self.host.start(self.node.name, self.games(), bind_address="127.0.0.1")
                 chip = self.host.chip()
                 self.settings["screen_chip"] = {**chip, "card": here.card_for(chip["id"]) if chip["id"] != "software" else ""} if chip else None
                 self.problem = ""
-                if not was and self.viewer is None:
+                if self.viewer is None:
                     self.host.stop()
             except StreamError as e:
                 self.problem = str(e)
@@ -159,14 +170,79 @@ class Screens:
                 self.trying = False
                 self.on_change()
 
-    def _start_for(self, chan):
+    # ---- Windows: the one-time set-up, and the extra screen
+    def _look_at_windows(self, first=False):
+        self.setup = stream_setup.state(self.host.program)
+        if first and self.setup["screen"] and self.viewer is None:
+            stream_setup.screen_off()            # (left on by a WinLink that crashed)
+        self.on_change()
+
+    def set_up(self, what="install"):
+        """After a click. Windows asks the person for administrator rights once."""
+        if not IS_WIN or self.setting_up:
+            return
+        self.setting_up, self.problem = True, ""
+        self.on_change()
+
+        def work():
+            try:
+                failed = stream_setup.ask(what)
+                self.settings["screen_extra"] = None
+                self._look_at_windows()
+                if what == "install" and failed:
+                    self.problem = "Windows didn't take all of it: " + ", ".join(
+                        t for bit, t in ((stream_setup.FIREWALL, "the firewall"), (stream_setup.SCREEN, "the extra screen"), (stream_setup.PADS, "the controller driver"))
+                        if failed & bit or failed == 99) + ". Activity says why"
+            except OSError as e:
+                self.problem = str(e)[:1].upper() + str(e)[1:]
+                log.warning("screen set-up: %s", e)
+            finally:
+                self.setting_up = False
+                self.on_change()
+        threading.Thread(target=work, daemon=True, name="screen set-up").start()
+
+    def _extra_for(self, want):
+        """The extra screen in the size the viewer has, unless this PC's own has just that. -> Sunshine's settings for it, or {}"""
+        own = self._screen
+        if not want or not (self.setup or {}).get("screen") or own and (own["w"], own["h"]) == (want["w"], want["h"]) and own["hz"] + 1 >= want["hz"]:
+            return {}
+        sizes, rates = list(stream_pick._sizes(want["w"], want["h"])), [want["hz"]] + [r for r in stream_pick.RATES if r < want["hz"]]
+        self.host.stop()                         # (so that it finds the screen when it looks at what there is)
+        if not stream_setup.screen_on(sizes, rates):
+            return {}
+        which = self.settings["screen_extra"]
+        for _ in range(2):                       # the first time, Sunshine has to say what it calls it
+            if which:
+                self.host.start(self.node.name, self.games(), **extra_settings(which))
+            else:
+                self.host.start(self.node.name, self.games(), bind_address="127.0.0.1")
+            now = stream_setup.extra_id(self.host.log_text())
+            if now and now == which:
+                self.extra = stream_setup.WayBack(self.stop_viewer)
+                return extra_settings(which)
+            which = self.settings["screen_extra"] = now
+            if not now:
+                break
+        log.warning("screen: Sunshine doesn't see the extra screen")
+        stream_setup.screen_off()
+        return {}
+
+    def _no_extra(self):
+        """Nobody looks any more: this PC's own screen comes back."""
+        back, self.extra = self.extra, None
+        if back is not None:
+            back.end()
+            self._stop_host()
+            stream_setup.screen_off()
+
+    def _start_for(self, chan, want):
         """Starts the sending program while telling whoever waits for it that it's still coming."""
         out = {}
 
         def work():
             try:
                 with self.lock:
-                    out["info"], out["chip"] = self._start_host(), self.host.chip()
+                    out["info"], out["chip"] = self._start_host(want), self.host.chip()
             except Exception as e:  # noqa: BLE001
                 out["error"] = e
         t = threading.Thread(target=work, daemon=True, name="screen start")
@@ -178,11 +254,11 @@ class Screens:
             raise out["error"]
         return out["info"], out["chip"]
 
-    def _start_host(self):
+    def _start_host(self, want=None):
         if self.rest is not None:
             self.rest.cancel()
             self.rest = None
-        return self.host.start(self.node.name, self.games())
+        return self.host.start(self.node.name, self.games(), **(self._extra_for(want) if IS_WIN else {}))
 
     def _stop_host(self):
         if self.host is not None:
@@ -193,10 +269,11 @@ class Screens:
         def over():
             with self.lock:
                 if self.viewer is None:
+                    self._no_extra()
                     self._stop_host()
         if self.rest is not None:
             self.rest.cancel()
-        self.rest = threading.Timer(REST, over)
+        self.rest = threading.Timer(0 if self.extra else REST, over)
         self.rest.daemon = True
         self.rest.start()
 
@@ -223,6 +300,8 @@ class Screens:
             return no(f"WinLink on {self.node.name} came without the program for that")
         if not self.settings["share_screen"]:
             return no(f"{self.node.name} doesn't share its screen. Switch it on there, on the Screens page")
+        if (self.setup or {}).get("firewall") is False:
+            return no(f"{self.node.name}'s Windows has to allow it first. On it, open WinLink, Screens, and click Set up")
         if here.locked():
             return no(f"{self.node.name} is locked. Sign in there first")
         with self.door:
@@ -234,11 +313,11 @@ class Screens:
             old["chan"].close()
         app, opened = str(hdr.get("app") or "Desktop"), False
         try:
-            info, chip = self._start_for(chan)
+            info, chip = self._start_for(chan, clean_size(hdr.get("screen")))
             here_ip = chan.sock.getsockname()[0].removeprefix("::ffff:")
             chan.send_json({"ok": True, "port": self.host.port, "id": info["id"], "name": self.node.name, "addresses": _own_addresses(here_ip),
                             "wifi": here.over_wifi(here_ip), "app": app if app in {g["name"] for g in self.games()} else "Desktop",
-                            "sender": {**(self.shared() or {}), **({"chip": chip["id"]} if chip else {})}})
+                            "sender": {**(self.shared() or {}), "virtual": self.extra is not None, **({"chip": chip["id"]} if chip else {})}})
             self.on_change()
             chan.settimeout(45)                  # (it starts a program that it may never have started before)
             while True:
@@ -338,7 +417,7 @@ class Screens:
 
     def quit(self):
         """WinLink ends."""
-        ends = [threading.Thread(target=self._stop_host, daemon=True)]
+        ends = [threading.Thread(target=self._no_extra if self.extra else self._stop_host, daemon=True)]
         if self.view is not None and self.view.moonlight is not None:
             ends.append(threading.Thread(target=self.view.moonlight.stop, daemon=True))
         for t in ends:
@@ -363,8 +442,9 @@ class Screens:
             "can_show": self.moonlight_at is not None, "leave": stream_view.LEAVE, "mode": self.settings["screen_mode"],
             "share": {"available": self.host is not None, "on": bool(self.settings["share_screen"]), "trying": self.trying, "problem": self.problem,
                       "chip": {"name": stream_host.CHIPS.get(chip["id"], chip["id"]), "card": chip.get("card", ""), "none": chip["id"] == "software"} if chip else None,
+                      "setup": self.setup, "setting_up": self.setting_up, "extra": self.extra is not None,
                       "viewer": {"id": v["id"], "name": v["name"], "since": v["since"], "picture": v["picture"]} if v else None},
-            "computers": [{"id": p.id, "name": p.name, "os": p.os, "shares": bool(s), **({"games": s["games"], "chip": s["chip"], "card": s["card"],
+            "computers": [{"id": p.id, "name": p.name, "os": p.os, "shares": bool(s), **({"games": s["games"], "chip": s["chip"], "card": s["card"], "ready": s["ready"],
                                                                                           "monitor": s["monitor"]} if s else {})}
                           for p in self.node.connected() if p.os != "android" for s in [p.shared.get("screen")]],
             "view": None if w is None else {"id": w.peer.id, "name": w.peer.name, "app": w.app, "stage": w.stage, "text": w.text, "picture": w.picture_words,

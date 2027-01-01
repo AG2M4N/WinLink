@@ -187,6 +187,9 @@ class Sunshine:
                 pass
         return ""
 
+    def log_text(self):
+        return self._log()
+
     def last_words(self, n=15):
         return "\n".join(self._log().splitlines()[-n:])
 

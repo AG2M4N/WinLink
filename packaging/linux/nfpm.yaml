@@ -28,6 +28,9 @@ contents:
   - src: ./stage/bin
     dst: /usr/lib/winlink/bin
     type: tree
+  - src: ./stage/stream                            # Sunshine and Moonlight (packaging/stream/fetch.py)
+    dst: /usr/lib/winlink/stream
+    type: tree
   - src: ./packaging/linux/winlink
     dst: /usr/bin/winlink
     file_info: {mode: 0755}

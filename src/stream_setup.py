@@ -20,6 +20,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import uuid
 
@@ -30,6 +31,7 @@ RULE = "WinLink screen"
 FROM = "localsubnet,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,100.64.0.0/10"          # (the last one is Tailscale's)
 DEVICE = r"Root\MttVDD"                          # what MttVDD.inf is for
 MADE_BY = "MTT"                                  # the manufacturer in its monitor's data
+FIREWALL_KEY = r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy"
 DRIVER_KEY = r"SOFTWARE\MikeTheTech\VirtualDisplayDriver"
 TASK_ON, TASK_OFF = r"WinLink\Screen on", r"WinLink\Screen off"
 DISPLAY_CLASS = uuid.UUID("4d36e968-e325-11ce-bfc1-08002be10318")
@@ -67,9 +69,11 @@ def _values(path):
 
 
 def firewall_open(program):
-    """Is there a rule that lets `program` be reached, and none against it?"""
+    """Is there a rule that lets `program` be reached, and none against it (or no firewall)?"""
+    if all(_value(rf"{FIREWALL_KEY}\{p}Profile", "EnableFirewall") == 0 for p in ("Domain", "Standard", "Public")):
+        return True
     good = False
-    for _, rule in _values(r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules"):
+    for _, rule in _values(rf"{FIREWALL_KEY}\FirewallRules"):
         parts = dict(p.split("=", 1) for p in str(rule).split("|") if "=" in p)
         if os.path.normcase(os.path.expandvars(parts.get("App", ""))) != os.path.normcase(program) or parts.get("Dir") != "In" or parts.get("Active") != "TRUE":
             continue
@@ -197,6 +201,31 @@ def extra_id(sunshine_log):
         return None
 
 
+class WayBack:
+    """While only the extra screen is on, this PC's own is dark: whoever sits at it ends that with the keys that end it on the other
+    side too (Ctrl+Alt+Shift+Q, as in Moonlight)."""
+
+    def __init__(self, pressed):
+        self.thread = None
+        threading.Thread(target=self._wait, args=(pressed,), daemon=True, name="screen way back").start()
+
+    def _wait(self, pressed):
+        u, message = ctypes.WinDLL("user32"), ctypes.create_string_buffer(64)
+        u.GetMessageW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint, ctypes.c_uint]
+        self.thread = ctypes.WinDLL("kernel32").GetCurrentThreadId()
+        if not u.RegisterHotKey(None, 1, 0x1 | 0x2 | 0x4 | 0x4000, 0x51):       # Alt, Ctrl, Shift; once per press; Q
+            log.info("screen: another program has Ctrl+Alt+Shift+Q")
+            return
+        while u.GetMessageW(message, None, 0, 0) > 0:
+            if int.from_bytes(message[8:12], "little") == 0x0312:               # WM_HOTKEY
+                pressed()
+        u.UnregisterHotKey(None, 1)
+
+    def end(self):
+        if self.thread:
+            ctypes.WinDLL("user32").PostThreadMessageW(self.thread, 0x12, 0, 0)     # WM_QUIT
+
+
 # ================================================================ asking for administrator rights
 class Declined(OSError):
     """The person said No to Windows' question."""
@@ -249,6 +278,18 @@ def ask(what="install"):
     except OSError:
         pass
     return code.value
+
+
+def ask_to_remove():
+    """The uninstaller: takes away what's there, if there is anything."""
+    import stream
+    program = stream.program("sunshine")
+    if has_ours() or (program and any(os.path.normcase(program) in os.path.normcase(str(r)) for _, r in _values(rf"{FIREWALL_KEY}\FirewallRules"))):
+        try:
+            return ask("remove")
+        except OSError as e:
+            log.info("screen set-up: %s", e)
+    return 0
 
 
 # ================================================================ the elevated part

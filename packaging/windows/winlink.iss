@@ -1,6 +1,7 @@
 ; WinLink's Windows installer (Inno Setup 6). Built by .github/workflows/release.yml:
 ;   iscc /DAppVersion=2026.11.4 packaging\windows\winlink.iss
-; Packs dist\WinLink (PyInstaller's folder, with the Deskflow engine in dist\WinLink\deskflow).
+; Packs dist\WinLink (PyInstaller's folder, with the Deskflow engine in dist\WinLink\deskflow, and Sunshine and
+; Moonlight in dist\WinLink\stream).
 ; Installs for the current user only, so it needs no administrator.
 
 #ifndef AppVersion
@@ -41,6 +42,7 @@ Name: "desktopicon"; Description: "Put WinLink on the desktop"; Flags: unchecked
 ; an update replaces the whole program, so files from older versions don't linger
 Type: filesandordirs; Name: "{app}\_internal"
 Type: filesandordirs; Name: "{app}\deskflow"
+Type: filesandordirs; Name: "{app}\stream"
 
 [Files]
 Source: "{#Root}\dist\WinLink\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
@@ -63,6 +65,16 @@ Filename: "{sys}\reg.exe"; Parameters: "delete HKCU\Software\Microsoft\Windows\C
 Type: files; Name: "{userappdata}\Microsoft\Windows\SendTo\WinLink - *.lnk"
 
 [Code]
+{ What "Set up" on the Screens page added to Windows (drivers, a firewall rule) goes too: WinLink asks Windows for
+  administrator rights for that, and only if there is anything. }
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Code: Integer;
+begin
+  if (CurUninstallStep = usUninstall) and not UninstallSilent then
+    Exec(ExpandConstant('{app}\WinLink.exe'), '--screen-remove', '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
 { Before any file is replaced: end every program running from WinLink's folder (WinLink, its
   Deskflow engine, its Tailscale helper). The updater starts this installer silently just before
   WinLink quits; if one of them was still running, its files couldn't be replaced, the silent

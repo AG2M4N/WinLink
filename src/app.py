@@ -438,6 +438,12 @@ class Api(metaclass=_SafeMethods):
     def share_screen(self, on):
         self._app.screens.set_share(bool(on))
 
+    def screen_setup(self):
+        self._app.screens.set_up()
+
+    def screen_setup_undo(self):
+        self._app.screens.set_up("remove")
+
     def screen_stop_viewer(self):
         self._app.screens.stop_viewer()
 

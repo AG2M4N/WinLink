@@ -18,9 +18,18 @@ def until(f, t):
         time.sleep(0.1)
     return False
 extra = lambda: next((m for m in setup.monitors() if m["extra"]), None); own = lambda: next((m for m in setup.monitors() if not m["extra"] and m["on"]), None)
+def stuck():                                    # (a window of Windows' that waits for somebody)
+    from PIL import ImageGrab
+    for seconds in (40, 30, 60):
+        time.sleep(seconds)
+        if going[0]: ImageGrab.grab().save(os.path.join(OUT, f"stuck{seconds}.png")); print(f"STUCK after {seconds} s more:\n", open(os.path.join(setup.folder(), "setup.log"), encoding="utf-8").read(), flush=True)
+        else: return
+    for d in (r"C:\Windows\INF\setupapi.dev.log",): print("".join(open(d, encoding="utf-8", errors="replace").readlines()[-60:]), flush=True)
+    os._exit(1)
+going = [True]; threading.Thread(target=stuck, daemon=True).start()
 program = stream.program("sunshine")
 print("before:", setup.state(program), setup.monitors(), flush=True); before = own()
-began = time.time(); code = setup.main("install", setup.my_sid()); print(open(os.path.join(setup.folder(), "setup.log"), encoding="utf-8").read()); check("one set-up for everything", code == 0, f"{code}, {time.time() - began:.1f} s")
+began = time.time(); code = setup.main("install", setup.my_sid()); print(open(os.path.join(setup.folder(), "setup.log"), encoding="utf-8").read()); going[0] = False; check("one set-up for everything", code == 0, f"{code}, {time.time() - began:.1f} s")
 check("it's all there", all(setup.state(program).values()), setup.state(program)); check("and the extra screen is off", until(lambda: not extra(), 10), setup.monitors())
 again = time.time(); check("doing it twice changes nothing", setup.main("install", setup.my_sid()) == 0 and setup.device() == r"ROOT\DISPLAY\0000", f"{setup.device()}, {time.time() - again:.1f} s"); until(lambda: not extra(), 10)
 trusted = subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-ChildItem Cert:\\LocalMachine\\TrustedPublisher | Where-Object Subject -match SignPath).Count"], capture_output=True, text=True).stdout.strip(); check("nobody is trusted more than before", trusted in ("", "0"), trusted)

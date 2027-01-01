@@ -1478,11 +1478,13 @@ function renderScreens(s) {
   else html = `<div class="grid">${list.map((c) => {
     const here = going && v.id === c.id, m = c.monitor, kin = list.filter((x) => x.os === c.os).map((x) => x.id).sort();
     const t = (TONES[c.os] || TONES.windows)[kin.indexOf(c.id) % 2], lite = LITE.includes(t);
+    const can = c.shares && c.ready !== false;
     const sub = !c.shares ? `Its screen isn't shared. On it, open WinLink › Screens and turn on “Share this computer's screen”.`
+      : !can ? `One step is left. On it, open WinLink › Screens and click “Set up”.`
       : [m ? `${m.w} × ${m.h}${m.hz ? `, ${m.hz} Hz` : ""}` : "", esc(c.card) || (c.chip === "software" ? "No video chip" : "")].filter(Boolean).join("<br>") || "Ready";
-    return `<div class="block dev ${c.shares ? (lite ? "lite" : "") : "off"}" data-key="${attr(c.id)}" style="--c:var(--${t})${lite ? ";--dot:var(--ink)" : ""}">
+    return `<div class="block dev ${can ? (lite ? "lite" : "") : "off"}" data-key="${attr(c.id)}" style="--c:var(--${t})${lite ? ";--dot:var(--ink)" : ""}">
       <div class="dev-body"><div class="cap">${KIND[c.os] || "Computer"}</div><div class="big">${esc(c.name)}</div><div class="soft">${sub}</div>${ART[c.os] || ART.windows}</div>
-      ${c.shares ? `<div class="dev-foot">${here ? `<button class="go" data-act="screen_close">Close</button>` : `<button class="go" data-act="screen_open" data-id="${attr(c.id)}" data-v="Desktop">Open its screen${ARROW}</button>`}</div>` : ""}</div>`;
+      ${can ? `<div class="dev-foot">${here ? `<button class="go" data-act="screen_close">Close</button>` : `<button class="go" data-act="screen_open" data-id="${attr(c.id)}" data-v="Desktop">Open its screen${ARROW}</button>`}</div>` : ""}</div>`;
   }).join("")}</div>`;
   paint("screens", html);
   paint("screen-mode", d.can_show && shared.length ? `<div class="card" data-key="mode" style="margin-top:14px"><div class="row">${icon("screens", true, "violet")}<div class="grow"><div class="name">Picture</div><div class="sub">${MODES[d.mode][1]}</div></div>
@@ -1501,11 +1503,19 @@ function renderScreens(s) {
   const h = d.share, w = h.viewer;
   $("screen-title").textContent = `This ${thisOne()}'s screen`;
   const does = h.chip ? (h.chip.none ? `It has no video chip, so its processor does the work: good for the desktop, less so for games.` : `Its ${esc(h.chip.card || (h.chip.name === "Apple" ? "Apple chip" : h.chip.name + " graphics chip"))} makes the picture.`) : "";
+  const u = h.setup, missing = u && !(u.firewall && u.screen && u.pads);
+  const setup = !u || !h.on ? "" : missing || h.setting_up ? `<div class="row" data-key="setup">${icon("settings", true, "yellow")}<div class="grow"><div class="name">${u.firewall ? "Make it even better" : "One more step"}</div>
+      <div class="sub">${h.setting_up ? `<span class="pulse"></span>Windows is asking you. After a Yes, this takes about a minute.` : `${[u.firewall ? "" : "Lets your computers through Windows' firewall",
+        u.screen ? "" : "adds an extra screen, so the other computer gets a sharp picture in its own size and speed", u.pads ? "" : "adds the driver for controllers"].filter(Boolean).join(", ").replace(/^a/, "A")}. Windows asks you once.`}</div></div>
+      <button class="btn primary" data-act="screen_setup" ${h.setting_up ? "disabled" : ""}>Set up${h.setting_up ? "…" : ARROW}</button></div>`
+    : `<div class="row" data-key="setup">${icon("tick", true, "green")}<div class="grow"><div class="name">Windows is set up</div>
+      <div class="sub">${h.extra ? `This PC's own screen is dark while the other computer has it. Bring it back with ${keys("Ctrl+Alt+Shift+Q")}` : "The other computer gets a picture in its own size. Meanwhile this PC's own screen is dark."}</div></div>
+      <button class="btn quiet" data-act="screen_setup_undo">Undo</button></div>`;
   paint("screen-share", (w ? `<div class="row" data-key="viewer">${icon("screens", true, "green")}<div class="grow"><div class="name">${esc(w.name)} is looking at it</div>
       <div class="sub good"><i class="dot live" style="--dot:var(--good)"></i>${[w.picture ? esc(w.picture) : "Opening…", minutes(w.since)].join(" · ")}</div></div><button class="btn primary" data-act="screen_stop_viewer">Stop</button></div>` : "")
     + `<div class="row" data-key="share">${icon("screens", h.on, "indigo")}<div class="grow"><div class="name">Share this computer's screen</div>
       <div class="sub ${h.problem ? "bad" : ""}">${!h.available ? "This WinLink came without the program for that." : h.problem ? esc(h.problem) + "." : h.trying ? `<span class="pulse"></span>Finding out what this ${thisOne()} can do…`
-        : h.on ? `Your paired computers can open it, use it, and play its games. ${does}` : "Off. Nobody can see it. When it's on, only computers you've paired can."}</div></div>${h.available ? sw("share_screen", h.on) : ""}</div>`);
+        : h.on ? `Your paired computers can open it, use it, and play its games. ${does}` : "Off. Nobody can see it. When it's on, only computers you've paired can."}</div></div>${h.available ? sw("share_screen", h.on) : ""}</div>` + setup);
 }
 
 // ---------------------------------------------------------------- printers and game controllers (printing.py, gamepad.py)

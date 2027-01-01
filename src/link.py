@@ -56,6 +56,9 @@ def main():
     if len(args) == 3 and args[0] == "--screen-setup" and net.IS_WIN:   # see stream_setup.py
         import stream_setup
         sys.exit(stream_setup.main(args[1], args[2]))
+    if args == ["--screen-remove"] and net.IS_WIN:                      # the uninstaller
+        import stream_setup
+        sys.exit(stream_setup.ask_to_remove())
     pending = None
     if "--capture-test" in args:
         return capture_test()

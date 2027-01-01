@@ -169,11 +169,18 @@ jobs:
           python -m pip install --upgrade -r requirements-windows.txt pyinstaller
           python -m PyInstaller --noconfirm --clean --onedir --windowed --name WinLink --icon assets\WinLink.ico --paths src --add-data "src\webui;webui" --collect-all webview --collect-all pythonnet --collect-all clr_loader --collect-submodules zeroconf --collect-submodules pystray --collect-all pypdfium2 --collect-all pypdfium2_raw --collect-data vgamepad --add-data "assets\WinLink.png;." --add-binary "bin\linkts-windows-amd64.exe;." --add-binary "bin\linkts-windows-arm64.exe;." --add-binary "bin\opus.dll;." --add-data "bin\opus-COPYING.txt;." src\link.py
           Copy-Item deskflow-engine dist\WinLink\deskflow -Recurse
+      # Sunshine, Moonlight and the extra screen's driver, as their developers released them (docs/streaming.md)
+      - name: Screens
+        run: |
+          python packaging\stream\fetch.py windows
+          if ($LASTEXITCODE) { throw "fetching them failed" }
+          Copy-Item bin\stream dist\WinLink\stream -Recurse
       - name: Check it
         run: |
           python -c "import sys; sys.path.insert(0, 'src'); import app, kvm, net, cli"
           if (-not (Test-Path dist\WinLink\deskflow\deskflow-core.exe)) { throw "the engine is missing" }
           if (-not (Get-ChildItem dist\WinLink -Recurse -Filter opus.dll)) { throw "libopus is missing" }
+          foreach ($f in "sunshine\sunshine.exe", "moonlight\Moonlight.exe", "virtual-screen\MttVDD.inf", "SOURCES.txt") { if (-not (Test-Path "dist\WinLink\stream\$f")) { throw "$f is missing" } }
           python packaging\check_opus.py src
           if ($LASTEXITCODE) { throw "Opus check failed" }
           & dist\WinLink\deskflow\deskflow-core.exe --version
@@ -236,6 +243,7 @@ jobs:
       - name: Build WinLink.app
         run: |
           mkdir -p bin && tar -xzf deskflow-mac.tgz -C bin
+          python3 packaging/stream/fetch.py mac-${{ matrix.arch }}      # Sunshine and Moonlight (docs/streaming.md)
           python3 -m venv .venv
           sh build_mac.sh                      # signed ad hoc; puts bin/Deskflow.app inside
       # With WinLink's own key: then an update is the same app for macOS, and keeps its permissions. (Only this step gets the
@@ -254,6 +262,7 @@ jobs:
       - name: Check it
         run: |
           WinLink.app/Contents/Library/Deskflow.app/Contents/MacOS/deskflow-core --version
+          for a in Sunshine Moonlight; do codesign --verify --deep --strict "WinLink.app/Contents/Library/$a.app" && spctl -a -t exec "WinLink.app/Contents/Library/$a.app"; done    # still as their developers signed them
           find WinLink.app -name libopus.0.dylib | grep . || { echo "libopus is missing"; exit 1; }
           .venv/bin/python packaging/check_opus.py src
           WINLINK_HEADLESS=1 LINK_HOME="$RUNNER_TEMP/home" perl -e 'alarm 60; exec @ARGV' WinLink.app/Contents/MacOS/WinLink help | head -5
@@ -287,6 +296,7 @@ jobs:
         run: |
           mkdir -p stage/bin stage/vendor release
           (cd helper && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o ../stage/bin/linkts-linux-${{ matrix.arch }} .)
+          python packaging/stream/fetch.py linux-${{ matrix.arch == 'amd64' && 'x86_64' || 'aarch64' }} stage/stream      # Sunshine, and where there is one Moonlight
           cp -R src stage/src
           rm -f stage/src/clip_mac.py stage/src/clip_win.py stage/src/notch_mac.py
           find stage -name __pycache__ -prune -exec rm -rf {} +
