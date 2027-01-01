@@ -1,19 +1,10 @@
-**Windows gets pop-ups at the bottom right of the screen, like the notch on a Mac.**
+**Mac: updates no longer cost you WinLink's permissions.**
 
-**New**
-- **Windows, and Linux with X11: pop-ups in the corner.** They show while WinLink's window isn't in front:
-  - A device that wants to pair shows with its code. Allow or decline it right there.
-  - A file on its way shows how far it is, slides away, and comes back with **Show** when it has arrived.
-  - WinLink's messages show there too.
-  - They never take the keyboard from what you're doing, and stay away during full-screen games and presentations.
-  - Turn them off in Settings → Pop-ups in the corner. (On Linux they need desktop effects, which are usually on.)
-- **Minimise them:** **–** makes a pop-up a small bar that keeps showing how far a file is. Click it to open it again. On a Mac, the notch has the same **–** and becomes its two small ears.
+**Mac**
+- Until now, macOS took every new version for an unknown app. Sharing the keyboard and mouse then stopped until you allowed WinLink again. From this version on it's always the same app for macOS, and its permissions stay.
+- **After this update, allow it one last time:** in System Settings → Privacy & Security → Accessibility, remove WinLink with **–** and add it again with **+**, then switch "Share this Mac's keyboard and mouse" off and on. If you share this Mac's sound, do the same under Screen & System Audio Recording. Later updates don't need this.
 
-**Fixed**
-- **Keyboard and mouse:** a connected computer was shown in pink, as if something were wrong, as soon as WinLink knew its delay. It's green now. And the line between two screens no longer runs into their boxes.
-- **Windows 11:** a controller you took over from another computer was listed twice if Windows' on-screen keyboard for controllers was open at that moment.
-
-Everything else is as in [2027.1.4](https://github.com/AG2M4N/WinLink/releases/tag/v2027.1.4). Coming from an older version than 2026.12.11? On Android, uninstall the old WinLink first (its name inside Android changed); on a Mac, allow WinLink again in Accessibility and Input Monitoring.
+Everything else is as in [2027.1.5](https://github.com/AG2M4N/WinLink/releases/tag/v2027.1.5). Coming from an older version than 2026.12.11? On Android, uninstall the old WinLink first (its name inside Android changed).
 
 **Downloads**
 | System | File | How |
