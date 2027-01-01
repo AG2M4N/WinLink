@@ -9,6 +9,7 @@ import threading
 import time
 
 import net
+import stream
 
 
 def run(app, cmd, args):
@@ -204,6 +205,51 @@ def sound(app, args):
     raise LookupError("usage: winlink sound share <device> | sound stop | sound stop-playing")
 
 
+# ---------------------------------------------------------------- screens
+def screen(app, args):
+    s, usage = app.screens, "screen share on|off | screen open <device> [<game>] | screen close | screen stop"
+    what, rest = (args[0] if args else "status"), args[1:]
+    if what == "share" and rest[:1] in (["on"], ["off"]):
+        if s.host is None:
+            raise LookupError("this WinLink came without the program that sends the screen")
+        on = rest[0] == "on"
+        s.set_share(on)
+        time.sleep(0.2)
+        end = time.time() + 70
+        while on and s.trying and time.time() < end:        # (it tries itself once)
+            time.sleep(0.2)
+        if on and s.problem:
+            raise LookupError(s.problem)
+        chip = s.settings["screen_chip"]
+        return True, ("Your paired computers can open this screen now" + (f" ({chip['card'] or chip['name']})." if chip else ".") if on
+                      else "This screen isn't shared any more.")
+    if what == "open":
+        _need(rest, 1, usage)
+        peer = find(app, rest[0], connected=True)
+        if s.moonlight_at is None:
+            raise LookupError("this WinLink came without the program that shows screens")
+        s.open(peer.id, " ".join(rest[1:]) or "Desktop")
+        end = time.time() + 120
+        while s.view.stage == "busy" and time.time() < end:
+            time.sleep(0.2)
+        return s.view.stage == "open", s.view.text or f"{peer.name}'s screen is open. Leave it with {stream.stream_view.LEAVE}."
+    if what == "close":
+        s.close()
+        return True, "Closed."
+    if what == "stop":
+        who = (s.viewer or {}).get("name")
+        s.stop_viewer()
+        return True, f"{who} doesn't see this screen any more." if who else "Nobody was looking at this screen."
+    if what == "status":
+        st, v = s.state(), s.viewer
+        out = ["This screen is shared." if st["share"]["on"] else "This screen isn't shared."]
+        if v:
+            out.append(f"{v['name']} is looking at it ({v['picture'] or 'opening it'}).")
+        out += [f"{c['name']} shares its screen" + (f" and {len(c['games'])} games" if c.get("games") else "") + "." for c in st["computers"] if c["shares"]]
+        return True, "\n".join(out)
+    raise LookupError("usage: winlink " + usage)
+
+
 # ---------------------------------------------------------------- Tailscale
 def anywhere(app, args):
     what = args[0] if args else "status"
@@ -299,6 +345,6 @@ COMMANDS = {
     "status": status, "devices": status, "transfers": transfers,
     "add": add, "pair": connect, "connect": connect, "accept": answer(True), "decline": answer(False),
     "disconnect": disconnect, "forget": forget,
-    "send": send, "cancel": cancel, "clip": clip, "sound": sound,
+    "send": send, "cancel": cancel, "clip": clip, "sound": sound, "screen": screen,
     "anywhere": anywhere, "set": setting, "show": show, "hide": hide, "quit": quit_, "ping": ping,
 }

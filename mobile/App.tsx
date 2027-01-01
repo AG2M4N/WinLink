@@ -412,7 +412,8 @@ function Devices({ snap, onSend }: PageProps & { onSend: (id: string) => void })
       ) : null}
       {snap.devices.filter((d) => d.state !== "pairing").map((d) => {
         const kin = snap.devices.filter((x) => x.os === d.os).map((x) => x.id).sort();
-        return <DeviceCard key={d.id} d={d} tone={(TONES[d.os] ?? TONES.windows)[kin.indexOf(d.id) % 2]} onSend={() => onSend(d.id)} />;
+        return <DeviceCard key={d.id} d={d} tone={(TONES[d.os] ?? TONES.windows)[kin.indexOf(d.id) % 2]} onSend={() => onSend(d.id)}
+          screen={snap.screen} touch={snap.screenTouch} />;
       })}
       <PrintersCard printers={snap.printers} />
       <Section title="Away from home">
@@ -714,8 +715,31 @@ function Trackpad() {
   );
 }
 
-function DeviceCard({ d, tone, onSend }: { d: DeviceView; tone: Tone; onSend: () => void }) {
+/** What opens on a computer's card for its screen: the desktop or a game, and how a finger works there. */
+function ScreenChoice({ d, touch, close }: { d: DeviceView; touch: Snapshot["screenTouch"]; close: () => void }) {
+  const open = (app: string) => { close(); controller.openScreen(d.id, app); };
+  return (
+    <Part style={st.choice}>
+      <Text style={[st.cap, { marginBottom: 8 }]}>Open on this phone</Text>
+      <View style={st.games}>
+        {["Desktop", ...d.screen!.games].map((g) => (
+          <Pressable key={g} onPress={() => open(g)} accessibilityRole="button" style={({ pressed }) => [st.game, g === "Desktop" && { backgroundColor: c.yellow, borderColor: c.yellow }, pressed && { opacity: 0.7 }]}>
+            <Text style={[st.gameText, g === "Desktop" && { color: c.ink }]} numberOfLines={1}>{g === "Desktop" ? "Its desktop  →" : g}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <Text style={[st.cap, { marginTop: 16, marginBottom: 2 }]}>Your finger</Text>
+      <Chips options={[["pad", "Moves the pointer"], ["direct", "Touches the spot"]]} value={touch} onChange={(v) => controller.setScreenTouch(v as Snapshot["screenTouch"])} />
+      <Text style={[st.soft, { marginTop: 10 }]}>There, tap with three fingers for the keyboard, and go back to leave.</Text>
+    </Part>
+  );
+}
+
+function DeviceCard({ d, tone, onSend, screen, touch }: { d: DeviceView; tone: Tone; onSend: () => void; screen: Snapshot["screen"]; touch: Snapshot["screenTouch"] }) {
   const on = d.state === "on";
+  const [choosing, setChoosing] = useState(false);
+  const going = screen?.id === d.id ? screen : null;
+  useEffect(() => { if (!d.screen) setChoosing(false); }, [!d.screen]);
   const status = on ? `Connected · ${d.route === "tailscale" ? "Tailscale" : "Wi‑Fi"}`
     : d.state === "connecting" ? "Connecting…" : d.state === "available" ? (d.trusted ? "Nearby" : "Not paired")
     : d.error ? `Offline · ${d.error}` : "Offline";
@@ -727,7 +751,13 @@ function DeviceCard({ d, tone, onSend }: { d: DeviceView; tone: Tone; onSend: ()
       <Text style={main ? st.barMain : st.barSide}>{title}</Text>
     </Pressable>
   );
-  const bars = on ? [bar("Send files  →", onSend, true), bar("Disconnect", () => controller.disconnect(d.id), false)]
+  const bars = on ? [bar("Send files  →", onSend, true),
+      d.screen ? bar(going?.stage === "busy" || going?.stage === "open" ? "Close" : "Screen", () => {
+        if (going?.stage === "busy" || going?.stage === "open") controller.closeScreen();
+        else if (!d.screen!.ready) Alert.alert(`One step is left on ${d.name}`, "Open WinLink there, go to Screens and do what it says.");
+        else { if (going) controller.closeScreen(); setChoosing(!choosing); }
+      }, false) : null,
+      bar("Disconnect", () => controller.disconnect(d.id), false)]
     : [d.state === "available" || (d.state === "away" && d.trusted) ? bar(d.trusted ? "Connect  →" : "Pair  →", () => controller.connect(d.id), true) : null,
        d.trusted ? bar("Forget", forget, false) : null];
   return (
@@ -744,6 +774,13 @@ function DeviceCard({ d, tone, onSend }: { d: DeviceView; tone: Tone; onSend: ()
         </View>
         <Art source={artOf(d.os)} lit={on} style={st.deviceArt} />
       </Part>
+      {on && going ? (
+        <Part key="going" style={[st.choice, st.row]}>
+          {going.stage === "busy" ? <ActivityIndicator size="small" color={c.yellow} style={{ marginRight: 10 }} /> : null}
+          <Text style={[st.soft, { marginTop: 0, flex: 1 }]}>{going.stage === "open" ? "Its screen is open." : going.text}</Text>
+        </Part>
+      ) : null}
+      {on && d.screen && choosing ? <ScreenChoice key="choice" d={d} touch={touch} close={() => setChoosing(false)} /> : null}
       {bars.some(Boolean) ? <Part key={on ? "on" : "off"} style={st.bars}>{bars}</Part> : null}
     </Block>
   );
@@ -1240,7 +1277,11 @@ const st = StyleSheet.create({
   deviceArt: { width: 92, height: 94, marginLeft: 8 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: c.yellow, marginRight: 8 },
   bars: { flexDirection: "row", height: 46 },
-  bar1: { alignItems: "center", justifyContent: "center", paddingHorizontal: 18 },
+  bar1: { alignItems: "center", justifyContent: "center", paddingHorizontal: 15 },
+  choice: { paddingHorizontal: 17, paddingTop: 2, paddingBottom: 16 },
+  games: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  game: { height: 36, paddingHorizontal: 13, justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.45)", maxWidth: "100%" },
+  gameText: { fontSize: 13.5, fontWeight: "600", color: c.text },
   barMain: { fontSize: 14.5, fontWeight: "700", color: c.ink },
   barSide: { fontSize: 13.5, fontWeight: "600", color: c.text },
   code: { flexDirection: "row", gap: 7, marginTop: 14 },

@@ -45,6 +45,7 @@
     "test:protocol": "tsx tests/integration.ts",
     "test:tailnet": "tsx tests/tailnet.ts",
     "test:faults": "tsx tests/faults.ts",
+    "test:screen": "tsx tests/screen.ts",
     "test:switch": "tsx tests/switch.ts"
   },
   "private": true,
@@ -52,6 +53,7 @@
     "doctor": {
       "reactNativeDirectoryCheck": {
         "exclude": [
+          "winlink-moonlight",
           "winlink-native"
         ]
       }

@@ -1,0 +1,65 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.winlinkmoonlight'
+version = '0.1.0'
+
+// Moonlight's own source, unchanged, at the version in packaging/stream/upstream.json:
+//   python3 packaging/stream/fetch.py android
+// Without it WinLink builds all the same, only without opening computers' screens.
+def moonlight = file('moonlight/app/src/main')
+def there = new File(moonlight, 'java/com/limelight/Game.java').exists()
+def abis = (rootProject.findProperty('reactNativeArchitectures') ?: 'arm64-v8a,x86_64').split(',')
+
+android {
+  namespace there ? 'com.limelight' : 'expo.modules.winlinkmoonlight'      // (its classes look for their resources under that name)
+  buildFeatures {
+    buildConfig true
+  }
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+    if (there) {
+      // what its own build.gradle says, as far as a part of another app needs it
+      buildConfigField 'boolean', 'ROOT_BUILD', 'false'
+      buildConfigField 'String', 'APPLICATION_ID', '"local.winlink"'
+      externalNativeBuild { ndkBuild { arguments 'PRODUCT_FLAVOR=nonRoot' } }
+      ndk { abiFilters(*abis) }
+    }
+  }
+  sourceSets {
+    main {
+      if (there) {
+        java.srcDirs = ['src/with/java', new File(moonlight, 'java')]
+        kotlin.srcDirs = ['src/with/java']
+        res.srcDirs = [new File(moonlight, 'res')]
+        manifest.srcFile 'src/with/AndroidManifest.xml'
+      } else {
+        java.srcDirs = ['src/without/java']
+        kotlin.srcDirs = ['src/without/java']
+        manifest.srcFile 'src/without/AndroidManifest.xml'
+      }
+    }
+  }
+  if (there) {
+    externalNativeBuild { ndkBuild { path new File(moonlight, 'jni/Android.mk') } }
+  }
+  lint {
+    abortOnError false
+    checkReleaseBuilds false
+  }
+}
+
+dependencies {
+  if (there) {
+    // as in its own build.gradle
+    implementation 'org.bouncycastle:bcprov-jdk18on:1.85.2'
+    implementation 'org.bouncycastle:bcpkix-jdk18on:1.85'
+    implementation 'org.jcodec:jcodec:0.2.5'
+    implementation 'com.squareup.okhttp3:okhttp:5.5.0'
+    implementation 'org.jmdns:jmdns:3.6.3'
+    implementation 'com.github.cgutman:ShieldControllerExtensions:1.0.1'
+  }
+}

@@ -1,6 +1,7 @@
 """Fetches the programs in upstream.json for one system, checks them, and unpacks them into bin/stream.
 
   python packaging/stream/fetch.py <system> [<folder>]      windows | mac-arm64 | mac-x86_64 | linux-x86_64 | linux-aarch64
+  python packaging/stream/fetch.py android                  Moonlight's source, into the phone app's module
 
 Nothing in them is changed. Left out: what nobody needs to run them (tools to look for faults, the other kind of processor).
 STREAM_CACHE names a folder where the downloads are kept."""
@@ -65,8 +66,30 @@ def unpack(path, to, system):
         os.makedirs(t, exist_ok=True)            # (it may have been moved as a whole)
 
 
+def source(p, to):
+    """A program's source at its version, with what it takes from others. Its commit says whether it's the one that's meant."""
+    if os.path.isdir(to):
+        shutil.rmtree(to)
+    subprocess.run(["git", "-c", "advice.detachedHead=false", "clone", "--quiet", "--depth", "1", "--branch", p["tag"], "--recurse-submodules",
+                    "--shallow-submodules", f"https://github.com/{p['repo']}.git", to], check=True)
+    commit = subprocess.run(["git", "-C", to, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    if commit != p["commit"]:
+        shutil.rmtree(to)
+        raise SystemExit(f"{p['repo']} {p['tag']} is {commit} now, not the source upstream.json means")
+    for base, folders, files in os.walk(to):
+        for n in [x for x in (*folders, *files) if x == ".git"]:
+            path = os.path.join(base, n)
+            shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
+        if ".git" in folders:
+            folders.remove(".git")
+    print(f"{p['repo']} {p['tag']} in {os.path.relpath(to, ROOT)}")
+
+
 def main():
     system = sys.argv[1]
+    if system == "android":
+        with open(os.path.join(HERE, "upstream.json"), encoding="utf-8") as f:
+            return source(json.load(f)["programs"]["moonlight-android"], os.path.join(ROOT, "mobile", "modules", "winlink-moonlight", "android", "moonlight"))
     out = os.path.abspath(sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "bin", "stream"))
     cache = os.environ.get("STREAM_CACHE") or tempfile.mkdtemp()
     os.makedirs(cache, exist_ok=True)

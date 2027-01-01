@@ -54,6 +54,15 @@
         }
       }
     },
+    "moonlight-android": {
+      "what": "shows the picture in the Android app (built from its source)",
+      "repo": "moonlight-stream/moonlight-android",
+      "licence": "GPL-3.0",
+      "tag": "v12.2",
+      "commit": "b48494cb96bff23d8886c4775cc4f39a1075495d",
+      "follow": true,
+      "files": {}
+    },
     "virtual-screen": {
       "what": "a screen that isn't there (Windows)",
       "repo": "VirtualDrivers/Virtual-Display-Driver",

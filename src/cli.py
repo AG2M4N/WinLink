@@ -41,6 +41,11 @@ HELP = """WinLink: clipboard, files and sound between your devices.
   winlink sound stop               stop sharing
   winlink sound stop-playing       stop the sound playing here
 
+  winlink screen                   whose screens can be opened, and who's looking at this one
+  winlink screen share on|off      let your paired computers and phones open this computer's screen
+  winlink screen open <device> [<game>]
+  winlink screen close | stop      close the one that's open here | end it for whoever looks at this one
+
   winlink login                    connect from anywhere: sign in to Tailscale (prints a link)
   winlink logout
   winlink anywhere on|off|status
@@ -54,7 +59,7 @@ HELP = """WinLink: clipboard, files and sound between your devices.
 <device> is a name, or the start of one: "winlink send msi report.pdf"."""
 
 COMMANDS = {"add", "show", "hide", "daemon", "service", "status", "devices", "pair", "accept", "decline", "connect", "disconnect",
-            "forget", "send", "transfers", "cancel", "clip", "sound", "login", "logout", "anywhere", "set",
+            "forget", "send", "transfers", "cancel", "clip", "sound", "screen", "login", "logout", "anywhere", "set",
             "log", "quit", "help", "ping"}
 OS_LABEL = {"mac": "Mac", "windows": "Windows PC", "linux": "Linux PC", "android": "Android", "ios": "iPhone"}
 

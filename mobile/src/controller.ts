@@ -3,12 +3,15 @@
 import * as Clipboard from "expo-clipboard";
 import { AppState, Linking, PermissionsAndroid, Platform as RN } from "react-native";
 import Zeroconf from "react-native-zeroconf";
+import Moonlight from "../modules/winlink-moonlight";
 import Native from "../modules/winlink-native";
 import { Anywhere, AnywhereView } from "./anywhere";
 import { Batch, Node, NodeEvent, Peer, PORT, SoundSender } from "./core/node";
+import { ScreenStage, ScreenView } from "./core/screen";
 import { setOnScreen } from "./core/wire";
 import { PhoneUpdates, UpdateView } from "./updates";
 import { runDue } from "./bgtimers";
+import { randomBytes } from "./core/bytes";
 import { AppSettings, ReceivedFile, fileSource, loadSettings, logLines, platform, saveSettings, soundStats } from "./platform";
 
 export interface DeviceView {
@@ -21,6 +24,17 @@ export interface DeviceView {
   anywhere: boolean;          // it told us its Tailscale address, so it's reachable from other networks
   code: string | null;
   error: string;
+  /** It shares its screen, and this app can show it: the games there, and whether it's ready. */
+  screen: { games: string[]; ready: boolean } | null;
+}
+
+/** A computer's screen that's being opened on this phone, or is open, or wasn't. */
+export interface OpenScreenView {
+  id: string;
+  name: string;
+  app: string;
+  stage: ScreenStage;
+  text: string;
 }
 
 export interface TransferView {
@@ -62,6 +76,8 @@ export interface Snapshot {
   notice: { text: string; at: number } | null;
   update: UpdateView | null;                                         // Android release builds
   printers: PrinterView[];                                           // computers' printers
+  screen: OpenScreenView | null;
+  screenTouch: AppSettings["screenTouch"];
 }
 
 /** A computer's mouse and keyboard on this phone (WinLink's accessibility service). */
@@ -133,6 +149,8 @@ class Controller {
   private keepAliveText = "";
   private waiting: boolean | null = null;
   private delayTick: ReturnType<typeof setInterval> | null = null;
+  private screen: ScreenView | null = null;
+  private screenClosed: { remove(): void } | null = null;
 
   private background(): Snapshot["background"] {
     if (RN.OS !== "android") return null;
@@ -765,7 +783,7 @@ class Controller {
       return { ready: false, me: { name: "", os: platform.os }, devices: [], transfers: [], received: [],
         clipboard: { enabled: true, history: [] }, sound: { canShare: false, sharing: false, shareText: "", shareTone: "muted",
           target: null, playingFrom: null, playingInfo: "", latency: "auto", volume: 1 }, keepAlive: true,
-        background: null, autoClip: null, trackpad: null, remote: null, tailscale: this.tailscale, anywhere: null, notice: null, update: null, printers: [] };
+        background: null, autoClip: null, trackpad: null, remote: null, tailscale: this.tailscale, anywhere: null, notice: null, update: null, printers: [], screen: null, screenTouch: "pad" };
     }
     const devices: DeviceView[] = [...node.peers.values()].map((p) => ({
       id: p.id,
@@ -777,6 +795,7 @@ class Controller {
       anywhere: (s.trusted[p.id]?.tsAddrs?.length ?? 0) > 0,
       code: p.waitingCode,
       error: p.lastError,
+      screen: p.control && p.screen && Moonlight?.available() ? p.screen : null,
     }));
     const order = { on: 0, pairing: 1, connecting: 2, available: 3, away: 4 };
     devices.sort((a, b) => order[a.state] - order[b.state] || a.name.localeCompare(b.name));
@@ -817,6 +836,9 @@ class Controller {
       notice: this.notice,
       update: this.updates.view(),
       printers: this.printerList(),
+      screen: this.screen && (this.screen.running || this.screen.text)
+        ? { id: this.screen.peer.id, name: this.screen.peer.name, app: this.screen.app, stage: this.screen.stage, text: this.screen.text } : null,
+      screenTouch: s.screenTouch,
     };
   }
 
@@ -872,7 +894,35 @@ class Controller {
 
   forget(id: string) {
     const p = this.node?.peers.get(id);
+    if (this.screen?.peer.id === id) this.closeScreen();
+    if (this.settings) for (const [k, v] of Object.entries(this.settings.screens)) if (v.device === id) delete this.settings.screens[k];
     if (p) this.node!.forget(p);
+  }
+
+  // ---- a computer's screen on this phone (core/screen.ts; Moonlight shows it)
+  openScreen(id: string, app: string) {
+    const p = this.node?.peers.get(id), s = this.settings;
+    if (!p || !s || !Moonlight?.available() || this.screen?.running) return;
+    this.screenClosed ??= Moonlight.addListener("onClosed", () => this.screen?.closed());
+    this.screen = new ScreenView(this.node!, p, app, s.screenTouch === "direct", Moonlight, s.screens, () => saveSettings(s), () => {
+      if (this.screen?.stage === "failed") platform.log("warn", `screen: ${this.screen.text}`);
+      this.changed();
+    }, () => String(randomBytes(4).reduce((n, b) => n * 256 + b, 0) % 10000).padStart(4, "0"));
+    this.changed();
+  }
+
+  /** Closes it, or takes what it said at the end away. */
+  closeScreen() {
+    if (this.screen?.running) this.screen.stop();
+    else this.screen = null;
+    this.changed();
+  }
+
+  setScreenTouch(v: AppSettings["screenTouch"]) {
+    if (!this.settings) return;
+    this.settings.screenTouch = v;
+    saveSettings(this.settings);
+    this.changed();
   }
 
   async addByAddress(host: string) {

@@ -7,6 +7,7 @@ import { Platform as RN } from "react-native";
 import TcpSocket from "react-native-tcp-socket";
 import Native from "../modules/winlink-native";
 import { hex, randomBytes } from "./core/bytes";
+import type { KnownScreens } from "./core/screen";
 import type { FileSource, PartialFile, Platform, Saver, Settings, SoundIn, SoundOut, TrustedInfo } from "./core/node";
 import { convertPcm } from "./core/node";
 
@@ -23,6 +24,8 @@ export interface AppSettings extends Settings {
   volume: number;
   soundTarget: string | null;
   received: ReceivedFile[];
+  screens: KnownScreens;       // computers whose screen this phone has opened
+  screenTouch: "pad" | "direct";       // there, a finger moves the pointer like on a trackpad, or touches the spot itself
 }
 
 export interface ReceivedFile {
@@ -57,6 +60,8 @@ export async function loadSettings(fresh = false): Promise<AppSettings> {
     anywhere: data.anywhere === true,
     backgroundHinted: data.backgroundHinted === true,
     received: Array.isArray(data.received) ? data.received.slice(0, 200) : [],
+    screens: data.screens && typeof data.screens === "object" ? data.screens : {},
+    screenTouch: data.screenTouch === "direct" ? "direct" : "pad",
   };
   await saveSettingsNow(s);
   return s;

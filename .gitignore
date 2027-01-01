@@ -14,6 +14,9 @@ __pycache__/
 /bin/
 mobile/modules/winlink-native/android/src/main/jniLibs/
 
+# Moonlight's source for the Android app (packaging/stream/fetch.py android)
+mobile/modules/winlink-moonlight/android/moonlight/
+
 # Phone app
 mobile/node_modules/
 mobile/.expo/

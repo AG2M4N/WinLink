@@ -188,6 +188,16 @@ Transfers that drop resume where they stopped, and move from Tailscale to Wi‑F
 | `winlink set volume 0-100` | Volume for sound playing here. |
 | `winlink set latency auto\|lowest\|low\|balanced\|smooth` | Delay for sound playing here: about 20, 50, 120 or 300 ms; Auto adapts. |
 
+### Screens
+
+| Command | What it does |
+|---|---|
+| `winlink screen` | Whose screens can be opened from here, and who's looking at this one. |
+| `winlink screen share on\|off` | Let your paired computers and phones open this computer's screen, or not. |
+| `winlink screen open <device> [<game>]` | Open a computer's desktop, or one of its games. |
+| `winlink screen close` | Close the one that's open here. |
+| `winlink screen stop` | End it for whoever is looking at this computer. |
+
 ### Connect from anywhere (built-in Tailscale)
 
 | Command | What it does |

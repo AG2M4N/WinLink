@@ -135,6 +135,13 @@ jobs:
       - run: pip install -q cryptography
       - run: python mobile/tests/harness/stream_units.py
       - run: python mobile/tests/harness/stream_two.py "$RUNNER_TEMP/two"
+      # the same from a phone
+      - uses: actions/setup-node@v5
+        with: {node-version: "24", cache: npm, cache-dependency-path: mobile/package-lock.json}
+      - working-directory: mobile
+        run: |
+          npm ci --ignore-scripts
+          WINLINK_PYTHON="$(which python)" npx tsx tests/screen.ts
 
   clipboard-files:
     name: Copied files between computers
@@ -210,6 +217,7 @@ jobs:
       - uses: actions/setup-go@v6
         with: {go-version-file: helper/go.mod, cache-dependency-path: helper/go.sum}
       - run: sh helper/build_android.sh
+      - run: python3 packaging/stream/fetch.py android          # Moonlight's source (docs/streaming.md)
       - working-directory: mobile
         run: |
           npm ci
@@ -231,7 +239,16 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with: {python-version: "3.12"}
-      - run: pip install cryptography zeroconf numpy
+      - run: pip install cryptography zeroconf numpy pillow
+      # The computer whose screen the phone opens: a real Sunshine, with a screen that isn't there
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb openbox python3-tk pulseaudio libva2 libva-drm2 libvdpau1 libegl1 libgl1 libopengl0 libpipewire-0.3-0t64
+          python3 packaging/stream/fetch.py linux-x86_64
+          Xvfb :1 -screen 0 1280x720x24 > /dev/null 2>&1 &
+          sleep 2; DISPLAY=:1 openbox > /dev/null 2>&1 &
+          pulseaudio --start --exit-idle-time=-1 || true
+          echo "DISPLAY=:1" >> "$GITHUB_ENV"; echo "WINLINK_STREAM=$PWD/bin/stream" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v7
         with: {name: emulator-apk, path: apk, run-id: "${{ inputs.apk_run || github.run_id }}", github-token: "${{ github.token }}"}
       - name: Let the emulator use the machine's virtualisation

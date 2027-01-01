@@ -340,6 +340,8 @@ jobs:
         with: {go-version-file: helper/go.mod, cache-dependency-path: helper/go.sum}
       - name: Tailscale helper for phones
         run: sh helper/build_android.sh
+      - name: Moonlight's source, to open computers' screens on the phone (docs/streaming.md)
+        run: python3 packaging/stream/fetch.py android
       - name: Native project
         working-directory: mobile
         run: |

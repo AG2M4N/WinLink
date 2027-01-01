@@ -82,6 +82,8 @@ def take(p, release):
             raise SystemExit(f"GitHub has no checksum for {asset['name']}")
         f["sha256"] = digest[7:]
     p["tag"] = release["tag_name"]
+    if p.get("commit"):                          # built from its source
+        p["commit"] = ask(f"repos/{p['repo']}/commits/{p['tag']}")["sha"]
 
 
 def main():
@@ -90,18 +92,18 @@ def main():
         data = json.load(f)
     out, todo = [], False
     for name, p in data["programs"].items():
-        was, r = p["tag"], look(name, p)
+        was, r, inside = p["tag"], look(name, p), bool(p["files"] or p.get("commit"))
         if r["new"]:
             todo = True
             out.append(f"**{name}** {was or '(nothing)'} → [{r['new']['tag_name']}]({r['new']['html_url']}) of {r['new']['published_at'][:10]}")
             if write:
                 take(p, r["new"])
-        elif p["files"]:
+        elif inside:
             out.append(f"**{name}** {was}: the newest")
-        for w in r["warnings"] if p["files"] else []:
+        for w in r["warnings"] if inside else []:
             todo = True
             out.append(f"- {'⚠️ still in the newest one: ' if w['still'] else 'fixes '}{w['severity']}: [{w['title']}]({w['url']})")
-        if not p["files"] and r["warnings"]:
+        if not inside and r["warnings"]:
             out.append(f"**{name}** {was} isn't inside WinLink, and shouldn't be: {len(r['warnings'])} open security warnings")
     if write:
         with open(LIST, "w", encoding="utf-8") as f:

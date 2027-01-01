@@ -202,6 +202,26 @@ with Film("settings"):
     scroll(1000); scroll(1000); tap(find("Show")); time.sleep(1.4); tap(find("Hide")); time.sleep(1.2)
 picture("11-settings")
 
+# ---------------------------------------------------------------- the computer's screen on the phone, with the real Sunshine and Moonlight
+# (WINLINK_STREAM: where Sunshine is. DISPLAY: a screen with the four-coloured picture of stream_real.py)
+if os.environ.get("WINLINK_STREAM"):
+    from PIL import Image
+    shown = subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "stream_real.py"), os.environ["WINLINK_STREAM"], OUT, "picture"], stdout=subprocess.PIPE, text=True); print("the computer's screen:", shown.stdout.readline().strip(), flush=True)
+    front = lambda: "com.limelight.Game" in sh("dumpsys activity activities | grep -E 'ResumedActivity'")
+    def colours():
+        picture("13-screen"); im = Image.open(os.path.join(OUT, "13-screen.png")).convert("RGB"); w, h = im.size
+        near = lambda x, y, want: all(abs(p - q) < 70 for p, q in zip(im.getpixel((int(w * x), int(h * y))), want)); return near(.3, .2, (220, 30, 30)) and near(.7, .2, (30, 190, 60)) and near(.3, .8, (40, 60, 220)) and near(.7, .8, (240, 220, 40))
+    tab("devices"); time.sleep(0.9); check("no Screen button while nobody shares one", not find("Screen")); print(pc("screen", "share", "on", timeout=100).strip(), flush=True)
+    there = wait("Screen", 15); check("the computer's card offers its screen", there)
+    with Film("screen"):
+        tap(there); desk = wait("Its desktop", 8); time.sleep(0.8); picture("12-screen-choice"); tap(desk)
+        check("its screen opens on the phone", until(front, 60), (pc("screen"), [n.text for n in screen()][:20])); right = until(colours, 40)
+    check("with the picture that's on the computer", right); check("the computer says who's looking", "is looking at it" in pc("screen"), pc("screen"))
+    time.sleep(6); check("it stays", front() and "is looking at it" in pc("screen"), pc("screen"))
+    sh("input keyevent 4"); check("going back leaves it", until(lambda: not front(), 15) and wait("your computers", 15)); check("and the computer hears it", until(lambda: "is looking" not in pc("screen"), 20), pc("screen"))
+    tap(wait("Screen", 10)); tap(wait("Its desktop", 8)); again = until(front, 60); time.sleep(4); pc("screen", "stop"); check("ended on the computer, it's gone here too, and says why", again and until(lambda: not front(), 15) and wait("closed on", 15)); picture("14-screen-ended")
+    shown.kill()
+
 frames = sh(f"dumpsys gfxinfo {APP}")
 m = re.search(r"Total frames rendered: (\d+)\s+Janky frames: (\d+) \(([\d.]+)%\)", frames)
 print("frames drawn:", m.group(0).replace("\n", ", ") if m else "unknown", "| 90% within", (re.search(r"90th percentile: (\d+ms)", frames) or ["", "?"])[1], flush=True)

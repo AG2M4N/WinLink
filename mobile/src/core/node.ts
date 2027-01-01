@@ -7,6 +7,7 @@
 // phone on the address it connected from, for files and sound sent to it.
 import { sha1 } from "@noble/hashes/legacy.js";
 import { b64, enc, equalBytes, hex, randomBytes, unb64 } from "./bytes";
+import { SharedScreen, cleanScreen } from "./screen";
 import { AuthError, Pairing, Sealer, nonce, proof, sessionKeys } from "./secure";
 import { Closed, Conn, RawSocket } from "./wire";
 
@@ -129,6 +130,7 @@ export class Peer {
   lanFailedAt = 0;           // last time "same Wi-Fi again" turned out unreachable
   movingToWifi = false;
   printers: { name: string; default: boolean }[] = [];    // the computer's printers it shares with us
+  screen: SharedScreen | null = null;                     // its screen, if it shares that (screen.ts)
   constructor(public id: string, public name: string, public os: string, public port: number) {}
 
   /** Seen on this Wi-Fi (Bonjour) in the last minute: a direct route is likely, and much faster. */
@@ -482,7 +484,7 @@ export class Node {
 
   /** An encrypted connection to a paired peer (or a cleartext one, ready to pair). Tries the LAN
    * addresses at once (first to connect wins), then Tailscale ones one by one. */
-  async dial(peer: Peer, kind: "control" | "file" | "audio" | "print", manual = false, allowPair = false, lanOnly = false): Promise<Conn> {
+  async dial(peer: Peer, kind: "control" | "file" | "audio" | "print" | "screen", manual = false, allowPair = false, lanOnly = false): Promise<Conn> {
     const paired = this.keyFor(peer.id) !== null;
     const addrs = this.addressesOf(peer);
     if (!addrs.length) throw new Error(`no address for ${peer.name}`);
@@ -679,6 +681,7 @@ export class Node {
           peer.printers = (Array.isArray(msg.printers) ? msg.printers : []).slice(0, 32)
             .filter((p: { name?: unknown }) => typeof p?.name === "string" && p.name.length > 0 && p.name.length <= 200)
             .map((p: { name: string; default?: unknown }) => ({ name: p.name, default: !!p.default }));
+          peer.screen = cleanScreen(msg.screen);
           this.emit({ kind: "peers" });
         } else if (kind === "remote") {           // the computer's mouse and keyboard, for this phone
           this.onRemote?.(msg);
@@ -698,6 +701,7 @@ export class Node {
       if (peer.control === ctrl) {
         peer.control = null;
         peer.printers = [];
+        peer.screen = null;
       }
       this.emit({ kind: "peers" });
     }

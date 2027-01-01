@@ -1,0 +1,31 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- What Moonlight's own manifest has for the screen that shows the picture. Its other pages (its list of computers, settings) aren't
+       in WinLink: WinLink starts the picture itself (WinlinkMoonlightModule.kt). -->
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+  <uses-permission android:name="android.permission.VIBRATE" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <uses-permission android:name="android.permission.CAPTURE_KEYBOARD" />
+  <uses-feature android:name="android.hardware.gamepad" android:required="false" />
+  <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+  <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false" />
+  <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="false" />
+
+  <!-- (the first question to a computer, before the two know each other's certificates, goes over HTTP) -->
+  <application android:usesCleartextTraffic="true">
+    <activity
+      android:name="com.limelight.Game"
+      android:exported="false"
+      android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|screenSize|smallestScreenSize|layoutDirection"
+      android:noHistory="true"
+      android:supportsPictureInPicture="true"
+      android:resizeableActivity="true"
+      android:enableOnBackInvokedCallback="false"
+      android:launchMode="singleTask"
+      android:excludeFromRecents="true"
+      android:theme="@style/StreamTheme"
+      android:preferMinimalPostProcessing="true" />
+    <service android:name="com.limelight.binding.input.driver.UsbDriverService" android:exported="false" />
+  </application>
+</manifest>
