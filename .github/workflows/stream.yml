@@ -1,0 +1,69 @@
+# Streams a real picture with the Sunshine and Moonlight that go into WinLink (packaging/stream/upstream.json), on every
+# system. See docs/streaming.md. Runs when something about it changes, and from stream-updates.yml for a new version.
+name: Stream
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      upstream: {description: "another upstream.json to test (its contents)", type: string, default: ""}
+  push:
+    branches: [main, test-opus]
+    paths: ["src/stream*.py", "packaging/stream/**", "mobile/tests/harness/stream_*.py", ".github/workflows/stream.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  real:
+    name: A real stream (${{ matrix.system }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {system: linux-x86_64, runner: ubuntu-24.04}
+          - {system: windows, runner: windows-latest}
+          - {system: mac-arm64, runner: macos-15}
+    env:
+      STREAM_CACHE: ${{ github.workspace }}/stream-cache
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - name: The versions to test
+        if: inputs.upstream != ''
+        shell: bash
+        env: {NEW: "${{ inputs.upstream }}"}
+        run: printf '%s' "$NEW" > packaging/stream/upstream.json
+      - uses: actions/setup-python@v6
+        if: runner.os != 'Linux'
+        with: {python-version: "3.12"}
+      - uses: actions/cache@v5
+        with: {path: stream-cache, key: "stream-${{ matrix.system }}-${{ hashFiles('packaging/stream/upstream.json') }}"}
+      - name: What a Linux without a screen needs
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb openbox x11-xserver-utils pulseaudio python3-tk python3-venv libxcb-cursor0 libva2 libva-drm2 libva-x11-2 libvdpau1 libegl1 libgl1 libopengl0
+          python3 -m venv --system-site-packages "$RUNNER_TEMP/v"
+          "$RUNNER_TEMP/v/bin/pip" -q install cryptography pillow
+          pulseaudio --start --exit-idle-time=-1 || true
+      - if: runner.os != 'Linux'
+        run: python -m pip -q install cryptography pillow
+      - name: Fetch the programs
+        shell: bash
+        run: python3 packaging/stream/fetch.py ${{ matrix.system }} || python packaging/stream/fetch.py ${{ matrix.system }}
+      - name: Stream (Linux)
+        if: runner.os == 'Linux'
+        env: {SUNSHINE_MORE: '{"capture": "x11", "encoder": "software"}'}
+        run: |
+          Xvfb :1 -screen 0 1280x720x24 & Xvfb :2 -screen 0 1280x720x24 & sleep 2
+          DISPLAY=:1 openbox & DISPLAY=:2 openbox & sleep 1
+          DISPLAY=:1 VIEW_DISPLAY=:2 "$RUNNER_TEMP/v/bin/python" mobile/tests/harness/stream_real.py bin/stream "$RUNNER_TEMP/out"
+      - name: Stream
+        if: runner.os != 'Linux'
+        run: python mobile/tests/harness/stream_real.py bin/stream "${{ runner.temp }}/out"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with: {name: "stream-${{ matrix.system }}", path: "${{ runner.temp }}/out/*.*", retention-days: 7}

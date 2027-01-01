@@ -1,0 +1,119 @@
+"""Is there something newer than what's inside WinLink, or a security warning about it?
+
+  python packaging/stream/updates.py            says what there is        (exit code 1: something to do)
+  python packaging/stream/updates.py --write    puts the newest releases into upstream.json, with their checksums
+  python packaging/stream/updates.py --report FILE    the same as text for a pull request
+
+Asks GitHub (with GITHUB_TOKEN, or as `gh` is signed in, if there is one). Pre-releases aren't taken."""
+import json, os, re, subprocess, sys, urllib.error, urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+LIST = os.path.join(HERE, "upstream.json")
+
+
+def token():
+    if os.environ.get("GITHUB_TOKEN"):
+        return os.environ["GITHUB_TOKEN"]
+    try:
+        return subprocess.run(["gh", "auth", "token"], capture_output=True, text=True, timeout=10).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def ask(path, _token=[None]):
+    if _token[0] is None:
+        _token[0] = token()
+    head = {"Accept": "application/vnd.github+json", "User-Agent": "WinLink-stream-updates"}
+    if _token[0]:
+        head["Authorization"] = "Bearer " + _token[0]
+    try:
+        with urllib.request.urlopen(urllib.request.Request("https://api.github.com/" + path, headers=head), timeout=30) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+        raise
+
+
+def number(tag):
+    """v2026.914.233613 -> (2026, 914, 233613), to compare; anything that isn't a number counts as 0."""
+    return tuple(int(x) for x in re.findall(r"\d+", tag))
+
+
+def affected(tag, ranges, fixed=""):
+    """Does a warning hold for this version? ranges: ">= 1.0, < 2.0" as GitHub's advisories say it; fixed: the version
+    without the hole ("v2026.906.222525"). Many only name the first bad and the first good one."""
+    def bounds(text):
+        for one in re.split(r",", text or ""):
+            m = re.fullmatch(r"\s*(<=|>=|<|>|=)?\s*v?(\d+(?:\.\d+)+)\s*", one)          # (not a commit's "fd7e684...")
+            if m:
+                yield m[1] or "=", number(m[2])
+    have = number(tag)
+    if any(have >= good for _, good in bounds(fixed)):
+        return False
+    return all({"<": have < v, "<=": have <= v, ">": have > v, ">=": have >= v, "=": have == v}[sign] for sign, v in bounds(ranges))
+
+
+def look(name, p):
+    """-> {"new": release or None, "warnings": [...]} for one program"""
+    new = ask(f"repos/{p['repo']}/releases/latest") if p["follow"] else None
+    if new and p["tag"] and number(new["tag_name"]) <= number(p["tag"]):
+        new = None
+    tag = new["tag_name"] if new else p["tag"]
+    warnings = []
+    for a in ask(f"repos/{p['repo']}/security-advisories?per_page=50&state=published") or []:
+        spots = [(v.get("vulnerable_version_range") or "", v.get("patched_versions") or "") for v in a.get("vulnerabilities") or []]
+        hit = lambda version: any(affected(version, *x) for x in spots)
+        if p["tag"] and hit(p["tag"]):
+            warnings.append({"id": a["ghsa_id"], "severity": a["severity"], "title": a["summary"], "url": a["html_url"], "still": hit(tag)})
+    return {"new": new, "warnings": warnings}
+
+
+def take(p, release):
+    """Puts this release into the list: its tag, and the checksum GitHub keeps for every file."""
+    version, files = release["tag_name"].lstrip("v"), {a["name"]: a for a in release["assets"]}
+    for system, f in p["files"].items():
+        asset = files.get(f["name"].replace("{version}", version))
+        if asset is None:
+            raise SystemExit(f"{p['repo']} {release['tag_name']} has no {f['name'].replace('{version}', version)} (for {system}).\n"
+                             f"There are: {', '.join(sorted(files))}\nIs it called something else now? Then change upstream.json.")
+        digest = asset.get("digest") or ""
+        if not digest.startswith("sha256:"):
+            raise SystemExit(f"GitHub has no checksum for {asset['name']}")
+        f["sha256"] = digest[7:]
+    p["tag"] = release["tag_name"]
+
+
+def main():
+    write = "--write" in sys.argv
+    with open(LIST, encoding="utf-8") as f:
+        data = json.load(f)
+    out, todo = [], False
+    for name, p in data["programs"].items():
+        was, r = p["tag"], look(name, p)
+        if r["new"]:
+            todo = True
+            out.append(f"**{name}** {was or '(nothing)'} → [{r['new']['tag_name']}]({r['new']['html_url']}) of {r['new']['published_at'][:10]}")
+            if write:
+                take(p, r["new"])
+        elif p["files"]:
+            out.append(f"**{name}** {was}: the newest")
+        for w in r["warnings"] if p["files"] else []:
+            todo = True
+            out.append(f"- {'⚠️ still in the newest one: ' if w['still'] else 'fixes '}{w['severity']}: [{w['title']}]({w['url']})")
+        if not p["files"] and r["warnings"]:
+            out.append(f"**{name}** {was} isn't inside WinLink, and shouldn't be: {len(r['warnings'])} open security warnings")
+    if write:
+        with open(LIST, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+    text = "\n".join(out)
+    print(text)
+    if "--report" in sys.argv:
+        with open(sys.argv[sys.argv.index("--report") + 1], "w", encoding="utf-8") as f:
+            f.write(text + "\n")
+    sys.exit(1 if todo and not write else 0)
+
+
+if __name__ == "__main__":
+    main()

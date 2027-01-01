@@ -1,0 +1,79 @@
+{
+  "programs": {
+    "sunshine": {
+      "what": "sends the screen",
+      "repo": "SunshineStream/Sunshine",
+      "licence": "GPL-3.0",
+      "tag": "v2026.914.233613",
+      "follow": true,
+      "files": {
+        "windows": {
+          "name": "Sunshine-Windows-AMD64-lite.zip",
+          "sha256": "233008e46f4c0e501a586cbfd6c4fd4a4c0d414a0b5fc7f13c070eb92ec3824b"
+        },
+        "mac-arm64": {
+          "name": "Sunshine-macOS-arm64.dmg",
+          "sha256": "795f03a389c5726f9a7b15f501dc1ddf204b442cae565859ac83aae027a9e07c"
+        },
+        "mac-x86_64": {
+          "name": "Sunshine-macOS-x86_64.dmg",
+          "sha256": "764b11674babac0cd838c2883359207a481c462f355ccbfd1ec91f6d44672101"
+        },
+        "linux-x86_64": {
+          "name": "Sunshine_{version}_x86_64.AppImage",
+          "sha256": "6f80297a853bcf8cda114ff131b5c0a8c9a4d96a2a9c3dee1f04c39c54206846"
+        },
+        "linux-aarch64": {
+          "name": "Sunshine_{version}_aarch64.AppImage",
+          "sha256": "d352134d9e6161ac1e3d7d1699fb0e5eff0a3460eee4d5cc131d52b04cb91152"
+        }
+      }
+    },
+    "moonlight": {
+      "what": "shows it",
+      "repo": "moonlight-stream/moonlight-qt",
+      "licence": "GPL-3.0",
+      "tag": "v6.2.0",
+      "follow": true,
+      "files": {
+        "windows": {
+          "name": "MoonlightPortable-x64-{version}.zip",
+          "sha256": "6f91d268b41ed5ca8066d9d7578dc403b8db190991ff48f00b1700465f8f7ebf"
+        },
+        "mac-arm64": {
+          "name": "Moonlight-{version}.dmg",
+          "sha256": "43617e5210d53968fcfb4a46526d1625a9056c6fe97e731673c31193dae776fc"
+        },
+        "mac-x86_64": {
+          "name": "Moonlight-{version}.dmg",
+          "sha256": "43617e5210d53968fcfb4a46526d1625a9056c6fe97e731673c31193dae776fc"
+        },
+        "linux-x86_64": {
+          "name": "Moonlight-{version}-x86_64.AppImage",
+          "sha256": "787b0dcbd42ae90620e76fb8d77d7c441ba6473a91c2d7fc3a0fc2466f992437"
+        }
+      }
+    },
+    "virtual-screen": {
+      "what": "a screen that isn't there (Windows)",
+      "repo": "VirtualDrivers/Virtual-Display-Driver",
+      "licence": "MIT",
+      "tag": "26.12.3",
+      "follow": true,
+      "files": {
+        "windows": {
+          "name": "VirtualDisplayDriver-x64.Driver.Only.zip",
+          "sha256": "9238068c6288e05445381e7bfb111d71e1a554d44f5f9293d5156d181c83c066"
+        }
+      }
+    },
+    "apollo": {
+      "what": "sends the screen, a variant of Sunshine: not inside WinLink, see docs/streaming.md",
+      "repo": "ClassicOldSong/Apollo",
+      "licence": "GPL-3.0",
+      "tag": "v0.4.6",
+      "follow": false,
+      "files": {}
+    }
+  }
+}
