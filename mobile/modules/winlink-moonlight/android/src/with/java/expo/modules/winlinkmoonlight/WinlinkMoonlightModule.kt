@@ -5,16 +5,22 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.hardware.display.DisplayManager
+import android.opengl.EGL14
+import android.opengl.EGLConfig
+import android.opengl.GLES20
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.preference.PreferenceManager
 import android.util.Base64
+import android.util.Log
 import android.view.Display
 import com.limelight.Game
 import com.limelight.binding.crypto.AndroidCryptoProvider
 import com.limelight.nvstream.http.ComputerDetails
 import com.limelight.nvstream.http.NvHTTP
 import com.limelight.nvstream.http.PairingManager
+import com.limelight.preferences.GlPreferences
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
@@ -93,6 +99,7 @@ class WinlinkMoonlightModule : Module() {
       val info = http.getServerInfo(true)
       val app = http.getAppByName(where["app"] as String) ?: http.getAppByName("Desktop") ?: throw CodedException("NO_APP", "there's nothing to open", null)
       settings(how)
+      chip()
       activity.startActivity(Intent(activity, Game::class.java)
         .putExtra(Game.EXTRA_HOST, host).putExtra(Game.EXTRA_PORT, port).putExtra(Game.EXTRA_HTTPS_PORT, http.getHttpsPort(info))
         .putExtra(Game.EXTRA_APP_NAME, app.appName).putExtra(Game.EXTRA_APP_ID, app.appId).putExtra(Game.EXTRA_APP_HDR, false)
@@ -116,6 +123,28 @@ class WinlinkMoonlightModule : Module() {
 
   private fun x509(cert: String) =
     CertificateFactory.getInstance("X.509").generateCertificate(ByteArrayInputStream(Base64.decode(cert, Base64.DEFAULT))) as X509Certificate
+
+  /** The name of the phone's graphics chip, which Moonlight chooses the video format and the decoder's settings by. Its start page looks it up
+   *  (PcView.java there), and nobody sees that page here. Without it, phones with Qualcomm's chips get the older format. */
+  private fun chip() {
+    val its = GlPreferences.readPreferences(context)
+    if (its.glRenderer.isNotEmpty() && its.savedFingerprint == Build.FINGERPRINT) return
+    try {
+      val d = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+      EGL14.eglInitialize(d, IntArray(1), 0, IntArray(1), 0)
+      val found = arrayOfNulls<EGLConfig>(1)
+      EGL14.eglChooseConfig(d, intArrayOf(EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT, EGL14.EGL_NONE),
+        0, found, 0, 1, IntArray(1), 0)
+      val c = EGL14.eglCreateContext(d, found[0], EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE), 0)
+      val s = EGL14.eglCreatePbufferSurface(d, found[0], intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0)
+      EGL14.eglMakeCurrent(d, s, s, c)
+      GLES20.glGetString(GLES20.GL_RENDERER)?.let { its.glRenderer = it; its.savedFingerprint = Build.FINGERPRINT; its.writePreferences() }
+      EGL14.eglMakeCurrent(d, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+      EGL14.eglDestroySurface(d, s); EGL14.eglDestroyContext(d, c); EGL14.eglReleaseThread()          // (not the display: the app draws with it)
+    } catch (e: RuntimeException) {
+      Log.w("WinLink", "the graphics chip's name: $e")
+    }
+  }
 
   /** What its settings page would write (PreferenceConfiguration.java there). */
   private fun settings(how: Map<String, Any>) {

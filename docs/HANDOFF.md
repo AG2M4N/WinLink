@@ -207,7 +207,7 @@ inside, how new versions of Sunshine and Moonlight come in, the extra screen on 
     it as on a Mac without a notch (GitHub's have none), `calm` for reduced motion.
   - `mac-permission`: `mobile/tests/harness/mac_permission.sh` gives a tiny WinLink.app the Accessibility permission and
     updates it: signed with a key it keeps it, signed ad hoc it loses it.
-  - `phone-app` (only when started with *phone* ticked): builds the Android app and runs it on an emulator, paired with a
+  - `phone` (only when started with *phone* ticked; `phone.yml`): builds the Android app and runs it on an emulator, paired with a
     real WinLink (`mobile/tests/harness/android_app.py`), filming it. It also opens that computer's screen, sent by a real Sunshine.
   - `screens`: three WinLinks open each other's screens, and a phone does, with stand-ins for Sunshine and Moonlight.
   - `tailscale-helper`: the built-in Tailscale's tests, among them a screen's connections over a tailnet of its own.

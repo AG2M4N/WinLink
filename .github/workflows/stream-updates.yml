@@ -1,5 +1,5 @@
 # Every Monday: is there a newer Sunshine, Moonlight or extra-screen driver than the ones inside WinLink, or a security
-# warning about those? Then a real picture is streamed with the new ones on every system (stream.yml), and a pull request
+# warning about those? Then a real picture is streamed with the new ones on every system (stream.yml, phone.yml), and a pull request
 # says what's new and whether that worked. Merging it is the whole update. See docs/streaming.md.
 name: Stream updates
 
@@ -41,9 +41,18 @@ jobs:
     with:
       upstream: ${{ needs.look.outputs.list }}
 
+  phone:
+    name: Stream to a phone with them
+    needs: look
+    if: needs.look.outputs.changed == 'true'
+    permissions: {actions: read, contents: read}
+    uses: ./.github/workflows/phone.yml
+    with:
+      upstream: ${{ needs.look.outputs.list }}
+
   tell:
     name: Pull request
-    needs: [look, test]
+    needs: [look, test, phone]
     if: always() && needs.look.outputs.todo == 'true'
     runs-on: ubuntu-24.04
     permissions:
@@ -57,13 +66,13 @@ jobs:
           LIST: ${{ needs.look.outputs.list }}
           REPORT: ${{ needs.look.outputs.report }}
           CHANGED: ${{ needs.look.outputs.changed }}
-          PASSED: ${{ needs.test.result }}
+          PASSED: ${{ needs.test.result == 'success' && needs.phone.result == 'success' && 'success' || 'failure' }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           title="New versions for opening screens"
           { echo "$REPORT"; echo
             case "$CHANGED $PASSED" in
-              "true success") echo "✅ A real picture was streamed with them on Windows, Mac and Linux ([the run]($RUN)). Merge this, then release WinLink.";;
+              "true success") echo "✅ A real picture was streamed with them on Windows, Mac, Linux and to a phone ([the run]($RUN)). Merge this, then release WinLink.";;
               "true "*) echo "❌ Streaming a real picture with them didn't work everywhere ([the run]($RUN)). One of the doors WinLink uses has moved: docs/streaming.md, \"When something changes\".";;
               *) echo "There's no newer version that fixes this yet.";;
             esac; } > body.md

@@ -23,11 +23,12 @@ They come with WinLink. Nobody installs them, types a code, or sees their settin
 `packaging/stream/upstream.json` says which version of each program is inside, with the checksum of every file.
 
 - `packaging/stream/fetch.py` fetches them for one system, checks them and unpacks them into `bin/stream/`. For the phone app
-  (`fetch.py android`) it fetches Moonlight's source, and its commit has to be the one in the list.
+  (`fetch.py android`) it fetches Moonlight's source, and its commit has to be the one in the list. The libraries Moonlight needs there,
+  and what may not be thrown away when the app is shrunk, are read from its own build files.
 - `packaging/stream/updates.py` asks GitHub for newer versions and for security advisories that touch the ones inside.
   With `--write` it puts the newer ones into the list.
 - `.github/workflows/stream-updates.yml` does that every Monday: it builds the new list, **streams a real picture with it**
-  (`stream.yml`), and opens a pull request that says what's new and whether it passed.
+  (`stream.yml` between computers, `phone.yml` to an Android phone), and opens a pull request that says what's new and whether it passed.
 
 So an update is: read the pull request, merge it, release WinLink.
 
@@ -91,7 +92,7 @@ network and decoding took; what was too slow is lowered next time, what had room
   API whether it lists waiting devices (since 2026.906), Moonlight's `--help` which options there are.
 - The tests say which door has moved: `stream_real.py` (one stream with the real programs), `stream_two.py` (two whole WinLinks, with the
   real programs or with stand-ins), `win_screen.py` (Windows' set-up and the extra screen), all run by `stream.yml`; and
-  `android_app.py` (the phone), run by `tests.yml`.
+  `android_app.py` (the phone), run by `phone.yml` (from `tests.yml`, with *phone* ticked).
 - **Known, and worked around:** Sunshine 2026.9 looks for a paid controller driver for 24 seconds when it starts (`stream_host._Door`);
   on a Mac it ends itself 10 seconds after a stream (`stream.REST`); Moonlight's Vulkan drawing crashes on some Macs (then Metal is used).
   When a new version is without one of these, the workaround can go.
