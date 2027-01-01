@@ -50,6 +50,9 @@ try:
     more = json.loads(os.environ.get("SUNSHINE_MORE", "{}"))
     began = time.time(); info = host.start("ZZ Test PC", [{"name": "Something else"}], **more)
     check("Sunshine starts and answers", info["name"] == "ZZ Test PC", f"{time.time() - began:.1f} s, {info}")
+    if sys.platform == "darwin":
+        seen = subprocess.run(["perl", "-e", "alarm 4; exec @ARGV", "dns-sd", "-B", "_nvstream._tcp", "local."], capture_output=True, text=True).stdout
+        check("it doesn't announce itself on the network (macOS would ask the person about that)", " Add " not in seen and "STARTING" in seen, seen)
     chip = host.chip(); check("WinLink reads which video chip it uses", chip and chip["codecs"], chip)
     me = stream_pair.Identity(os.path.join(home, "me")); server = stream_pair.Server("127.0.0.1", host.port, me); done = []
     worker = threading.Thread(target=lambda: done.append(host.let_in("4821", "ZZ Laptop")), daemon=True); worker.start()

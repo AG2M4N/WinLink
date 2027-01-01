@@ -163,6 +163,9 @@ class Sunshine:
             door, began = _Door(), time.monotonic()
             with open(self._path("output.log"), "wb") as out:
                 self.child = stream_child.Child([self.program, self._path("sunshine.conf")], self._home(), self._path("running"), output=out,
+                                                # (Sunshine would announce itself to other Moonlights, and a Mac would ask the person about that. WinLink
+                                                # tells the other side itself; with this, macOS's Bonjour library finds nobody to tell)
+                                                env={"DNSSD_UDS_PATH": self._path("no-bonjour")} if IS_MAC else None,
                                                 goodbye=lambda pid: stream_child.tell_windows(pid, 0x16, 1, "SunshineSessionMonitorClass"))
                 # (WM_ENDSESSION: "Windows is closing", which it ends cleanly for, and puts the screens back as they were)
             try:

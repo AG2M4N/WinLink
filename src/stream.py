@@ -103,7 +103,7 @@ def clean_sender(d):
         return None
     return {"chip": str(d["chip"])[:20] if d.get("chip") else None, "card": str(d.get("card") or "")[:80],
             "cores": max(1, min(512, int(d["cores"]))) if isinstance(d.get("cores"), int) else 4, "monitor": clean_size(d.get("monitor")),
-            "virtual": bool(d.get("virtual")), "ready": d.get("ready") is not False, "games": [g[:80] for g in d["games"] if isinstance(g, str) and g][:300] if isinstance(d.get("games"), list) else []}
+            "virtual": bool(d.get("virtual")), "calm": d.get("calm") is True, "ready": d.get("ready") is not False, "games": [g[:80] for g in d["games"] if isinstance(g, str) and g][:300] if isinstance(d.get("games"), list) else []}
 
 
 class Screens:
@@ -172,6 +172,7 @@ class Screens:
             self._screen, self._screen_at = here.screen(), time.monotonic()
         chip, setup = self.settings["screen_chip"] or {}, self.setup or {}
         return {"chip": chip.get("id"), "card": chip.get("card", ""), "cores": os.cpu_count() or 4, "monitor": self._screen, "virtual": bool(setup.get("screen")),
+                "calm": self.air is not None and self.air.on,
                 "ready": setup.get("firewall") is not False and here.mac_may()["record"], "games": [g["name"] for g in self.games()]}
 
     def missing(self):
@@ -385,7 +386,15 @@ class Screens:
         """One "screen" connection from a paired device (on the network's thread)."""
         want = hdr.get("want")
         if want == "speed":
-            _let_measure(chan)
+            self._hold(chan, True)               # (and a little longer: most often the screen is opened right after this)
+            try:
+                if self.air is not None:
+                    self.air.settle(4)
+                _let_measure(chan)
+            finally:
+                rest = threading.Timer(10, self._hold, (chan, False))
+                rest.daemon = True
+                rest.start()
             return
         def no(why):
             chan.send_json({"ok": False, "error": why})
@@ -851,11 +860,12 @@ class View:
         links = _kept(os.path.join(folder, "links.json"))
         old = links.get(self.peer.id)
         network, air = net.local_ipv4(), self.screens.air
-        calm = air is not None and air.on        # (a Mac's Wi-Fi without its pauses is another connection)
-        if old and time.time() - old.get("at", 0) < LINK_LASTS and old.get("network") == network and bool(old.get("calm")) == calm:
+        # (a Mac's Wi-Fi without its pauses is another connection: here, or there)
+        calm = [air is not None and air.on, bool((self.peer.shared.get("screen") or {}).get("calm"))]
+        if old and time.time() - old.get("at", 0) < LINK_LASTS and old.get("network") == network and old.get("calm", [False, False]) == calm:
             return old
         self._say("busy", "Testing the connection…")
-        if calm:
+        if calm[0]:
             air.settle()
         new = measure(self.screens.node, self.peer)
         if new:

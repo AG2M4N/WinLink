@@ -144,6 +144,15 @@ try:
     try: commands.screen(line, ["share", "on"]); told = ""
     except LookupError as e: told = str(e)
     check("the command line says so too", "macOS has to allow it first" in said and "macOS has to allow it first" in told, (said, told)); may["record"] = True; B.changed(); check("and no more once it's allowed", "allow" not in commands.screen(line, [])[1])
+    # a Mac's Wi-Fi without pauses: already while the connection is measured, and measured anew when that changes (the real thing: mac_air.py)
+    class Air:
+        on, held = True, []
+        def hold(self, why, on): self.held.append(on)
+        def settle(self, longest=8): self.held.append("settled")
+        look = lambda *_: None; state = lambda self: {"on": self.on, "pauses": False, "asking": False, "problem": ""}
+    def opens(): A.stages.clear(); a.open(B.node.id); ok = until(lambda: a.view.stage == "open", 20); held = list(Air.held); a.close(); until(lambda: b.viewer is None and not a.view.running); return ok and any(t.startswith("Testing") for _, t in A.stages), held
+    was, b.air = b.air, Air(); B.changed(); until(lambda: there() and A.node.peers[B.node.id].shared["screen"]["calm"]); new, held = opens(); check("the other one's Wi-Fi is calm now: measured anew, and calmed for that first", new and held[:2] == [True, "settled"], (new, held))
+    check("and not again the next time", not opens()[0]); check("after the screen is closed it's let go", until(lambda: Air.held[-1] is False, 12), Air.held); b.air = was; B.changed()
     gone, still, (stream.GONE, stream.STILL) = stream.GONE, stream.STILL, (3, 1); A.slow = B.slow = 6; t = time.time(); a.open(B.node.id); ok = until(lambda: a.view.stage == "open", 20); quick = time.time() - t; time.sleep(4.5)
     check("the shared keyboard takes ages to get out of the way: the screen doesn't wait for it, and stays", ok and quick < 4 and a.view.stage == "open" and b.viewer, (quick, a.view.stage, a.view.text)); a.close(); until(lambda: b.viewer is None and not a.view.running); A.slow = B.slow = 0; stream.GONE, stream.STILL = gone, still
     a.open(B.node.id); until(lambda: a.view.stage == "open", 20); b.set_share(False); check("switched off there, it closes", until(lambda: a.view.stage == "closed" and not b.host.running) and "doesn't share" in a.view.text, a.view.text); check("and nobody is offered it any more", until(lambda: not there()["shares"]))
