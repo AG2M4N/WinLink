@@ -324,27 +324,28 @@ function Scroll({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** One of several: the white marker slides to the one chosen. */
+/** The white marker behind the one that's chosen: it starts out there, and slides when another one is. */
+function ChipMark({ spot }: { spot: LayoutRectangle }) {
+  const x = useSharedValue(spot.x);
+  const y = useSharedValue(spot.y);
+  const w = useSharedValue(spot.width);
+  useEffect(() => {
+    for (const [v, to] of [[x, spot.x], [y, spot.y], [w, spot.width]] as const) v.value = withTiming(to, { duration: 340, easing: EVEN });
+  }, [spot.x, spot.y, spot.width]);
+  return <Animated.View style={[st.chipMark, useAnimatedStyle(() => ({ width: w.value, transform: [{ translateX: x.value }, { translateY: y.value }] }))]} />;
+}
+/** One of several. Where the chosen one is, is only known once it's drawn: until the marker is there, it's white by
+ *  itself. (Its text is black from the start, so without that it couldn't be read for a moment.) */
 function Chips<T extends string>({ options, value, onChange }: { options: [T, string][]; value: T | null; onChange: (v: T) => void }) {
   const [spots, setSpots] = useState<Record<string, LayoutRectangle>>({});
   const spot = value === null ? undefined : spots[value];
-  const placed = useRef(false);
-  const x = useSharedValue(0);
-  const y = useSharedValue(0);
-  const w = useSharedValue(0);
-  useEffect(() => {
-    if (!spot) return;
-    for (const [v, to] of [[x, spot.x], [y, spot.y], [w, spot.width]] as const) v.value = placed.current ? withTiming(to, { duration: 340, easing: EVEN }) : to;
-    placed.current = true;
-  }, [spot?.x, spot?.y, spot?.width]);
-  const mark = useAnimatedStyle(() => ({ width: w.value, transform: [{ translateX: x.value }, { translateY: y.value }] }));
   return (
     <View style={st.chips}>
-      {spot ? <Animated.View style={[st.chipMark, mark]} /> : null}
+      {spot ? <ChipMark spot={spot} /> : null}
       {options.map(([v, label]) => (
-        <Pressable key={v} onPress={() => onChange(v)} style={[st.chip, v === value && st.chipOn]} accessibilityState={{ selected: v === value }}
+        <Pressable key={v} onPress={() => onChange(v)} style={[st.chip, v === value && (spot ? st.chipOn : st.chipFull)]} accessibilityState={{ selected: v === value }}
           onLayout={(e) => { const at = e.nativeEvent.layout; setSpots((all) => ({ ...all, [v]: at })); }}>
-          <Ink on={v === value && !!spot} style={st.chipText} lines={1}>{label}</Ink>
+          <Ink on={v === value} style={st.chipText} lines={1}>{label}</Ink>
         </Pressable>
       ))}
     </View>
@@ -1265,6 +1266,7 @@ const st = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
   chip: { paddingHorizontal: 13, height: 34, borderWidth: 1, borderColor: "rgba(255,255,255,0.32)", justifyContent: "center", maxWidth: 230 },
   chipOn: { borderColor: "transparent" },
+  chipFull: { borderColor: "transparent", backgroundColor: c.text },
   chipMark: { position: "absolute", left: 0, top: 0, height: 34, backgroundColor: c.text },
   chipText: { fontSize: 13.5, fontWeight: "600" },
   input: { flex: 1, height: 42, borderWidth: 1, borderColor: c.edge, backgroundColor: c.bg, paddingHorizontal: 12, color: c.text, fontSize: 15, marginRight: 8 },
