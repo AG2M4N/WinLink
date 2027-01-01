@@ -158,7 +158,7 @@ const PARTS = {
   ].map(([name, go]) => async (say) => {
     const p = await open(); await toArrangement(p);
     await p.evaluate(() => { window.sent = 0; const real = sampleApi.kvm_grid; sampleApi.kvm_grid = (j) => { sent++; real(j); }; });
-    const d = {p, rest: () => p.waitForTimeout(1300), sent: () => p.evaluate(() => sent), at: (name) => p.evaluate((name) => String(state.kvm.computers.find((c) => c.name === name).pos || ""), name),
+    const d = {p, rest: async () => { await p.waitForTimeout(900); await atRest(p); }, sent: () => p.evaluate(() => sent), at: (name) => p.evaluate((name) => String(state.kvm.computers.find((c) => c.name === name).pos || ""), name),
       mid: (id) => p.evaluate((id) => { const r = screenOf(id).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, id),
       spot: ([x, y]) => p.evaluate(([x, y]) => { const r = document.getElementById("arrange").getBoundingClientRect(); return [r.left + r.width / 2 + (x - kvmFit.mx) * CELL_W * kvmK, r.top + 8 + (y - kvmFit.my + .5) * CELL_H * kvmK]; }, [x, y]),
       carry: async (a, b, drop = true) => { await p.mouse.move(...a); await p.mouse.down(); for (let i = 1; i <= 8; i++) { await p.mouse.move(a[0] + (b[0] - a[0]) * i / 8, a[1] + (b[1] - a[1]) * i / 8); await p.waitForTimeout(12); } if (drop) await p.mouse.up(); },
@@ -171,15 +171,15 @@ const PARTS = {
     const p = await open(940, {forcedColors: "active", colorScheme, reducedMotion: "reduce"});
     await p.evaluate(() => { S.startup.tray = false; clearInterval(window.sampleTimer); push(0); });
     const go = async (page) => { await p.evaluate((page) => winlink.go(page), page); await p.waitForTimeout(350); };
-    const all = async (sel) => { const a = []; for (const e of await p.$$(sel)) if (await e.isVisible()) a.push(await pixels(p, e)); return a; };
-    const filled = (a) => a.at(5, 5), edged = (a) => a.at(0, a.h >> 1) !== a.at(4, a.h >> 1) || a.at(a.w >> 1, 0) !== a.at(a.w >> 1, 4);
+    const all = async (sel) => { const a = []; for (const e of await p.$$(sel)) if (await e.isVisible()) { await e.evaluate((e) => e.scrollIntoView({block: "center"})); a.push(await pixels(p, e)); } return a; };          // (not under the strip at the top)
+    const filled = (a) => a.at(5, 5), edged = (a) => [0, 1, 2].some((i) => a.at(i, a.h >> 1) !== a.at(5, a.h >> 1) || a.at(a.w >> 1, i) !== a.at(a.w >> 1, 5));
     const chosen = async (sel) => { const on = await all(sel + ".on"), off = await all(sel + ":not(.on)"); return on.length > 0 && off.length > 0 && on.every((a) => off.every((b) => filled(a) !== filled(b))); };
 
     await go("settings");
     const [on] = await all(".page.on .switch:has(:checked)"), [off] = await all(".page.on .switch:has(input:not(:checked))");
     say(`a switch shows whether it's on (${colorScheme})`, edged(off) && filled(on) !== filled(off) && [on, off].every((w) => w.at(12, 12) !== w.at(30, 12)));        // (and its knob stands out)
     say(`the page you're on is marked (${colorScheme})`, await chosen(".nav"));
-    const head = async (y) => { await p.evaluate((y) => { document.getElementById("main").scrollTop = y; }, y); await p.waitForTimeout(150); return (await all(".who"))[0].all.join(); };
+    const head = async (y) => { await p.evaluate((y) => { document.getElementById("main").scrollTop = y; }, y); await p.waitForTimeout(150); return (await pixels(p, await p.$(".who"))).all.join(); };
     say(`nothing shows through the strip at the top (${colorScheme})`, await head(0) === await head(112));
 
     await go("sound"); const seg = await chosen(".page.on .seg button"), chip = await chosen(".page.on .chip"), [volume] = await all("#volume"), y = volume.h >> 1;
@@ -204,8 +204,16 @@ async function pixels(p, el) {
   return {w, h, all, at: (x, y) => all[y * w + x]};
 }
 async function toArrangement(p) {
-  await p.evaluate(() => winlink.go("devices")); await p.waitForTimeout(700);
-  await p.evaluate(() => { const m = document.getElementById("main"); m.scrollTop += document.getElementById("kvm").getBoundingClientRect().top - 80; }); await p.waitForTimeout(250);
+  await p.evaluate(() => winlink.go("devices")); await p.waitForTimeout(150); await atRest(p);
+  await p.evaluate(() => { const m = document.getElementById("main"); m.scrollTop += document.getElementById("kvm").getBoundingClientRect().top - 80; }); await p.waitForTimeout(150); await atRest(p);
+}
+/** Waits until nothing moves any more: a slow machine is still opening the page when a fast one has long finished. */
+function atRest(p) {
+  return p.evaluate(async () => {
+    const look = () => [...document.querySelectorAll(".page.on > *, .arrange > *")].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); }).join("|");
+    let was = "", calm = 0; const end = performance.now() + 8000;
+    while (calm < 12 && performance.now() < end) { await new Promise(requestAnimationFrame); const now = look(); calm = now === was && !moves.size ? calm + 1 : 0; was = now; }
+  });
 }
 
 for (const engine of engines) {
