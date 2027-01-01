@@ -41,9 +41,17 @@ function inPage() {
   };
   /** How far something got from where it was while `change` plays out. */
   window.strays = async (sel, change) => {
-    const el = document.querySelector(sel), y0 = el.getBoundingClientRect().top, end = performance.now() + 1100; let far = 0; change();
-    while (performance.now() < end) { await frame(); far = Math.max(far, Math.abs(el.getBoundingClientRect().top - y0)); }
+    const el = document.querySelector(sel), y0 = el.getBoundingClientRect().top; let far = 0;
+    const look = () => { far = Math.max(far, Math.abs(el.getBoundingClientRect().top - y0)); }, real = tick;
+    window.tick = (t) => { real(t); look(); };          // (after the page's own step: that's what gets drawn)
+    change(); await wait(1100); look(); window.tick = real;
     return far;
+  };
+  /** As WebKit does now and then: a moment after the page was scrolled, it's back where it was. */
+  window.loseSteps = () => {
+    const d = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
+    Object.defineProperty(document.getElementById("main"), "scrollTop", {get() { return d.get.call(this); },
+      set(v) { const was = d.get.call(this); d.set.call(this, v); if (v !== was && Math.random() < .3) setTimeout(() => d.set.call(this, was), 0); }});
   };
   /** Random changes, then everything that's different from a page drawn afresh. */
   window.fresh = async (seed, steps) => {
@@ -123,6 +131,7 @@ const PARTS = {
     ["a device asks, above", "S.devices.push({id: '90', name: 'Above', os: 'mac', state: 'ask', code: '1111'}); push(0)"], ["requests are answered, above", "S.devices = S.devices.filter((d) => d.state !== 'ask'); push(0)"],
     ["three more cards, above", "for (const i of [1, 2, 3]) S.devices.push({id: 'n' + i, name: 'N' + i, os: 'mac', state: 'on', route: 'wifi'}); push(0)"], ["three cards go, above", "S.devices.splice(1, 3); push(0)"], ["the update notice goes, above", "S.update.available = false; push(0)"],
     ["sharing turned off: its switch stays under the pointer", "document.querySelector('input[data-act=kvm_share]').click()", "input[data-act=kvm_share]"],
+    ["three more cards, above, and scroll steps get lost", "loseSteps(); for (const i of [1, 2, 3]) S.devices.push({id: 'n' + i, name: 'N' + i, os: 'mac', state: 'on', route: 'wifi'}); push(0)"],
     ["the first one connects, and the icon above stops pulsing", "Object.assign(S.devices[0], {state: 'on', route: 'wifi'}); push(0)", "#arrange", "for (const d of S.devices) d.state = 'away'; push(0)"],
   ].map(([name, change, sel = "#arrange", first]) => async (say) => {
     const p = await open(); if (first) { await p.evaluate((first) => new Function(first)(), first); await p.waitForTimeout(700); } await toArrangement(p); if (first) await p.waitForTimeout(500 + Math.random() * 900);

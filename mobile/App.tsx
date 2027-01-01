@@ -40,8 +40,9 @@ Appearance.setColorScheme("dark");                 // the keyboard and Android's
 // The same rules as on the computers: nothing jumps. What's new fades in, what's gone fades out, and everything around
 // it glides to its new place and size. It runs on the phone's drawing thread, so it stays smooth while files are being
 // encrypted. With the phone's "Remove animations", everything simply is where it should be.
-const SOFT = Easing.bezier(0.2, 0.85, 0.25, 1);       // quick off, slow to stop
-const GLIDE = LinearTransition.duration(380).easing(SOFT);
+const SOFT = Easing.bezier(0.2, 0.85, 0.25, 1);       // quick off, slow to stop: for colours and what comes in
+const EVEN = Easing.bezier(0.3, 0.3, 0.2, 1);         // a soft start too: for what changes place or size (never more than a tenth of the way in one frame)
+const GLIDE = LinearTransition.duration(450).easing(EVEN);
 const COME = FadeIn.duration(260).delay(50);
 const GO = FadeOut.duration(130);
 const BOUNCE = { duration: 420, dampingRatio: 0.72 } as const;
@@ -252,7 +253,8 @@ function Toggle({ value, onChange }: { value: boolean; onChange: (v: boolean) =>
   );
 }
 
-/** A part of a page: it glides when something around it changes, and so does its size when something in it does. */
+/** A part of a page: it glides when something around it changes, and so does its size when something in it does. What's
+ *  below a text that can get another number of lines has to be a part of its own, or it jumps when that happens. */
 function Part({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
   return <Animated.View layout={GLIDE} entering={COME} exiting={GO} style={style}>{children}</Animated.View>;
 }
@@ -332,7 +334,7 @@ function Chips<T extends string>({ options, value, onChange }: { options: [T, st
   const w = useSharedValue(0);
   useEffect(() => {
     if (!spot) return;
-    for (const [v, to] of [[x, spot.x], [y, spot.y], [w, spot.width]] as const) v.value = placed.current ? withTiming(to, { duration: 320, easing: SOFT }) : to;
+    for (const [v, to] of [[x, spot.x], [y, spot.y], [w, spot.width]] as const) v.value = placed.current ? withTiming(to, { duration: 340, easing: EVEN }) : to;
     placed.current = true;
   }, [spot?.x, spot?.y, spot?.width]);
   const mark = useAnimatedStyle(() => ({ width: w.value, transform: [{ translateX: x.value }, { translateY: y.value }] }));
@@ -399,7 +401,7 @@ function Devices({ snap, onSend }: PageProps & { onSend: (id: string) => void })
           </View>
         </Block>
       ))}
-      {snap.devices.filter((d) => d.state !== "pairing").length === 0 ? (
+      {snap.devices.length === 0 ? (
         <Card style={st.empty}>
           <Image source={ART.mac} style={{ width: 118, height: 120, marginBottom: 14 }} />
           <ActivityIndicator color={c.yellow} />
@@ -495,9 +497,9 @@ function TailscaleCard({ snap }: PageProps) {
           <Text style={[st.sub, ts.on && { color: c.good }]}>{text}</Text>
         </View>
       </View>
-      <View style={[st.row, { marginTop: 10 }]}>
+      <Part style={[st.row, { marginTop: 10 }]}>
         <Button title={button} kind={ts.on ? "quiet" : "primary"} onPress={() => controller.openTailscale()} />
-      </View>
+      </Part>
     </Card>
   );
 }
@@ -979,9 +981,11 @@ function Sound({ snap }: PageProps) {
             lowest: "About 20 ms, for videos and games on good Wi‑Fi. May crackle on a busy network.",
             low: "About 50 ms. Lip-sync stays right for video.", balanced: "About 120 ms. A safe middle ground.",
             smooth: "About 300 ms. Never crackles; good for music." } as Record<string, string>)[s.latency]} Applies to the next stream.</Text>
-          <Text style={[st.label, { marginTop: 14 }]}>Volume</Text>
-          <Chips options={[["0.25", "25%"], ["0.5", "50%"], ["0.75", "75%"], ["1", "100%"]]}
-            value={String(s.volume)} onChange={(v) => { controller.setVolume(Number(v)); }} />
+          <Part>
+            <Text style={[st.label, { marginTop: 14 }]}>Volume</Text>
+            <Chips options={[["0.25", "25%"], ["0.5", "50%"], ["0.75", "75%"], ["1", "100%"]]}
+              value={String(s.volume)} onChange={(v) => { controller.setVolume(Number(v)); }} />
+          </Part>
         </Card>
       </View>
       {s.canShare ? (
@@ -1085,7 +1089,7 @@ function UpdateCard({ u }: { u: UpdateView }) {
       {bar}
       {buttons}
       {u.canInstall && !busy ? (
-        <Text style={[st.soft, { color: c.ink, fontSize: 12.5, marginTop: 10 }]}>The first time, Android asks you to let WinLink install apps: tap Settings, turn on Allow, then go back.</Text>
+        <Part key="first"><Text style={[st.soft, { color: c.ink, fontSize: 12.5, marginTop: 10 }]}>The first time, Android asks you to let WinLink install apps: tap Settings, turn on Allow, then go back.</Text></Part>
       ) : null}
     </Block>
   );
@@ -1176,15 +1180,16 @@ function ShareSheet({ snap }: PageProps) {
   return (
     <Animated.View style={st.sheetWrap} entering={FadeIn.duration(180)} exiting={FadeOut.duration(180)}>
       <Animated.View style={st.sheet} layout={GLIDE} entering={SlideInDown.duration(340).easing(SOFT)} exiting={SlideOutDown.duration(200)}>
+        <LayoutAnimationConfig skipEntering>
         <Text style={st.big}>{files.length ? `Send ${files.length === 1 ? files[0].fileName : `${files.length} files`}` : "Send to your computer"}</Text>
         {!files.length && text ? <Text style={[st.body, { marginTop: 6 }]} numberOfLines={3}>{text}</Text> : null}
         {opts.length ? (
-          <>
+          <Part key="to">
             <Text style={[st.label, { marginTop: 12 }]}>To</Text>
             <Chips options={opts} value={chosen} onChange={setTarget} />
-          </>
-        ) : <Text style={[st.sub, { marginTop: 10 }]}>Waiting for a computer to connect…</Text>}
-        <View style={[st.row, { gap: 8, marginTop: 14, justifyContent: "flex-end" }]}>
+          </Part>
+        ) : <Part key="none"><Text style={[st.sub, { marginTop: 10 }]}>Waiting for a computer to connect…</Text></Part>}
+        <Part style={[st.row, { gap: 8, marginTop: 14, justifyContent: "flex-end" }]}>
           <Button title="Cancel" kind="quiet" onPress={() => resetShareIntent()} />
           {files.length ? (
             <Button title="Send" kind="primary" disabled={!chosen} onPress={() => {
@@ -1197,7 +1202,8 @@ function ShareSheet({ snap }: PageProps) {
               resetShareIntent();
             }} />
           )}
-        </View>
+        </Part>
+        </LayoutAnimationConfig>
       </Animated.View>
     </Animated.View>
   );

@@ -144,12 +144,22 @@ check("every tab opens its page", all(seen), seen)
 
 for i, mb in enumerate((1, 60, 25)):
     with open(os.path.join(T, f"Board files {i + 1}.zip"), "wb") as f: f.write(os.urandom(mb << 20))
+# An emulator is behind a router of its own: to the computer, the phone has this machine's address, so files would go to
+# the computer itself. For as long as they're sent, that address leads to the emulator.
+def files_reach_the_phone(on):
+    if not adb("get-serialno").startswith("emulator-"): return
+    if on: adb("forward", "tcp:50999", "tcp:50555")
+    for ip in subprocess.run(["hostname", "-I"], capture_output=True, text=True).stdout.split():
+        if "." in ip: subprocess.run(["sudo", "-n", "iptables", "-t", "nat", "-A" if on else "-D", "OUTPUT", "-p", "tcp", "-d", ip, "--dport", "50555", "-j", "REDIRECT", "--to-ports", "50999"])
+
 tab("files"); time.sleep(0.8)
+files_reach_the_phone(True)
 with Film("files"):
     for i in (1, 2, 3):
         pc("send", phone, os.path.join(T, f"Board files {i}.zip"), "--no-wait"); time.sleep(1.2)
     picture("4-files-coming")
     done = until(lambda: pc("transfers").count("done") >= 3, 90); time.sleep(1.5)
+files_reach_the_phone(False)
 check("files sent to it arrive", done, pc("transfers"))
 check("and are listed", find("Board files 1.zip"))
 picture("5-files")

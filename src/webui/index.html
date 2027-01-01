@@ -782,6 +782,7 @@ function put(el, m) {
   el.style.clipPath = gap < 0 ? `inset(-12px -12px ${-gap}px)` : "";
   el.style.translate = Math.abs(m.x) + Math.abs(m.y) > .05 ? `${m.x.toFixed(2)}px ${m.y.toFixed(2)}px` : "";
 }
+let trail = [];                                  // where tick() has just scrolled the page along, step by step
 function tick(t) {
   fit();                                         // (the window may have got another size since the last frame)
   const dt = Math.min(.05, Math.max(0, (t - ticking) / 1000));
@@ -794,14 +795,18 @@ function tick(t) {
     if (m.above) down += m.shown - was;
     if (el._gone && !moves.has(el)) el.remove();
   }
-  if (down) $("main").scrollTop += down;
-  ticking = moves.size ? t : 0;
+  // (WebKit scrolls on a thread of its own, which now and then puts the page back a step: then it goes on from where it was put)
+  const main = $("main"), at = main.scrollTop, from = trail.includes(at) ? trail.at(-1) : at;
+  if (down || from !== at) main.scrollTop = from + down;
+  trail = down ? [...(trail.length ? trail : [from]), main.scrollTop].slice(-16) : moves.size ? trail : [];
+  ticking = moves.size || trail.length ? t : 0;
   if (ticking) requestAnimationFrame(tick);
   known = look();
 }
 function stop() {                                // everything is where it belongs, now
   for (const [el, m] of moves) el._gone ? el.remove() : put(el, Object.assign(m, {gap: 0, x: 0, y: 0}));
   moves.clear();
+  trail = [];
 }
 document.addEventListener("visibilitychange", () => document.hidden && stop());
 
