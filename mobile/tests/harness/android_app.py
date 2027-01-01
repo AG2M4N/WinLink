@@ -101,6 +101,7 @@ def until(f, seconds=25):
     return None
 
 # ---------------------------------------------------------------- go
+until(lambda: "WinLink started" in open(os.path.join(OUT, "computer.log")).read(), 30); time.sleep(1.5)     # (a command sent before that starts a second one)
 check("WinLink runs on the computer", until(lambda: "Devices" in pc("status") or "No devices" in pc("status")), pc("status"))
 adb("uninstall", APP)
 print(adb("install", "-g", APK, timeout=180).strip())
@@ -116,13 +117,15 @@ def accept():
     if m: print(pc("accept", m.group(1)).strip())
     return m
 
-scroll(900); scroll(900)
-tap(wait("100.101.102.103")); time.sleep(0.8)
-sh("input text 10.0.2.2:50555"); time.sleep(0.5)
+there = wait("Pair  →", 20)                             # the computer shows up by itself, as at home
+if not there:                                           # or by its address
+    scroll(900); scroll(900)
+    tap(wait("100.101.102.103")); time.sleep(0.8)
+    sh("input text 10.0.2.2:50555"); time.sleep(0.5)
+    sh("input keyevent 111"); time.sleep(1)             # (the keyboard away: it's over the button)
+    there = find("Connect", lowest=True)
 with Film("pairing"):
-    tap(find("Connect", kind="", lowest=True)); time.sleep(0.6)
-    sh("input keyevent 111"); time.sleep(0.4)           # (the keyboard away)
-    scroll(-1200); scroll(-1200)
+    tap(there)
     shown = wait("Pairing", 20); time.sleep(1.5); picture("2-pairing")
     m = accept()
     on = until(connected, 30); time.sleep(2.5)
