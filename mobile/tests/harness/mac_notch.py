@@ -51,7 +51,7 @@ def gone(device):
     devices[:] = [d for d in devices if d[0] != device]
 
 def buttons():
-    got = []; main(lambda: got.extend(b[1] for b in v.buttons())); return got
+    got = []; main(lambda: got.extend(b[1] for b in v.buttons() if b[1][0] != "mini")); return got
 
 def point(on, down=5):                           # the pointer comes onto the shape (so far down), or leaves it
     at = NSMakePoint(n.notch.origin.x + n.notch.size.width / 2, n.notch.origin.y + n.notch.size.height - down) if on else NSMakePoint(0, 0)
@@ -117,6 +117,15 @@ def script():
     check("arrived: it says so, with Show", until(lambda: v.mode == "moves" and buttons() == [("show", "c")], 2)); check("and closes", until(closed, 7))
     n.refresh(); time.sleep(0.3); check("what has been shown doesn't come back", closed()); moves.clear()
 
+    # minimised: two ears, whatever the pointer does, until a click or somebody new
+    moves.append(dict(key="m", out=False, name="Long.zip", peer="Studio PC", frac=0.2, state="active", detail="", here=False)); n.refresh(); until(lambda: v.mode == "moves", 1); time.sleep(0.7); acts.clear(); click("mini")
+    check("minimised: the ears", v.mode == "peek" and not acts, v.mode); point(True); time.sleep(1); check("and it stays so under the pointer", v.mode == "peek" and n.mini); time.sleep(0.3)
+    def press(): e = Click(n.notch); e.at = v.convertPoint_toView_((v.bounds().size.width / 2, 8), None); v.mouseDown_(e); v.mouseUp_(e)
+    main(press); check("a click opens it again, not WinLink", until(lambda: v.mode == "moves", 1) and not acts and not n.mini, (acts, n.mini)); point(False); time.sleep(0.7); click("mini")
+    asks.append({"id": "4", "name": "Fourth", "os": "mac", "code": "4444", "repair": False}); n.refresh(); check("a device that wants to pair opens it", until(lambda: v.mode == "ask", 1)); time.sleep(0.7); click("mini")
+    n.refresh(); time.sleep(0.6); check("minimised as well, it waits in the ears", v.mode == "peek" and n.ask); asks.clear(); moves[0].update(state="done", frac=1.0, here=True); n.refresh(); time.sleep(0.5)
+    check("a file that arrives meanwhile says so there", v.mode == "peek" and v.ears and v.ears[3] == "done", v.ears); check("and then it's over", until(closed, 7) and not n.mini); moves.clear(); n.refresh()
+
     drag = Drag(["/tmp/a", "/tmp/b", "/tmp/c"]); main(lambda: v.draggingEntered_(drag))
     check("a drag opens the cards to drop on", until(lambda: v.mode == "tray" and len(v.cards()) == 5, 1)); time.sleep(0.5)
     def over(i):
@@ -133,5 +142,5 @@ def script():
     print(f"\n{sum(results)}/{len(results)} passed", flush=True); os._exit(0 if all(results) else 1)
 
 threading.Thread(target=script, daemon=True).start()
-t = threading.Timer(80, lambda: (print("FAIL it took too long", flush=True), os._exit(3))); t.daemon = True; t.start()
+t = threading.Timer(95, lambda: (print("FAIL it took too long", flush=True), os._exit(3))); t.daemon = True; t.start()
 AppHelper.runEventLoop()

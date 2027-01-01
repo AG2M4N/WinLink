@@ -469,12 +469,12 @@ class NotchView(NSView):
     def buttons(self, fading=None):
         """What can be clicked now: [(rect, (what, id), label)]. fading: what those contents had, to draw them on their way out."""
         mode, ask = fading or self.mode, self.owner.ask or (self.owner.asked if fading else None)
+        out = [(self.mini_rect(mode), ("mini", ""), "")] if mode in ("ask", "moves", "note") and not fading else []
         if mode == "ask" and ask and not self.owner.allowed_at:
             r = self.ask_block()
             x, y = r.origin.x + 94, r.origin.y + ASK_H - 43
             return [(NSMakeRect(x, y, 92, 29), ("allow", ask["id"]), "Allow  →"),
-                    (NSMakeRect(x + 103, y, 80, 29), ("decline", ask["id"]), "Decline")]
-        out = []
+                    (NSMakeRect(x + 103, y, 80, 29), ("decline", ask["id"]), "Decline")] + out
         if mode == "moves":
             for r, m in self.move_rows() + (self.move_rows(leaving=True) if fading else []):
                 right, mid = r.origin.x + r.size.width - 12, r.origin.y + MOVE_H / 2
@@ -484,6 +484,11 @@ class NotchView(NSView):
                 elif m["state"] == "done" and m["here"]:
                     out.append((NSMakeRect(right - 62, mid - 15, 58, 28), ("show", m["key"]), "Show"))
         return out
+
+    @objc.python_method
+    def mini_rect(self, mode):
+        """The button that minimises it: beside the notch, at the right."""
+        return NSMakeRect(self.left_of(mode) + self.size_for(mode)[0] - 42, self.owner.notch.size.height / 2 - 10, 30, 20)
 
     # ---- what it shows, and the timer that gets it there
     @objc.python_method
@@ -618,6 +623,10 @@ class NotchView(NSView):
                 slide.translateXBy_yBy_(0, 0 if self.calm else (1 - ease(a)) * -9)
                 slide.concat()
                 getattr(self, "draw_" + mode)(now - self.since.get(mode, now))
+                if mode in ("ask", "moves", "note"):
+                    r, g = self.mini_rect(mode), self.glow.get(("mini", ""), 0.0)
+                    fill(r, WHITE, .16 * g)
+                    fill(NSMakeRect(r.origin.x + 9, r.origin.y + 9, 12, 2), mix(TEXT_2, WHITE, g))
 
     @objc.python_method
     def draw_tray(self, t):
@@ -788,14 +797,22 @@ class NotchView(NSView):
         mid, W = n.height / 2, self.bounds().size.width
         lx, rx = (W - n.width) / 2 - EAR / 2, (W + n.width) / 2 + EAR / 2
         if self.mode == "peek" or self.ears is None:
-            self.ears = self.owner.ask, self.owner.outwards(), self.owner.overall()
-        ask, out, far = self.ears
+            self.ears = self.owner.ask, self.owner.outwards(), self.owner.overall(), self.owner.outcome()
+        ask, out, far, over = self.ears
         s = 19
         if ask:
             fill(NSMakeRect(lx - s / 2, mid - s / 2, s, s), YELLOW, .6 + .4 * math.cos(t % 5 / .7 * 2 * math.pi) if self.hopping(t) else 1)
             q = text("?", 13, col(INK), "Heavy")
             q.drawAtPoint_((lx - q.size().width / 2, mid - q.size().height / 2))
             c = text(str(ask.get("code") or ""), 12, col(YELLOW), "mono")
+        elif over:                                       # (minimised, and it has ended)
+            tone = GREEN if over == "done" else PINK
+            fill(NSMakeRect(lx - s / 2, mid - s / 2, s, s), tone)
+            if over == "done":
+                tick(lx, mid, 7, INK, 1, 2.2)
+            else:
+                cross(lx, mid, 4, INK, 2.2)
+            c = text("there" if over == "done" else "ended", 11, col(tone), "Bold")
         else:
             fill(NSMakeRect(lx - s / 2, mid - s / 2, s, s), YELLOW)
             ctx = NSGraphicsContext.currentContext()
@@ -869,6 +886,9 @@ class NotchView(NSView):
             if down == self.hover:
                 self.acted = time.monotonic()
                 self.owner.act(*down)
+        elif self.owner.mini:
+            if not self.early and self._on_shape(p):
+                self.owner.grow()
         elif not self.early and self._on_shape(p):
             self.owner.on_click("files" if self.mode in ("moves", "peek") and not self.owner.ask else "devices" if self.mode in ("ask", "peek") else None)
 
@@ -931,6 +951,7 @@ class Notch:
         self.ask, self.asked, self.ask_until = None, None, 0.0       # the device asking now; the last one
         self.allowed_at = self.yes_at = 0.0                          # when that was allowed, and when it was connected
         self.answered = None                                         # (id, code) of the last one answered
+        self.mini, self.mini_ask = False, None                       # minimised to the ears; the device that was asking then
         self.pointer = NSEvent.mouseLocation                         # where the pointer is on the screen
         self.moves, self.moves_until = {}, 0.0                       # key -> a transfer and how it's drawn
         self.order, self.left, self.over = [], [], set()             # their keys from top to bottom; those fading out; keys of those shown to the end
@@ -1032,6 +1053,12 @@ class Notch:
         going = [s["shown"] for s in self.moves.values() if s["state"] == "active"]
         return sum(going) / len(going) if going else 1.0
 
+    def outcome(self):
+        """Nothing is asked and nothing on its way: how it ended, "done" or "failed"."""
+        if self.ask or self.busy() or not self.moves:
+            return ""
+        return "done" if all(s["state"] == "done" for s in self.moves.values()) else "failed"
+
     def outwards(self):
         return next((s["out"] for s in self.rows()[0]), True)
 
@@ -1049,6 +1076,13 @@ class Notch:
         on_it = v.pointer_in or now - v.left_at < LEFT
         if v.dragging:
             return "tray"
+        if self.mini:                                    # the ears are all there is, until a click or somebody new
+            if self.ask and (self.ask["id"], self.ask["code"]) != self.mini_ask:
+                self.mini, self.ask_until = False, now + ASK_OPEN
+            elif self.ask or self.moves or self.pairing(now):
+                return "peek"
+            else:
+                self.mini = False
         if self.pairing(now):
             return "ask"
         if self.ask and (now < self.ask_until or (on_it and v.mode in ("ask", "peek"))):
@@ -1116,8 +1150,18 @@ class Notch:
             self.panel.setFrame_display_(frame, True)
 
     # ---- what the person does
+    def grow(self):
+        """Minimised, and clicked: it opens again."""
+        now = time.monotonic()
+        self.mini, self.ask_until, self.moves_until = False, now + ASK_OPEN, now + 2 * MOVE_OPEN
+        self.view.acted = now
+        self.decide()
+
     def act(self, what, which):
         now = time.monotonic()
+        if what == "mini":
+            self.mini, self.mini_ask, self.note = True, self.ask and (self.ask["id"], self.ask["code"]), None
+            return self.decide()
         if what == "allow":
             self.allowed_at, self.yes_at = now, 0.0
         elif what == "decline":

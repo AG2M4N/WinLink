@@ -156,7 +156,8 @@ Three releases came out of it: [2026.11.9](https://github.com/AG2M4N/WinLink/rel
 - **The notch (`src/notch_mac.py`, Mac):** one hand-drawn panel. `Notch.wanted()` picks what it shows (drop cards, a
   pairing request, transfers, a message, or the two ears) from `App._notch_live()`; `NotchView` springs to that size
   and draws it, with the window's drawings (`iso`, `box`) as paths. It uses no processor time while there's nothing to
-  show. A click in the first half second is ignored: it was meant for what was there before.
+  show. A click in the first half second is ignored: it was meant for what was there before. Minimised (`Notch.mini`),
+  only the two ears show, until a click or a new device.
 - **The corner (`src/corner.py`, Windows, and Linux under X11):** the same as the notch, as pop-ups at the bottom right.
   They're the page itself (`corner` in `index.html`, with the class "corner" on the body) in a second window without a
   frame, made the first time there's something to show. The page decides what shows and for how long, and says how high
