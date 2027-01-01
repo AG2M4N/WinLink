@@ -223,8 +223,10 @@ class _Windows:
         gap = round(MARGIN * self.scale)
         self.w, self.h = round(WIDE * self.scale), min(round(TALL * self.scale), work[3] - work[1] - 2 * gap)
         self.clip(0)
-        # topmost; without activating it
-        self.user32.SetWindowPos(self.hwnd, ctypes.c_void_p(-1), work[2] - self.w - gap, work[3] - self.h - gap, self.w, self.h, 0x0010 | 0x0040)
+        # Topmost, and without activating it. Shown by ShowWindow (SW_SHOWNA): it tells the window, and so the web view,
+        # which would go on sleeping otherwise; SetWindowPos' own flag for that doesn't.
+        self.user32.SetWindowPos(self.hwnd, ctypes.c_void_p(-1), work[2] - self.w - gap, work[3] - self.h - gap, self.w, self.h, 0x0010)
+        self.user32.ShowWindow(self.hwnd, 8)
 
     def clip(self, height, width=WIDE):
         self.user32.SetWindowRgn(self.hwnd, self.gdi32.CreateRectRgn(
@@ -295,6 +297,7 @@ class _X11:
         if surface is not None:
             surface.shape_combine_region(region, 0, 0)
             surface.input_shape_combine_region(region, 0, 0)
+            self.win.queue_draw()               # (what has just been uncovered stays black otherwise)
 
     def clip(self, height, width=WIDE):
         self._do(lambda: self._shape(height, width))
