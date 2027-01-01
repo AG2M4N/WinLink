@@ -2,7 +2,7 @@
 """A stand-in for Moonlight: started like it, it reads the settings file WinLink wrote, asks the sending program for its list with the
 certificate from there (so a mistake in any of it shows), and then says what the real one says. It draws nothing.
 
-FAKE_VIEW: "" (works), "crash" (dies drawing with Vulkan, works with Metal), "blind" (no picture ever comes), "refused" (says so), "short" (ends by itself)."""
+FAKE_VIEW: "" (works), "crash" (dies drawing with Vulkan, works with Metal), "blind" (no picture ever comes), "refused" (says so), "no screen" (the other side can't capture), "short" (ends by itself)."""
 import glob, os, re, signal, ssl, sys, tempfile, time, http.client, xml.etree.ElementTree as ET
 
 if "--help" in sys.argv:
@@ -26,7 +26,8 @@ if kind == "crash" and "renderer=2" not in ini: say("SDL Info (0): Using Vulkan 
 going = [True]
 signal.signal(signal.SIGTERM, lambda *_: going.clear())
 if kind == "refused": say("Qt Critical: Failed to connect to " + address)
-if kind in ("blind", "refused"):
+if kind == "no screen": say('Qt Info: Launch response: "<root status_code=\\"503\\">"'); say("Qt Critical: Host returned error: Failed to initialize video capture/encoding. Is a display connected and turned on? (Error 503)")
+if kind in ("blind", "refused", "no screen"):
     while going: time.sleep(0.05)
     sys.exit()
 say(f"SDL Info (0): Video stream is {options['--resolution']}x{options['--fps']} (format 0x100)"); say("SDL Info (0): Received first video packet after 100 ms")

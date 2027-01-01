@@ -2,7 +2,7 @@
 """A stand-in for Sunshine: started like it (`stream_fake.py <settings file>`), it pairs devices and answers Moonlight and
 WinLink as the real one does, but sends no picture. For quick tests on any computer; the real ones are in stream_real.py.
 
-FAKE_KIND: "new" (Sunshine since 2026.906: says which devices are waiting), "old" (before), "apollo" (signs in with a cookie)."""
+FAKE_KIND: "new" (Sunshine since 2026.906: says which devices are waiting), "old" (before), "apollo" (signs in with a cookie), "blind" (finds no screen)."""
 import base64, datetime, hashlib, html, http.server, json, os, re, secrets, ssl, sys, threading, time
 from urllib.parse import parse_qs, urlsplit
 
@@ -17,7 +17,9 @@ conf = dict(l.strip().split(" = ", 1) for l in open(sys.argv[1], encoding="utf-8
 PORT, apps = int(conf["port"]), json.load(open(conf["file_apps"], encoding="utf-8"))["apps"]
 log = open(conf["log_path"], "a", encoding="utf-8", buffering=1)
 say = lambda text, level="Info": log.write(f"[{datetime.datetime.now():%Y-%m-%d %H:%M:%S.000}]: {level}: {text}\n")
-say("Sunshine version: 2026.1.1 commit: fake"); say("Found H.264 encoder: libx264 [software]"); say("Found HEVC encoder: libx265 [software]")
+say("Sunshine version: 2026.1.1 commit: fake")
+if KIND == "blind": say("Unable to find display or encoder during startup.", "Fatal"); KIND = "new"
+else: say("Found H.264 encoder: libx264 [software]"); say("Found HEVC encoder: libx265 [software]")
 
 def state(change=None, file=conf["file_state"]):
     try: s = json.load(open(file, encoding="utf-8"))

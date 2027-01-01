@@ -134,7 +134,7 @@ export class ScreenView {
       }
       this.player.close();
       const text = e instanceof Said ? e.message : ownFault(e) ? this.fault(e) : `${name} can't be reached right now`;
-      this.finish(this.stopped ? "closed" : "failed", this.stopped ? "" : text[0].toUpperCase() + text.slice(1) + (text.endsWith(".") ? "" : "."));
+      this.finish(this.stopped ? "closed" : "failed", this.stopped ? "" : text[0].toUpperCase() + text.slice(1) + (/[.?!]$/.test(text) ? "" : "."));
     }
   }
 

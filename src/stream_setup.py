@@ -152,7 +152,8 @@ def state(program):
 
 # ================================================================ the extra screen, on and off
 def monitors():
-    r"""Every monitor of this PC: {"name": "\\.\DISPLAY1", "extra": is it ours, "on": part of the desktop, "w", "h", "hz"}"""
+    r"""Every monitor of this PC: {"name": "\\.\DISPLAY1", "extra": is it ours, "on": part of the desktop, "twin": another monitor shows the
+    same picture (Windows' "Duplicate", which a laptop begins with for every new monitor), "w", "h", "hz"}"""
     from stream_here import _Mode
     u = ctypes.WinDLL("user32")
 
@@ -165,14 +166,15 @@ def monitors():
         if not u.EnumDisplayDevicesW(None, i, ctypes.byref(card), 0):
             return out
         i += 1
-        screen = Dev(size=ctypes.sizeof(Dev))
-        if not u.EnumDisplayDevicesW(card.name, 0, ctypes.byref(screen), 0):
-            continue
+        screens = []
+        while u.EnumDisplayDevicesW(card.name, len(screens), ctypes.byref(screen := Dev(size=ctypes.sizeof(Dev))), 0):
+            screens.append(screen)
+        screens = [s for s in screens if s.flags & 1] or screens[:1]          # (the active ones)
         mode = _Mode()
         mode.size = ctypes.sizeof(_Mode)
         on = bool(card.flags & 1) and bool(u.EnumDisplaySettingsW(card.name, -1, ctypes.byref(mode)))
-        out.append({"name": card.name, "extra": f"\\{MADE_BY}" in screen.id.upper(), "on": on, "main": bool(card.flags & 4),
-                    **({"w": mode.w, "h": mode.h, "hz": mode.hz, "at": (mode.place[0], mode.place[1])} if on else {})})
+        out += [{"name": card.name, "extra": f"\\{MADE_BY}" in s.id.upper(), "on": on, "main": bool(card.flags & 4), "twin": len(screens) > 1,
+                 **({"w": mode.w, "h": mode.h, "hz": mode.hz, "at": (mode.place[0], mode.place[1])} if on else {})} for s in screens]
 
 
 def _run(*command, timeout=60):
@@ -361,7 +363,8 @@ def arrange(size, hz, alone=True, tries=8):
     for n in range(tries):
         if right():
             return True
-        if not alone and not _in_place()[1]:     # (Windows remembers the last time, when the PC's own was dark)
+        extra, others = _in_place()
+        if extra and extra["twin"] or not alone and not others:               # (Windows remembers the last time, when the PC's own was dark)
             ctypes.WinDLL("user32").SetDisplayConfig(0, None, 0, None, 0x80 | 0x4)                        # APPLY, TOPOLOGY_EXTEND
             time.sleep(0.5)
         said = _config(size, hz, alone) if n % 2 == 0 or alone and n < tries // 2 else _settings(size, hz)

@@ -215,6 +215,10 @@ class Sunshine:
     def log_text(self):
         return self._log()
 
+    def blind(self):
+        """Did it find no screen to send, or nothing that packs the pictures? (It runs on all the same, and refuses everybody.)"""
+        return "Unable to find display or encoder" in self._log()
+
     def last_words(self, n=15):
         return "\n".join(self._log().splitlines()[-n:])
 

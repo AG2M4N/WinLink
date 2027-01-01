@@ -163,6 +163,9 @@ def read_log(text):
         out["shown"] = True
     if "Qt Critical:" in text:                   # (it shows a box about it, and waits for somebody to close that)
         out["gave_up"] = True
+    m = re.findall(r"Host returned error: ([^\n]+?)(?: \(Error -?\d+\))?\s*$", text, re.M)
+    if m:
+        out["host_said"] = m[-1][:200]
     if "Received first audio packet" in text:
         out["sound"] = True
     m = re.search(r"Using (?:FFmpeg )?(?:video )?decoder:? *([\w.+-]+)|FFmpeg-based video decoder chosen: *([\w .+-]+)", text)

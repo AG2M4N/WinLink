@@ -38,9 +38,9 @@ class Side:
     def __init__(self, letter, port, other):
         home = os.path.join(T, letter)
         os.environ.update(LINK_HOME=home, LINK_PORT=str(port), LINK_PROBE_PORT=str(other), LINK_NAME=f"ZZ {letter} 7731", LINK_DOWNLOADS=os.path.join(home, "Downloads"))
-        mod = importlib.reload(net); self.events, self.said, self.busy = [], [], []
+        mod = importlib.reload(net); self.events, self.said, self.busy, self.slow = [], [], [], 0
         self.node = mod.Node(mod.Settings(), lambda kind, *a: self.events.append((kind, a))); self.node.start(); self.port = port
-        self.screens = stream.Screens(self.node, self.node.settings, os.path.join(home, "stream"), self.changed, self.said.append, lambda p, on: self.busy.append((p.name, on)))
+        self.screens = stream.Screens(self.node, self.node.settings, os.path.join(home, "stream"), self.changed, self.said.append, lambda p, on: (time.sleep(self.slow), self.busy.append((p.name, on))))
         self.node.on_screen = self.screens.serve; self.stages = []; self.screens.start()
     def changed(self):
         if hasattr(self, "screens"):
@@ -108,10 +108,10 @@ try:
     links = json.load(open(os.path.join(T, "A/stream/view/links.json"))); check("the connection was measured", 50 < links[B.node.id]["mbit"] < 1e6 and links[B.node.id]["ms"] < 20, links)
     seen = open(os.path.join(T, "A/stream/view/moonlight/seen.txt"), encoding="utf-8").read(); check("Moonlight was told the picture", "--resolution" in seen and "Desktop" in seen, seen)
     check("the other side knows who's looking", b.state()["share"]["viewer"]["name"] == A.node.name and b.state()["share"]["viewer"]["picture"], b.state()["share"]["viewer"])
-    check("and says so", any("has opened this screen" in t for t in B.said), B.said); check("both keep out of its way", A.busy[-1:] == [(B.node.name, True)] and B.busy[-1:] == [(A.node.name, True)], (A.busy, B.busy))
+    check("and says so", any("has opened this screen" in t for t in B.said), B.said); check("both keep out of its way", until(lambda: A.busy[-1:] == [(B.node.name, True)] and B.busy[-1:] == [(A.node.name, True)], 3), (A.busy, B.busy))
     c.open(B.node.id); check("a third one is told that it's taken", until(lambda: c.view.stage == "failed", 20) and "open already" in c.view.text, c.view.text)
     time.sleep(stream.STILL + 1); check("it stays open", v.stage == "open" and b.viewer)
-    a.close(); check("closed here, it's closed there", until(lambda: v.stage == "closed" and b.viewer is None) and not v.text, (v.stage, v.text)); check("nobody has to keep out of the way any more", A.busy[-1][1] is False and B.busy[-1][1] is False)
+    a.close(); check("closed here, it's closed there", until(lambda: v.stage == "closed" and b.viewer is None) and not v.text, (v.stage, v.text)); check("nobody has to keep out of the way any more", until(lambda: A.busy[-1][1] is False and B.busy[-1][1] is False, 3) and B.busy[-1][1] is False)
 
     stream.REST = 1.5; began = time.time(); a.open(B.node.id, "Hades"); check("the second time it's quick", until(lambda: a.view.stage == "open", 20) and time.time() - began < 6, (f"{time.time() - began:.1f} s", A.stages[-4:]))
     check("a game", "Hades" in open(os.path.join(T, "A/stream/view/moonlight/seen.txt"), encoding="utf-8").read())
@@ -132,14 +132,20 @@ try:
     os.environ["FAKE_VIEW"] = "refused"; began = time.time(); a.open(B.node.id); check("Moonlight can't connect: said at once", until(lambda: a.view.stage == "failed", 15) and time.time() - began < 6 and "no picture" in a.view.text, (f"{time.time() - began:.1f} s", a.view.text)); os.environ["FAKE_VIEW"] = ""
     stream.REST = 30; a.open(B.node.id); until(lambda: a.view.stage == "open", 20); pid = b.host.child.proc.pid; a.close(); until(lambda: b.viewer is None); time.sleep(1.5); check("its program stays for a while, whoever started it", b.host.running and b.host.child.proc.pid == pid)
     a.open(B.node.id); until(lambda: a.view.stage == "open", 20); check("and is there at once for the next time", b.host.child.proc.pid == pid); a.close(); until(lambda: a.view.stage == "closed"); stream.REST = 1.5
+    os.environ["FAKE_VIEW"] = "no screen"; a.open(B.node.id); check("the other side says why there's no picture: that's passed on", until(lambda: a.view.stage == "failed", 15) and "Is a display connected and turned on?" in a.view.text and "firewall" not in a.view.text, a.view.text)
+    os.environ["FAKE_KIND"] = "blind"; b._stop_host(); a.open(B.node.id); check("its Sunshine finds no screen: said before anything is opened", until(lambda: a.view.stage == "failed", 20) and "can't capture its screen" in a.view.text, a.view.text); del os.environ["FAKE_KIND"]; until(lambda: b.viewer is None); b._stop_host()
     os.environ["FAKE_VIEW"] = "short"; a.open(B.node.id); check("Moonlight is closed by its own keys", until(lambda: "open" in [s for s, _ in A.stages[-2:]] and a.view.stage == "closed", 20) and not a.view.text, A.stages[-3:]); os.environ["FAKE_VIEW"] = ""
 
-    locked[0] = True; a.open(B.node.id); check("a locked computer says so", until(lambda: a.view.stage == "failed") and "is locked" in a.view.text, a.view.text); locked[0] = False
+    locked[0] = True; a.open(B.node.id); check("a locked computer says so", until(lambda: a.view.stage == "failed") and "is locked" in a.view.text, a.view.text)
+    b.set_share(False); b.settings["screen_chip"] = None; b.set_share(True); time.sleep(2); check("switched on while it's locked (or Windows asks something): it waits with trying itself out", not b.host.running and not b.settings["screen_chip"] and not b.problem, b.problem)
+    locked[0] = False; check("and does it as soon as the screen is there", until(lambda: b.settings["screen_chip"] and not b.trying, 20), b.problem)
     may["record"] = False; B.changed(); check("macOS doesn't allow it yet: the others see that", until(lambda: there()["ready"] is False)); a.open(B.node.id); check("and are told", until(lambda: a.view.stage == "failed") and "allow it first" in a.view.text, a.view.text)
     import types, commands; line = types.SimpleNamespace(screens=B.screens); said = commands.screen(line, [])[1]
     try: commands.screen(line, ["share", "on"]); told = ""
     except LookupError as e: told = str(e)
     check("the command line says so too", "macOS has to allow it first" in said and "macOS has to allow it first" in told, (said, told)); may["record"] = True; B.changed(); check("and no more once it's allowed", "allow" not in commands.screen(line, [])[1])
+    gone, still, (stream.GONE, stream.STILL) = stream.GONE, stream.STILL, (3, 1); A.slow = B.slow = 6; t = time.time(); a.open(B.node.id); ok = until(lambda: a.view.stage == "open", 20); quick = time.time() - t; time.sleep(4.5)
+    check("the shared keyboard takes ages to get out of the way: the screen doesn't wait for it, and stays", ok and quick < 4 and a.view.stage == "open" and b.viewer, (quick, a.view.stage, a.view.text)); a.close(); until(lambda: b.viewer is None and not a.view.running); A.slow = B.slow = 0; stream.GONE, stream.STILL = gone, still
     a.open(B.node.id); until(lambda: a.view.stage == "open", 20); b.set_share(False); check("switched off there, it closes", until(lambda: a.view.stage == "closed" and not b.host.running) and "doesn't share" in a.view.text, a.view.text); check("and nobody is offered it any more", until(lambda: not there()["shares"]))
     b.set_share(True); until(lambda: there()["shares"] and not b.trying, 20)
 

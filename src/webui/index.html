@@ -1452,6 +1452,7 @@ const SCREEN_LIMITS = {monitor: (c) => `${c}'s own screen doesn't have more`, ch
   pauses: () => "the Wi‑Fi pauses now and then, which a cable or another channel would end"};
 const SCREEN_MODES = {auto: ["Automatic", "The best that this screen, the other computer and the connection can do together. It learns every time."],
   sharp: ["Sharp text", "For reading and writing: clearer letters, and the pointer is exactly where yours is."], light: ["Less data", "1080p at most and less detail, for weak connections."]};
+const sentence = (text) => esc(text) + (/[.?!]$/.test(text) ? "" : ".");
 const keyCaps = (text) => `<span class="keys">${text.split(/[-+]/).map((k) => `<kbd>${esc(k)}</kbd>`).join("")}</span>`;
 const howLong = (since) => { const m = Math.floor((Date.now() / 1000 - since) / 60); return m < 1 ? "since just now" : m < 60 ? `for ${m} minute${m === 1 ? "" : "s"}` : `for ${Math.floor(m / 60)} h ${m % 60} min`; };
 function renderScreens(s) {
@@ -1518,12 +1519,12 @@ function renderScreens(s) {
   const air = !a || !(a.on || a.pauses || a.asking) ? "" : a.on && !a.asking ? `<div class="row" data-key="air">${icon("tick", true, "green")}<div class="grow"><div class="name">This Mac's Wi‑Fi doesn't pause</div>
       <div class="sub">While a screen is open, AirDrop and AirPlay rest. After that they're back.</div></div><button class="btn quiet" data-act="screen_setup_undo">Undo</button></div>`
     : `<div class="row" data-key="air">${icon("settings", true, "yellow")}<div class="grow"><div class="name">Make it smoother</div>
-      <div class="sub ${a.problem && !a.asking ? "bad" : ""}">${a.asking ? `<span class="pulse"></span>macOS is asking you.` : a.problem ? esc(a.problem) + "." : "Twice a second this Mac's Wi‑Fi pauses to look for AirDrop and AirPlay devices: pictures jump and sound crackles. WinLink can stop that while a screen is open. macOS asks for your password once."}</div></div>
+      <div class="sub ${a.problem && !a.asking ? "bad" : ""}">${a.asking ? `<span class="pulse"></span>macOS is asking you.` : a.problem ? sentence(a.problem) : "Twice a second this Mac's Wi‑Fi pauses to look for AirDrop and AirPlay devices: pictures jump and sound crackles. WinLink can stop that while a screen is open. macOS asks for your password once."}</div></div>
       <button class="btn primary" data-act="screen_setup" ${a.asking ? "disabled" : ""}>Set up${a.asking ? "…" : ARROW}</button></div>`;
   paint("screen-share", (w ? `<div class="row" data-key="viewer">${icon("screens", true, "green")}<div class="grow"><div class="name">${esc(w.name)} is looking at it</div>
       <div class="sub good"><i class="dot live" style="--dot:var(--good)"></i>${[w.picture ? esc(w.picture) : "Opening…", howLong(w.since)].join(" · ")}</div></div><button class="btn primary" data-act="screen_stop_viewer">Stop</button></div>` : "")
     + `<div class="row" data-key="share">${icon("screens", h.on, "indigo")}<div class="grow"><div class="name">Share this computer's screen</div>
-      <div class="sub ${h.problem ? "bad" : ""}">${!h.available ? "This WinLink came without the program for that." : h.problem ? esc(h.problem) + "." : h.trying ? `<span class="pulse"></span>Finding out what this ${thisOne()} can do…`
+      <div class="sub ${h.problem ? "bad" : ""}">${!h.available ? "This WinLink came without the program for that." : h.problem ? sentence(h.problem) : h.trying ? `<span class="pulse"></span>Finding out what this ${thisOne()} can do…`
         : h.on ? `Your paired devices can open it, use it, and play its games. ${does}` : "Off. Nobody can see it. When it's on, only devices you've paired can."}</div></div>${h.available ? sw("share_screen", h.on) : ""}</div>` + setup + air
     + (h.may?.record === false ? `<div class="row" data-key="record">${icon("screens", true, "pink")}<div class="grow"><div class="name">macOS needs your permission</div>
       <div class="sub bad">Turn WinLink on under Privacy &amp; Security › Screen &amp; System Audio Recording. macOS then opens WinLink again.</div></div><button class="btn" data-act="open_privacy">Open settings</button></div>` : "")

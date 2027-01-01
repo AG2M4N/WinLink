@@ -22,6 +22,7 @@ import ipaddress
 import json
 import logging
 import os
+import queue
 import re
 import secrets
 import statistics
@@ -115,12 +116,18 @@ class Screens:
         self.node, self.settings, self.folder = node, settings, folder
         self.on_change, self.tell = on_change, tell
 
-        def careful(peer, on):
-            try:
-                busy(peer, on)
-            except Exception:  # noqa: BLE001  (sound, the keyboard: nothing to end a stream for)
-                log.exception("screen: getting out of its way")
-        self.busy = careful
+        # What else WinLink does with that computer gets out of the way, one after the other and on its own: that can take long (Windows may
+        # be asking for administrator rights for the shared keyboard just then), and a screen waits for nobody
+        todo = queue.SimpleQueue()
+
+        def one_by_one():
+            while True:
+                try:
+                    busy(*todo.get())
+                except Exception:  # noqa: BLE001  (sound, the keyboard: nothing to end a stream for)
+                    log.exception("screen: getting out of its way")
+        threading.Thread(target=one_by_one, daemon=True, name="screen out of the way").start()
+        self.busy = lambda peer, on: todo.put((peer, on))
         for key, value in (("share_screen", False), ("screen_mode", "auto"), ("screen_chip", None), ("screen_extra", None), ("mac_asked_afresh", False)):
             settings.data.setdefault(key, value)
         send, show = program("sunshine"), program("moonlight")
@@ -196,6 +203,10 @@ class Screens:
 
     def _try_out(self):
         """Starts the sending program once, to see whether it works here and which video chip it finds."""
+        while here.locked():                     # (or Windows is asking for administrator rights: no program may see the screen then)
+            time.sleep(1)
+            if not self.settings["share_screen"]:
+                return
         with self.lock:
             self.trying = True
             self.on_change()
@@ -278,6 +289,9 @@ class Screens:
                     self.host.start(self.node.name, self.games(), bind_address="127.0.0.1")
                 now = stream_setup.extra_id(self.host.log_text())
                 if now and now == which:
+                    if self.host.blind():        # this PC's own screen is better than none
+                        log.warning("screen: Sunshine can't send the extra screen. Its last lines:\n%s", self.host.last_words())
+                        return {}
                     self.extra = _Extra(alone, self.stop_viewer)
                     return {"output_name": which}
                 which = self.settings["screen_extra"] = now
@@ -320,6 +334,9 @@ class Screens:
                 with self.lock:
                     out["info"], out["chip"] = self._start_host(want), self.host.chip()
                     out["picture"] = self._choose(want, self.extra is not None)
+                    if self.host.blind():
+                        log.warning("screen: Sunshine can't send this screen. Its last lines:\n%s", self.host.last_words())
+                        raise StreamError(f"{self.node.name} can't capture its screen at the moment. Is its monitor on?")
             except Exception as e:  # noqa: BLE001
                 out["error"] = e
         t = threading.Thread(target=work, daemon=True, name="screen start")
@@ -383,7 +400,7 @@ class Screens:
         if not here.mac_may()["record"]:
             return no(f"{self.node.name}'s macOS has to allow it first. On it, open WinLink, Screens: it says what to do")
         if here.locked():
-            return no(f"{self.node.name} is locked. Sign in there first")
+            return no(f"{self.node.name} is locked, or Windows is asking something on it. See to that there first")
         with self.door:
             old = self.viewer
             if old is not None and old["id"] != peer.id:
@@ -772,9 +789,9 @@ class View:
         chan.send_json({"go": True})
         self._answer("ready")
 
+        threading.Thread(target=self._listen, args=(chan,), daemon=True, name="screen link").start()
         self.up = True
         s.busy(self.peer, True)
-        threading.Thread(target=self._listen, args=(chan,), daemon=True, name="screen link").start()
         m = self.moonlight = stream_view.Moonlight(s.moonlight_at, os.path.join(folder, "moonlight"), identity)
         self._say("busy", "Opening…")
         m.remember([{"id": there["id"], "name": name, "address": address, "port": there["port"], "cert": cert}], simple)
@@ -787,7 +804,8 @@ class View:
             self._learn(report.get("numbers"), picture, tunes, tune_for, folder)
         elif not crashed and not self.stopped and not self.why:
             log.warning("screen: no picture. Moonlight's last words: %s", m.last_words())
-            raise StreamError(f"{name} sent no picture. Its firewall may be in the way")
+            said = report.get("host_said")
+            raise StreamError(f"{name} sent no picture. " + (f"It says: {said}" if said else "Its firewall may be in the way"))
         self._end()
         return crashed
 
@@ -811,7 +829,7 @@ class View:
         if self.stopped:
             return
         why = self.why or why
-        self._say("failed", why[:1].upper() + why[1:] + ("" if why.endswith(".") else "."))
+        self._say("failed", why[:1].upper() + why[1:] + ("" if why[-1:] in (".", "?", "!") else "."))
 
     def _answer(self, what):
         """The next line that has it; on the way there it may say what takes so long."""
