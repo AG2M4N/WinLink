@@ -1,15 +1,15 @@
-**Everything moves now, and the Mac's notch tells you what's going on.**
+**Better vibration for controllers on a Mac, and Windows' contrast themes work.**
 
 **New**
-- **Animations on every page,** on computers and in the phone app. Cards, lists, switches and numbers glide to their places, and nothing jumps any more when something comes, goes or changes size, or when you resize the window. If your system is set to reduce motion, WinLink stays still.
-- **Keyboard and mouse:** a computer you add springs into place and plugs in, and when it connects, a pointer travels across to it. Besides dragging a waiting screen, you can now click it: it goes next to yours.
-- **Mac: WinLink in the notch,** in the new look, does more than take the files you drop on it:
-  - A device that wants to pair shows there with its code. Allow or decline it without opening WinLink.
-  - Files on their way show how far they are, then shrink to two small ears beside the notch. Point at them to see more or to stop a transfer. When a file has arrived, **Show** takes you to it.
-  - WinLink's messages show there while its window isn't in front.
-  - It's in Settings → WinLink in the notch. On a Mac without a notch it's a slim pill at the top of the screen.
+- **Mac: the controller's battery** shows on the Controllers page, also when you test that controller from another computer. When it's nearly empty, WinLink tells you: many controllers don't vibrate then.
 
-Everything else is as in [2027.1.2](https://github.com/AG2M4N/WinLink/releases/tag/v2027.1.2). Coming from an older version than 2026.12.11? On Android, uninstall the old WinLink first (its name inside Android changed); on a Mac, allow WinLink again in Accessibility and Input Monitoring.
+**Fixed**
+- **Mac: vibration.** What a game asked for reached a controller on a Mac much too weakly (half strength came through as a quarter). And WinLink could leave a controller vibrating after letting go of it, until its battery was empty.
+- **Windows: contrast themes.** With one on, switches, the volume and progress bars disappeared, nothing showed which option or page was chosen, every printer in the sharing list looked ticked, and WinLink's title was hard to read. WinLink now uses the theme's own colours.
+- **Phone:** when a page with option buttons opened, the chosen one couldn't be read for a moment.
+- **Mac:** Finder shows WinLink's real version. It said 0.0.0.
+
+Everything else is as in [2027.1.3](https://github.com/AG2M4N/WinLink/releases/tag/v2027.1.3). Coming from an older version than 2026.12.11? On Android, uninstall the old WinLink first (its name inside Android changed); on a Mac, allow WinLink again in Accessibility and Input Monitoring.
 
 **Downloads**
 | System | File | How |
