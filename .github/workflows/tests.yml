@@ -132,13 +132,11 @@ jobs:
       - uses: actions/setup-go@v6
         with: {go-version-file: helper/go.mod, cache-dependency-path: helper/go.sum}
       - working-directory: helper
+        env: {LINKTS_KEY: "0000000000000000000000000000000000000000000000000000000000000000"}       # (the store's key, which WinLink keeps in the keyring)
         run: |
-          cp go.mod /tmp/go.mod; cp go.sum /tmp/go.sum; go mod tidy
-          if ! cmp -s go.mod /tmp/go.mod || ! cmp -s go.sum /tmp/go.sum; then echo "::warning::go.mod or go.sum isn't tidy (see the artifact)"; fi
-          go vet -tags tailnet ./... && go test -race ./... && go test -tags tailnet -run Tailnet -v . 2>&1 | grep -v "^20"
-      - uses: actions/upload-artifact@v6
-        if: always()
-        with: {name: go-mod, path: "helper/go.*", retention-days: 7}
+          go vet . && go test -race .
+          go mod tidy        # only here: what Tailscale's own test server needs isn't in the app
+          go vet -tags tailnet . && go test -tags tailnet -run Tailnet -v . 2>&1 | grep -v "^20"
 
   # One computer's screen opened on another, by three whole WinLinks, with stand-ins for Sunshine and Moonlight. (With the real
   # ones on every system, and the set-up of Windows: stream.yml)
