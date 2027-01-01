@@ -47,6 +47,11 @@ const S = {
                    {name: "Microsoft Print to PDF", default: false, shared: false}],
                  pads: [{id: "x0", key: "here/x0", name: "Xbox One controller", used_by: "Msi", shared: true}, {id: "x1", key: "here/x1", name: "DualSense Wireless Controller", used_by: "", shared: false}],
                  can_read_pads: true}},
+  screens: {can_show: true, leave: "Control-Option-Shift-Q", mode: "auto",
+    share: {available: true, on: true, trying: false, problem: "", chip: {name: "Apple", card: "", none: false}, viewer: null},
+    computers: [{id: "2", name: "Studio PC", os: "windows", shares: true, games: ["Celeste", "Hades", "Hollow Knight", "Portal 2", "Stardew Valley"], chip: "nvenc", card: "NVIDIA GeForce RTX 5060 Ti", monitor: {w: 2560, h: 1440, hz: 165}},
+                {id: "1", name: "Msi", os: "windows", shares: false}],
+    view: null},
   update: {current: "2026.11.16", latest: "2026.12.1", available: true, can_install: true, state: "idle", progress: 0,
            error: "", checked_at: now, auto: false, url: ""},
   about: {version: "2026.11.16", id: "3f9c2e1d7b8a4c605e1f2a9d8c7b6e54", port: 50555, paired: ["Msi", "Pixel 9", "Studio PC"]},
@@ -111,6 +116,12 @@ window.sampleApi = {
   set_share_pad: (name, on) => { S.shared.here.pads.find((p) => p.name === name).shared = on; push(); },
   pad_test: (key) => { S.shared.test = {key, live: false, error: "", rumble: true, battery: key === "here/x1" ? 5 : 70}; push(); later(600, () => { if (S.shared.test?.key === key) S.shared.test.live = true; }); },
   pad_test_stop: () => { S.shared.test = null; push(); }, pad_shake: () => new Promise((done) => setTimeout(done, 600)),
+  screen_open: (id, app) => {
+    const c = S.screens.computers.find((x) => x.id === id), v = S.screens.view = {id, name: c.name, app, stage: "busy", text: "Testing the connection…", picture: "", limits: [], since: 0}, at = (ms, more) => later(ms, () => { if (S.screens.view === v && v.stage === "busy") Object.assign(v, more); });
+    push(); at(1500, {text: `Starting on ${c.name}…`}); at(2700, {text: "Opening…"}); at(3700, {stage: "open", text: "", picture: "2560 × 1440, 60 Hz, 36 Mbit/s", limits: ["pauses"], since: Date.now() / 1000});
+  },
+  screen_close: () => { S.screens.view = null; push(); }, screen_dismiss: () => { S.screens.view = null; push(); }, screen_mode: set(() => S.screens, "mode"),
+  share_screen: (on) => { Object.assign(S.screens.share, {on, trying: on}); push(); later(900, () => { S.screens.share.trying = false; }); }, screen_stop_viewer: () => { S.screens.share.viewer = null; push(); },
   pad_use: (peer, id) => { const p = S.shared.pads.find((x) => x.peer === peer && x.id === id); Object.assign(p, {using: true, status: "Connecting…"}); push(); later(700, () => { p.status = `In use here, from ${p.peer_name}`; }); },
   pad_stop: (key) => { Object.assign(pads().find((p) => p.key === key), {using: false}); push(); },
   set_notch: set(() => S.notch, "enabled"), set_popups: set(() => S.popups, "enabled"), set_autostart: set(() => S.startup, "login"), set_tray: set(() => S.startup, "tray"), set_debug_log: set(() => S, "debug_log"), set_auto_update: set(() => S.update, "auto"),

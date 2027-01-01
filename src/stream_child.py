@@ -1,5 +1,6 @@
 """A program WinLink runs for itself (Sunshine, Moonlight). It ends when WinLink does, even if WinLink crashes."""
 
+import concurrent.futures
 import ctypes
 import os
 import signal
@@ -10,6 +11,11 @@ import time
 
 IS_WIN = sys.platform == "win32"
 IS_LINUX = sys.platform.startswith("linux")
+
+
+# Linux ends a program when the thread that started it does (PR_SET_PDEATHSIG), not only when WinLink does: so all of them are
+# started by one thread, which stays.
+_starter = concurrent.futures.ThreadPoolExecutor(1, "starts programs")
 
 
 class Child:
@@ -24,8 +30,8 @@ class Child:
             more["creationflags"] = 0x08000000 if hidden else 0                # no console window
         elif IS_LINUX:
             more["preexec_fn"] = _with_parent                                 # noqa: PLW1509  (one call into libc)
-        self.proc = subprocess.Popen(command, cwd=folder, env={**os.environ, **(env or {})}, stdin=subprocess.DEVNULL,
-                                     stdout=output or subprocess.DEVNULL, stderr=subprocess.STDOUT if output else subprocess.DEVNULL, **more)
+        self.proc = _starter.submit(subprocess.Popen, command, cwd=folder, env={**os.environ, **(env or {})}, stdin=subprocess.DEVNULL,
+                                    stdout=output or subprocess.DEVNULL, stderr=subprocess.STDOUT if output else subprocess.DEVNULL, **more).result()
         if IS_WIN:
             _in_our_job(self.proc)
         if mark:

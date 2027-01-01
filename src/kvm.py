@@ -589,6 +589,7 @@ class Sharing:
         self.phones = {}             # phone id -> {"ready", "w", "h", "why"}: what each phone said it can do
         self.phone_screens = {}      # server: phone id -> kvm_phone.PhoneScreen (Deskflow's screen for it)
         self.status, self.problem = "", ""
+        self.paused = False          # a screen is open (stream.py): the keyboard and mouse belong to that
         self.applied = None
         self.lock = threading.RLock()
         self.retries = 0
@@ -636,6 +637,22 @@ class Sharing:
                 self.refresh()
             else:
                 self._stop_server()
+        self.on_change()
+
+    def pause(self, on):
+        """While another computer's screen is open here, or this one somewhere else: at its edge, the pointer would jump on to
+        the next computer. (A computer that only follows another one's keyboard and mouse goes on: they may be the only ones.)"""
+        with self.lock:
+            if self.paused == bool(on):
+                return
+            self.paused = bool(on)
+            if not self.conf.get("share"):
+                return
+            if on:
+                self._stop_server()
+                self.status = "Paused while a screen is open. It goes on by itself."
+            else:
+                self.refresh()
         self.on_change()
 
     def set_side(self, pid, side):
@@ -703,7 +720,7 @@ class Sharing:
     def refresh(self):
         """Called when devices connect or disconnect: invite computers placed next to this one."""
         with self.lock:
-            if not self.conf.get("share") or self.engine is None:
+            if not self.conf.get("share") or self.engine is None or self.paused:
                 return
             for pid in self.conf.get("grid", {}):
                 peer = self.node.peers.get(pid)

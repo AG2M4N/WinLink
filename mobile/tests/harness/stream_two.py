@@ -62,6 +62,7 @@ def real():
         if view: check("what arrives is the picture that was sent", until(colours, 20))
         else: time.sleep(4); colours()
         check("it stays open", v.stage == "open" and b.viewer and b.viewer["picture"], b.viewer and b.viewer["picture"]); a.close(); check("closed here, it's closed there", until(lambda: v.stage == "closed" and b.viewer is None, 15), (v.stage, v.text)); print("how it went:", v.moonlight.report(), flush=True)
+        time.sleep(2); pid = b.host.child.proc.pid if b.host.running else None; print("its program is still there:", pid is not None, flush=True)
         began = time.time(); a.open(B.node.id); v = a.view; check("once more", until(lambda: v.stage in ("open", "failed", "closed"), 60) and v.stage == "open", (f"{time.time() - began:.1f} s", v.text)); time.sleep(3)
         b.stop_viewer(); check("the other side can end it", until(lambda: v.stage == "closed", 15) and "was closed on" in v.text, v.text); stop = time.time(); b.quit(); a.quit(); check("nothing is left running", until(lambda: not b.host.running and not v.moonlight.running, 10), f"{time.time() - stop:.1f} s")
     except Exception:                           # noqa: BLE001
@@ -117,6 +118,8 @@ try:
     os.environ["FAKE_VIEW"] = "crash"; mac = stream.IS_MAC; stream.IS_MAC = stream.stream_view.IS_MAC = True
     a.open(B.node.id); check("its drawing crashes: it goes on another way", until(lambda: a.view.stage in ("open", "failed"), 20) and a.view.stage == "open", a.view.text); a.close(); until(lambda: a.view.stage == "closed")
     began = len(A.stages); a.open(B.node.id); check("and that's remembered", until(lambda: a.view.stage == "open", 20) and sum(t == "Opening…" for _, t in A.stages[began:]) == 1, A.stages[began:]); a.close(); until(lambda: a.view.stage == "closed"); stream.IS_MAC = stream.stream_view.IS_MAC = mac
+    stream.REST = 30; a.open(B.node.id); until(lambda: a.view.stage == "open", 20); pid = b.host.child.proc.pid; a.close(); until(lambda: b.viewer is None); time.sleep(1.5); check("its program stays for a while, whoever started it", b.host.running and b.host.child.proc.pid == pid)
+    a.open(B.node.id); until(lambda: a.view.stage == "open", 20); check("and is there at once for the next time", b.host.child.proc.pid == pid); a.close(); until(lambda: a.view.stage == "closed"); stream.REST = 1.5
     os.environ["FAKE_VIEW"] = "short"; a.open(B.node.id); check("Moonlight is closed by its own keys", until(lambda: "open" in [s for s, _ in A.stages[-2:]] and a.view.stage == "closed", 20) and not a.view.text, A.stages[-3:]); os.environ["FAKE_VIEW"] = ""
 
     locked[0] = True; a.open(B.node.id); check("a locked computer says so", until(lambda: a.view.stage == "failed") and "is locked" in a.view.text, a.view.text); locked[0] = False

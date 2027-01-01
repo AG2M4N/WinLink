@@ -159,6 +159,25 @@ class Screens:
                 self.trying = False
                 self.on_change()
 
+    def _start_for(self, chan):
+        """Starts the sending program while telling whoever waits for it that it's still coming."""
+        out = {}
+
+        def work():
+            try:
+                with self.lock:
+                    out["info"], out["chip"] = self._start_host(), self.host.chip()
+            except Exception as e:  # noqa: BLE001
+                out["error"] = e
+        t = threading.Thread(target=work, daemon=True, name="screen start")
+        t.start()
+        while t.is_alive():
+            chan.send_json({"wait": f"Starting on {self.node.name}…"})
+            t.join(3)
+        if "error" in out:
+            raise out["error"]
+        return out["info"], out["chip"]
+
     def _start_host(self):
         if self.rest is not None:
             self.rest.cancel()
@@ -215,10 +234,7 @@ class Screens:
             old["chan"].close()
         app, opened = str(hdr.get("app") or "Desktop"), False
         try:
-            chan.send_json({"wait": f"Starting on {self.node.name}…"})
-            with self.lock:
-                info = self._start_host()
-                chip = self.host.chip()
+            info, chip = self._start_for(chan)
             here_ip = chan.sock.getsockname()[0].removeprefix("::ffff:")
             chan.send_json({"ok": True, "port": self.host.port, "id": info["id"], "name": self.node.name, "addresses": _own_addresses(here_ip),
                             "wifi": here.over_wifi(here_ip), "app": app if app in {g["name"] for g in self.games()} else "Desktop",
@@ -310,6 +326,11 @@ class Screens:
         if self.view is not None:
             self.view.stop()
 
+    def dismiss(self):
+        if self.view is not None and not self.view.running:
+            self.view = None
+            self.on_change()
+
     def set_mode(self, mode):
         if mode in ("auto", "sharp", "light"):
             self.settings["screen_mode"] = mode
@@ -317,9 +338,22 @@ class Screens:
 
     def quit(self):
         """WinLink ends."""
+        ends = [threading.Thread(target=self._stop_host, daemon=True)]
         if self.view is not None and self.view.moonlight is not None:
-            self.view.moonlight.stop()
-        self._stop_host()
+            ends.append(threading.Thread(target=self.view.moonlight.stop, daemon=True))
+        for t in ends:
+            t.start()
+        for t in ends:
+            t.join(6)
+
+    @property
+    def viewed(self):
+        """The View whose screen is open here now."""
+        return self.view if self.view is not None and self.view.up else None
+
+    @property
+    def in_use(self):
+        return bool(self.viewed or (self.viewer or {}).get("picture"))
 
     # ================================================================ for the window
     def state(self):
@@ -344,19 +378,10 @@ def _name_for(peer):
 
 
 def _own_addresses(first):
-    """Where this computer can be reached, the one that's in use at the moment first. Only IPv4: that's what both programs do best."""
-    import socket
-    found = [first]
-    try:
-        found += [a[4][0] for a in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)]
-    except OSError:
-        pass
-    try:
-        import net
-        found.append(net.local_ipv4())
-    except (ImportError, OSError):
-        pass
-    return [a for a in dict.fromkeys(found) if a and ":" not in a and not a.startswith("127.") or a == first and a.startswith("127.")]
+    """Where this computer can be reached, the one that's in use at the moment first. Only IPv4: that's what both programs do best.
+    (Never ask the system for the addresses that belong to its name: a Mac may think about that for half a minute.)"""
+    import net
+    return [a for a in dict.fromkeys([first, net.local_ipv4()]) if a and ":" not in a]
 
 
 # ---------------------------------------------------------------- how good the connection is
@@ -431,6 +456,7 @@ class View:
         self.picture_words, self.limits = "", []
         self.since = 0
         self.chan = self.moonlight = None
+        self.up = self.sound = False             # Moonlight has the screen; and it plays that computer's sound
         self.stopped = False                     # by the person, here
         self.why = ""                            # ended by the other side
         threading.Thread(target=self._run, daemon=True, name="screen").start()
@@ -490,8 +516,8 @@ class View:
             chan.send_json({"picture": {k: picture[k] for k in ("w", "h", "hz", "kbit")}})
             self._answer("ready")
 
+            self.up = told = True
             s.busy(self.peer, True)
-            told = True
             threading.Thread(target=self._listen, daemon=True, name="screen link").start()
             m = self.moonlight = stream_view.Moonlight(s.moonlight_at, os.path.join(folder, "moonlight"), identity)
             host = {"id": there["id"], "name": name, "address": address, "port": there["port"], "cert": cert}
@@ -528,6 +554,7 @@ class View:
                 self.moonlight.stop()
             if self.chan is not None:
                 self.chan.close()
+            self.up = self.sound = False
             if told:
                 s.busy(self.peer, False)
             if self.stage != "failed":
@@ -545,6 +572,9 @@ class View:
                     self._say("open")
                 elif time.monotonic() > end:
                     return
+            elif not self.sound and time.time() - self.since < 30 and m.report().get("sound"):
+                self.sound = True
+                self.screens.on_change()
             time.sleep(0.3)
 
     def _failed(self, why):

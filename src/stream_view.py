@@ -159,6 +159,8 @@ def read_log(text):
     m = re.search(r"(?:First|Received first) (?:video )?(?:packet|frame)|Received first video packet", text)
     if m or "Global video stats" in text:
         out["shown"] = True
+    if "Received first audio packet" in text:
+        out["sound"] = True
     m = re.search(r"Using (?:FFmpeg )?(?:video )?decoder:? *([\w.+-]+)|FFmpeg-based video decoder chosen: *([\w .+-]+)", text)
     if m:
         out["decoder"] = (m[1] or m[2]).strip()

@@ -93,6 +93,7 @@ class Player:
         self.buf = bytearray()
         self.buffering = True
         self.volume = 1.0
+        self.quiet = False           # the same sound comes another way (stream.py)
         self.peak = 0.0
         self.stream = None
         self.rate = 48000
@@ -283,7 +284,7 @@ class Player:
         ramp = self._ramp
         played = 0
         if chunk:
-            samples = np.frombuffer(chunk, dtype="<f4").reshape(-1, 2) * self.volume
+            samples = np.frombuffer(chunk, dtype="<f4").reshape(-1, 2) * (0.0 if self.quiet else self.volume)
             if not dry and len(samples) != frames and len(samples) > 1:     # the speed adjustment
                 x = np.linspace(0, len(samples) - 1, frames)
                 xp = np.arange(len(samples))

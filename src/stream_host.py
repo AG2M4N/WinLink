@@ -27,7 +27,7 @@ IS_WIN, IS_MAC = sys.platform == "win32", sys.platform == "darwin"
 
 PORT = 46989                    # the GameStream port; the others lie around it (-5 ... +21), as Sunshine places them
 AROUND_TCP, AROUND_UDP = (-5, 0, 1, 21), (9, 10, 11, 13)
-START_WAIT = 30                 # it tries out every video chip first
+START_WAIT = 60                 # it tries out every video chip first
 
 # How Sunshine calls the chips in its log -> what the person knows them as
 CHIPS = {"nvenc": "NVIDIA", "amdvce": "AMD", "quicksync": "Intel", "videotoolbox": "Apple", "vaapi": "AMD or Intel", "vulkan": "graphics chip",
@@ -50,14 +50,42 @@ def free_ports(port):
     raise StreamError("other programs use all the network ports this needs")
 
 
-def vigembus():
-    """Windows: is the driver for virtual controllers there (gamepad.py installs it)?"""
+def _service(name):
     import winreg
     try:
-        winreg.CloseKey(winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Services\ViGEmBus"))
+        winreg.CloseKey(winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, "SYSTEM\\CurrentControlSet\\Services\\" + name))
         return True
     except OSError:
         return False
+
+
+def vigembus():
+    """Windows: is the driver for virtual controllers there (gamepad.py installs it)?"""
+    return _service("ViGEmBus")
+
+
+class _Door:
+    """Windows: Sunshine 2026.9 asks a program that comes with a paid controller driver three times whether it's there, and waits
+    almost 8 seconds each time for the pipe it would answer on. With a pipe of that name (ours, and nobody behind it) it sees at
+    once that it isn't. Open while Sunshine starts, and not where that program really is. If it's ever called something else,
+    starting just takes longer."""
+    PIPE, SERVICE = r"\\.\pipe\libvirtualhid-broker", "libvirtualhid_broker"
+
+    def __init__(self):
+        self.pipes = []
+        if not IS_WIN or _service(self.SERVICE):
+            return
+        import ctypes
+        self.k = k = ctypes.WinDLL("kernel32")
+        k.CreateNamedPipeW.restype, k.CloseHandle.argtypes = ctypes.c_void_p, [ctypes.c_void_p]
+        for _ in range(8):                       # (each can be opened once)
+            pipe = k.CreateNamedPipeW(self.PIPE, 3, 0x04 | 0x02 | 0x08, 255, 512, 512, 0, None)       # two-way; messages; not from other computers
+            if pipe and pipe != ctypes.c_void_p(-1).value:
+                self.pipes.append(pipe)
+
+    def close(self):
+        while self.pipes:
+            self.k.CloseHandle(self.pipes.pop())
 
 
 class Sunshine:
@@ -111,24 +139,27 @@ class Sunshine:
                 os.remove(self._path("sunshine.log"))
             except OSError:
                 pass
+            door, began = _Door(), time.monotonic()
             with open(self._path("output.log"), "wb") as out:
                 self.child = stream_child.Child([self.program, self._path("sunshine.conf")], self._home(), self._path("running"), output=out,
                                                 goodbye=lambda pid: stream_child.tell_windows(pid, 0x16, 1, "SunshineSessionMonitorClass"))
                 # (WM_ENDSESSION: "Windows is closing", which it ends cleanly for, and puts the screens back as they were)
-            log.info("screen: Sunshine started")
-            end = time.monotonic() + START_WAIT
-            while True:
-                try:
-                    info = self.info()
-                    self._sign_in()
-                    return info
-                except (OSError, StreamError, http.client.HTTPException):
-                    if not self.running:
-                        raise StreamError(self._why("Sunshine ended right away")) from None
-                    if time.monotonic() > end:
-                        self.stop()
-                        raise StreamError(self._why("Sunshine didn't start in time")) from None
-                    time.sleep(0.2)
+            try:
+                while True:
+                    try:
+                        info = self.info()
+                        self._sign_in()
+                        log.info("screen: Sunshine started in %.1f s", time.monotonic() - began)
+                        return info
+                    except (OSError, StreamError, http.client.HTTPException):
+                        if not self.running:
+                            raise StreamError(self._why("Sunshine ended right away")) from None
+                        if time.monotonic() > began + START_WAIT:
+                            self.stop()
+                            raise StreamError(self._why("Sunshine didn't start in time")) from None
+                        time.sleep(0.2)
+            finally:
+                door.close()
 
     @property
     def running(self):

@@ -39,6 +39,7 @@ from net import human
 import sendto
 import updater
 import gamepad
+import stream
 import printing
 from cleanup import Cleanup, move_to_trash
 
@@ -422,6 +423,24 @@ class Api(metaclass=_SafeMethods):
         self._app.print_pending = None
         self._app.dirty.set()
 
+    def screen_open(self, pid, app="Desktop"):
+        self._app.screens.open(str(pid), str(app))
+
+    def screen_close(self):
+        self._app.screens.close()
+
+    def screen_dismiss(self):
+        self._app.screens.dismiss()
+
+    def screen_mode(self, mode):
+        self._app.screens.set_mode(str(mode))
+
+    def share_screen(self, on):
+        self._app.screens.set_share(bool(on))
+
+    def screen_stop_viewer(self):
+        self._app.screens.stop_viewer()
+
     def pad_use(self, pid, pad_id):
         self._app.pad_use(str(pid), str(pad_id))
 
@@ -574,6 +593,9 @@ class App:
         self.print_status = ""
         self.node.on_print = self._print_in
         self.node.on_pad = self._pad_in
+        self.receiving_id = None           # the device whose sound plays here
+        self.screens = stream.Screens(self.node, self.settings, os.path.join(net.config_dir(), "stream"), self._screens_changed, self.toast, self._screen_busy)
+        self.node.on_screen = self.screens.serve
 
     # ------------------------------------------------------------ run
     def run(self):
@@ -659,6 +681,7 @@ class App:
             moving = [b for b in list(self.node.batches.values()) if b.state == "active"]
             why = ("sharing this computer's sound" if sending else
                    f"playing sound from {self.receiving}" if self.receiving else
+                   "a screen is open" if self.screens.in_use else
                    f"transferring {moving[0].name}" if moving else "")
             awake.set_busy(bool(why), why)
             time.sleep(3)
@@ -667,6 +690,10 @@ class App:
         net.log.info("WinLink quitting")
         try:
             self.kvm.stop_all()                  # Deskflow's engine is our child: don't leave it running
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            self.screens.quit()                  # so are Sunshine and Moonlight
         except Exception:  # noqa: BLE001
             pass
         logging.shutdown()                       # flush the log file
@@ -840,7 +867,7 @@ class App:
             pads = self.pads.list() if self.pads is not None else []
             changed = pads != self.pads_here
             self.pads_here = pads
-            self.node.set_shared(self._shared_printers(), self._shared_pads())
+            self._tell_shared()
             if changed:
                 self.dirty.set()
             time.sleep(2)
@@ -853,8 +880,11 @@ class App:
             off.append(str(name)[:200])
         self.settings[key] = off[-50:]
         if self.node is not None:
-            self.node.set_shared(self._shared_printers(), self._shared_pads())
+            self._tell_shared()
         self.dirty.set()
+
+    def _tell_shared(self):
+        self.node.set_shared(self._shared_printers(), self._shared_pads(), self.screens.shared())
 
     def _shared_printers(self):
         if not self.settings["share_printers"]:
@@ -997,13 +1027,39 @@ class App:
             "print_status": self.print_status,
         }
 
+    # ------------------------------------------------------------ screens
+    def _screens_changed(self):
+        self._tell_shared()
+        self._mind_sound()
+        self._news()
+        self.dirty.set()
+
+    def _screen_busy(self, _peer, _on):
+        """A screen was opened or closed, here or there: what WinLink does with that computer itself keeps out of its way."""
+        self.kvm.pause(self.screens.in_use)
+        if self.sender is not None and self.sender.running and self._same_screen(self._audio_target()):
+            self.sender.stop()                   # this computer's sound, with theirs in it, would go back to them
+        threading.Timer(0.8, self._maybe_start_audio).start()
+        self._mind_sound()
+        self.dirty.set()
+
+    def _same_screen(self, peer):
+        viewed = self.screens.viewed
+        return peer is not None and viewed is not None and viewed.peer is peer
+
+    def _mind_sound(self):
+        """That computer's sound comes with its screen: not a second time from WinLink."""
+        if self.player is not None:
+            viewed = self.screens.viewed
+            self.player.quiet = bool(viewed and viewed.sound and viewed.peer.id == self.receiving_id)
+
     def _can_update_now(self):
         """Automatic updates: on, and nothing would be cut off by WinLink restarting."""
         if not self.settings["auto_update"]:
             return False
         sending = self.sender is not None and self.sender.running
         moving = any(b.state == "active" for b in list(self.node.batches.values()))
-        return not (sending or self.receiving or moving)
+        return not (sending or self.receiving or moving or self.screens.in_use)
 
     def with_peer(self, pid, fn):
         peer = self.node.peers.get(pid)
@@ -1012,6 +1068,7 @@ class App:
             self.dirty.set()
 
     def forget(self, peer):
+        self.screens.forget(peer)
         self.node.forget(peer)
         with self.node.lock:
             self.node.peers.pop(peer.id, None)
@@ -1073,6 +1130,8 @@ class App:
     def _on_audio_in(self, peer, info):
         self.recv_info = info
         self.receiving = peer.name if info else None
+        self.receiving_id = peer.id if info else None
+        self._mind_sound()
         if not info:
             self._maybe_start_audio()
 
@@ -1177,6 +1236,8 @@ class App:
                 quality = f"{info['bits']}{' mono' if info.get('channels') == 1 else ''}"
                 text = (f"Playing from {self.receiving} · {info['rate'] / 1000:g} kHz {quality} · "
                         f"{self.player.delay_ms} ms behind{' · via Tailscale' if info.get('remote') else ''}")
+                if self.player.quiet:
+                    text = f"{self.receiving}'s sound comes with its screen at the moment."
             else:
                 text = RECV_IDLE
             sound["recv"] = {"playing": bool(info), "text": text, "volume": self.player.volume,
@@ -1202,6 +1263,7 @@ class App:
             "kvm": self.kvm.state(node.connected()),
             "update": self.updates.view(self.settings["auto_update"]),
             "shared": self._devices_state(),
+            "screens": self.screens.state(),
             "about": {"version": net.VERSION, "id": node.id, "port": net.PORT,
                       "paired": sorted(self.settings["trusted"].values(), key=str.lower)},
             "startup": {"login": autostart.enabled(), "login_error": self.login_error,
@@ -1686,6 +1748,9 @@ class App:
             saved = self.settings["trusted"].get(self.settings.data.get("audio_target", ""), "")
             self.send_text = f"Waiting for {saved or 'another computer'} to connect…"
             self.send_tone = "muted"
+            return
+        if self._same_screen(target):
+            self.send_text, self.send_tone = f"Paused while {target.name}'s screen is open here.", "muted"
             return
         self.sender.start(target)
 
