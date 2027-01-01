@@ -27,6 +27,12 @@ android {
       buildConfigField 'String', 'APPLICATION_ID', '"local.winlink"'
       externalNativeBuild { ndkBuild { arguments 'PRODUCT_FLAVOR=nonRoot' } }
       ndk { abiFilters(*abis) }
+      // WinLink's releases are shrunk: keep what its own releases keep, such as the encryption it looks up by name. (Its one switch for
+      // a whole app, -dontobfuscate, can't come from here: mobile/app.json has it.)
+      def rules = file('build/moonlight-rules.pro')
+      rules.parentFile.mkdirs()
+      rules.text = file('moonlight/app/proguard-rules.pro').readLines().findAll { it.trim() != '-dontobfuscate' }.join('\n') + '\n'
+      consumerProguardFiles rules
     }
   }
   sourceSets {

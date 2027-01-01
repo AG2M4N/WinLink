@@ -241,6 +241,7 @@ jobs:
           npx expo prebuild -p android --clean
           cd android && ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/emulator.apk"
+      - run: python3 packaging/stream/check_apk.py "$RUNNER_TEMP/emulator.apk"
       - uses: actions/upload-artifact@v6
         with: {name: emulator-apk, path: "${{ runner.temp }}/emulator.apk", retention-days: 7}
 

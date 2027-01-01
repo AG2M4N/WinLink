@@ -20,7 +20,9 @@ import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.ByteArrayInputStream
+import java.io.InterruptedIOException
 import java.lang.ref.WeakReference
+import java.net.SocketException
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 
@@ -68,21 +70,21 @@ class WinlinkMoonlightModule : Module() {
         "scale" to context.resources.configuration.densityDpi * 100 / 160)
     }
 
-    AsyncFunction("look") { host: String, port: Int, cert: String? ->
+    AsyncFunction("look") { host: String, port: Int, cert: String? -> said {
       val http = http(host, port, cert)
       val info = http.getServerInfo(true)
       mapOf("id" to http.getComputerDetails(info).uuid, "paired" to (cert != null && http.getPairState(info) == PairingManager.PairState.PAIRED))
-    }
+    } }
 
-    AsyncFunction("pair") { host: String, port: Int, digits: String ->
+    AsyncFunction("pair") { host: String, port: Int, digits: String -> said {
       val http = http(host, port, null)
       val pairing = http.pairingManager
       val state = pairing.pair(http.getServerInfo(true), digits)
       if (state != PairingManager.PairState.PAIRED) throw CodedException("NOT_PAIRED", "they didn't get to know each other ($state)", null)
       Base64.encodeToString(pairing.pairedCert.encoded, Base64.NO_WRAP)
-    }
+    } }
 
-    AsyncFunction("open") { where: Map<String, Any>, how: Map<String, Any> ->
+    AsyncFunction("open") { where: Map<String, Any>, how: Map<String, Any> -> said {
       val activity = appContext.currentActivity ?: throw Exceptions.MissingActivity()
       val host = where["host"] as String
       val port = (where["port"] as Number).toInt()
@@ -97,9 +99,16 @@ class WinlinkMoonlightModule : Module() {
         .putExtra(Game.EXTRA_UNIQUEID, "0123456789ABCDEF")              // (all Moonlights have this one)
         .putExtra(Game.EXTRA_PC_UUID, where["id"] as String).putExtra(Game.EXTRA_PC_NAME, where["name"] as String)
         .putExtra(Game.EXTRA_SERVER_CERT, x509(cert).encoded))
-    }
+    } }
 
     Function("close") { game?.get()?.let { a -> a.runOnUiThread { a.finish() } } }
+  }
+
+  /** Tells the other side of the bridge whether that computer just didn't answer, or something went wrong in here, and what. */
+  private fun <T> said(f: () -> T): T = try { f() } catch (e: CodedException) { throw e } catch (e: Throwable) {
+    val silent = e is SocketException || e is InterruptedIOException          // (refused, no way there, broken off; no answer in time)
+    throw CodedException(if (silent) "NO_ANSWER" else "MOONLIGHT",
+      generateSequence(e) { it.cause }.take(4).joinToString(", because of ") { "${it.javaClass.simpleName}: ${it.message}" }, e)
   }
 
   private fun http(host: String, port: Int, cert: String?) =

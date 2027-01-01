@@ -15,7 +15,8 @@ export function cleanScreen(s: any): SharedScreen | null {
   return { games, ready: s.ready !== false };
 }
 
-/** The part of the native module that's needed here (a stand-in in tests/screen.ts). */
+/** The part of the native module that's needed here (a stand-in in tests/screen.ts). Its errors have a `code`: NO_ANSWER where nothing
+ *  answers, another one for what went wrong on this phone. */
 export interface Player {
   display(): { w: number; h: number; hz: number; scale: number };
   look(host: string, port: number, cert: string | null): Promise<{ id: string; paired: boolean }>;
@@ -132,7 +133,7 @@ export class ScreenView {
         return this.closed();
       }
       this.player.close();
-      const text = e instanceof Said ? e.message : `${name} can't be reached right now`;
+      const text = e instanceof Said ? e.message : ownFault(e) ? this.fault(e) : `${name} can't be reached right now`;
       this.finish(this.stopped ? "closed" : "failed", this.stopped ? "" : text[0].toUpperCase() + text.slice(1) + (text.endsWith(".") ? "" : "."));
     }
   }
@@ -154,16 +155,27 @@ export class ScreenView {
   private async reach(conn: Conn, there: any, port: number, id: string): Promise<string> {
     const all = [conn.addr, ...(Array.isArray(there.addresses) ? there.addresses : [])]
       .map((a) => String(a).replace(/^::ffff:/, "")).filter((a) => /^\d{1,3}(\.\d{1,3}){3}$/.test(a));
+    let fault: unknown = null;
     for (const host of new Set(all)) {
       try {
         if ((await this.player.look(host, port, null)).id.toLowerCase() === id.toLowerCase()) return host;
-      } catch {
-        /* the next one */
+      } catch (e) {
+        if (ownFault(e)) fault ??= e;            // (the next one; but if none works, it isn't a firewall's fault)
       }
     }
-    throw new Said(`${this.peer.name}'s firewall doesn't let the picture through`);
+    throw fault ?? new Said(`${this.peer.name}'s firewall doesn't let the picture through`);
+  }
+
+  /** What nobody expected, with Moonlight's own words: whoever reports it has something to report. */
+  private fault(e: any): string {
+    if (e.code === "NOT_PAIRED") return `${this.peer.name} and this phone didn't get to know each other. Try again`;
+    if (e.code === "NO_APP") return `${this.peer.name} has nothing to open`;
+    return `this phone couldn't open it (${String(e.message).split("Caused by: ").at(-1)!.trim().slice(0, 160)})`;
   }
 }
+
+/** Did it go wrong on this phone, and not on the way to that computer? */
+const ownFault = (e: any) => /^(MOONLIGHT|NOT_PAIRED|NO_APP|ERR_)/.test(String(e?.code ?? ""));
 
 /** In words for the person. */
 class Said extends Error {}

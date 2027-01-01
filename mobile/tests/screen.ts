@@ -25,9 +25,9 @@ const tell = (what: string) => desk.stdin.write(JSON.stringify({ do: what }) + "
 const plat: Platform = { net: { createConnection: (o, cb) => net.createConnection(o, cb) as any, createServer: (cb) => net.createServer(cb as any) as any }, os: "android", saveSettings: () => undefined, saver: null as any, soundOut: null as any, soundIn: null, log: () => undefined };
 const phone = new Node({ id: hex(randomBytes(16)), name: "ZZ Phone 7731", trusted: {} as any }, plat, () => undefined);
 const py = async (...a: string[]) => JSON.parse((await promisify(execFile)(PYTHON, [DESK, a[0], path.join(T, "me"), ...a.slice(1)])).stdout);
-let opened: any = null, closes = 0, view: ScreenView, pairs = 0;
+let opened: any = null, closes = 0, view: ScreenView, pairs = 0, trouble: any = null;
 const player: Player = {
-  display: () => ({ w: 2400, h: 1080, hz: 120, scale: 263 }), look: (host, port, cert) => py("look", host, String(port), ...(cert ? [cert] : [])),
+  display: () => ({ w: 2400, h: 1080, hz: 120, scale: 263 }), look: async (host, port, cert) => { if (trouble) throw trouble; return py("look", host, String(port), ...(cert ? [cert] : [])); },
   pair: async (host, port, digits) => { pairs++; return (await py("pair", host, String(port), digits)).cert; },
   open: async (where, how) => { if (where.app === "broken") throw new Error("no"); opened = { ...where, ...how }; }, close: () => { closes++; },
 };
@@ -40,6 +40,9 @@ const open = (peer: Peer, app = "Desktop") => { opened = null; stages.length = 0
     const pc = await phone.probe("127.0.0.1", 51570); phone.connect(pc, true); check("paired", await until(() => pc.control));
     open(pc); check("not shared: said in words", await until(() => view.stage === "failed") && view.text.includes("doesn't share"), view.text);
     tell("share"); check("the phone hears that it's shared, with its games", await until(() => pc.screen?.games.length), pc.screen);
+    const error = (code: string, message: string) => Object.assign(new Error(`Call to function 'WinlinkMoonlight.look' has been rejected.\n→ Caused by: ${message}`), { code });
+    trouble = error("NO_ANSWER", "ConnectException: no"); open(pc); check("nothing answers there: the firewall", await until(() => view.stage === "failed", 20000) && view.text.includes("firewall"), view.text);
+    trouble = error("MOONLIGHT", "NoSuchAlgorithmException: no such algorithm: RSA"); open(pc); check("its own fault isn't called a firewall", await until(() => view.stage === "failed", 20000) && view.text === "This phone couldn't open it (NoSuchAlgorithmException: no such algorithm: RSA).", view.text); trouble = null;
     open(pc); check("opened: getting to know each other without a word", await until(() => !view.running || view.stage === "open") && view.stage === "open", stages);
     check("Moonlight is told where and how", opened?.app === "Desktop" && opened.w % 2 === 0 && opened.w / opened.h > 1.7 && opened.kbit > 1000 && opened.id === Object.keys(known)[0], opened);
     check("the computer knows who's looking", await until(() => last().viewer), last()); await delay(5000); check("it stays open", view.stage === "open" && last().viewer);

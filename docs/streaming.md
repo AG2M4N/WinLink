@@ -95,3 +95,6 @@ network and decoding took; what was too slow is lowered next time, what had room
 - **Known, and worked around:** Sunshine 2026.9 looks for a paid controller driver for 24 seconds when it starts (`stream_host._Door`);
   on a Mac it ends itself 10 seconds after a stream (`stream.REST`); Moonlight's Vulkan drawing crashes on some Macs (then Metal is used).
   When a new version is without one of these, the workaround can go.
+- **The phone app is shrunk**, and a part that only gets looked up by its name would be thrown away without a word. Moonlight's own list of
+  what to keep is used as it is (`winlink-moonlight/android/build.gradle`), nothing is renamed (`-dontobfuscate` in `mobile/app.json`, as in
+  Moonlight's own build), and `packaging/stream/check_apk.py` looks into every finished app.

@@ -424,6 +424,7 @@ jobs:
           if "$aapt" dump xmltree "$RUNNER_TEMP/apk/basic.apk" AndroidManifest.xml | grep -q "RemoteInputService\|BIND_ACCESSIBILITY_SERVICE"; then
             echo "::error::WinLink Basic still has the accessibility service"; exit 1
           fi
+          python3 packaging/stream/check_apk.py "$RUNNER_TEMP"/apk/full.apk "$RUNNER_TEMP"/apk/basic.apk "$RUNNER_TEMP"/apk/play.aab
           ls -la "$RUNNER_TEMP/apk"
       - name: Sign
         env:
