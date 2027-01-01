@@ -61,4 +61,19 @@ Average rendering time (including monitor V-sync latency): 3.02 ms
 """
 r = V.read_log(LOG); check("Moonlight's report is read", r["picture"] == "2560x1440x165" and r["numbers"] == {"arrived": 164.9, "decoded": 164.88, "drawn": 164.1, "send_ms": 3.4, "lost": .03, "jitter": .51, "network_ms": 1.0, "network_varies": 0.0, "decode_ms": 1.92, "draw_ms": 3.02}, r)
 check("and its complaints", V.read_log("00:00:02 - SDL Error (0): Connection terminated: -100")["error"] == "-100")
+
+# While a screen is open, this computer's keyboard and mouse aren't shared with the next one (kvm.Sharing.pause), and then they are again
+import tempfile, types, kvm
+sent, runs = [], []
+other = types.SimpleNamespace(id="b", name="B", os="windows", control=types.SimpleNamespace(send=lambda m: sent.append(m["op"])), route="wifi")
+node = types.SimpleNamespace(name="A", id="a", peers={"b": other}, embedded=None, key_for=lambda _: None)
+class Set(dict):
+    data = property(lambda self: self)
+with tempfile.TemporaryDirectory() as t:
+    k = kvm.Sharing(node, Set(), t, lambda: None); k.engine = types.SimpleNamespace(running=False, link=None, problem="", start=lambda mode: (runs.append(mode), setattr(k.engine, "running", True)), stop=lambda: (runs.append("stop"), setattr(k.engine, "running", False)))
+    k.conf.update(share=True, grid={"b": [1, 0]}); k.refresh(); k.clients["b"].update(fp="ab" * 32, state="on"); k.refresh(); check("sharing its keyboard and mouse", k.role == "server" and runs == ["server"] and sent == ["join"], (k.role, runs, sent))
+    k.pause(True); check("a screen opens: that pauses, and the other computer hears it", k.role is None and runs[-1] == "stop" and sent[-1] == "leave" and "Paused" in k.status, (k.role, runs, sent, k.status))
+    k.pause(True); k.refresh(); k.set_share(True); check("nothing starts it meanwhile", k.role is None and runs.count("server") == 1 and sent == ["join", "leave"], (runs, sent))
+    k.pause(False); check("it closes: the other computer is asked again", sent[-1] == "join", sent); k.clients["b"].update(fp="ab" * 32); k.refresh(); check("and it goes on", k.role == "server" and runs[-1] == "server", runs)
+    k.set_share(False); n = len(sent); k.pause(True); k.pause(False); check("somebody who doesn't share it notices nothing", len(sent) == n and k.role is None and not k.status, (sent, k.status))
 print(f"\n{sum(results)}/{len(results)} passed"); sys.exit(0 if all(results) else 1)

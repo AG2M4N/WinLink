@@ -38,7 +38,7 @@ sizes, rates = [(1600, 1000)], [75]
 try:
     began = time.time(); check("it comes when it's needed", setup.screen_on(sizes, rates), f"{time.time() - began:.1f} s, {setup.monitors()}")
     host = stream_host.Sunshine(program, os.path.join(OUT, "home", "host")); host.start("ZZ Test PC"); which = setup.extra_id(host._log()); check("Sunshine sees it", which, which)
-    began = time.time(); host.start("ZZ Test PC", [], **stream.extra_settings(which)); check("and can be told to send it", host.running, f"{time.time() - began:.1f} s")
+    began = time.time(); ok = setup.arrange(sizes[0], rates[0], True); host.start("ZZ Test PC", [], output_name=which); check("and can be told to send it", ok and host.running, f"{time.time() - began:.1f} s")
     me = stream_pair.Identity(os.path.join(OUT, "home", "me")); server = stream_pair.Server("127.0.0.1", host.port, me); threading.Thread(target=lambda: host.let_in("1234", "ZZ Laptop"), daemon=True).start(); cert = server.pair("1234"); server = stream_pair.Server("127.0.0.1", host.port, me, cert)
     view = stream_view.Moonlight(stream.program("moonlight"), os.path.join(OUT, "home", "view"), me); view.remember([{"id": server.info()["id"], "name": "ZZ Test PC", "address": "127.0.0.1", "port": host.port, "cert": cert}])
     view.start(f"127.0.0.1:{host.port}", "Desktop", {"w": 1600, "h": 1000, "hz": 75, "kbit": 12000, "codec": "h264", "window": True}); check("a stream of it", until(lambda: view.report().get("shown"), 30), view.report()); time.sleep(3)
@@ -49,7 +49,7 @@ try:
     began = time.time(); host.stop(); check("afterwards its own screen is as it was", until(lambda: own() and (own()["w"], own()["h"]) == (before["w"], before["h"]), 15), f"{time.time() - began:.1f} s, {setup.monitors()}")
     setup.screen_off(); check("and the extra one is gone", not extra() and own()["main"], setup.monitors())
     # The other way: its own screen stays on beside it, because its sound comes from there
-    setup.screen_on(sizes, rates); host.start("ZZ Test PC", [], **stream.extra_settings(which, False)); pad = subprocess.Popen(["notepad.exe"]); time.sleep(2)
+    setup.screen_on(sizes, rates); ok = setup.arrange(sizes[0], rates[0], False); check("beside its own, touching at a corner", ok, setup.monitors()); host.start("ZZ Test PC", [], output_name=which); pad = subprocess.Popen(["notepad.exe"]); time.sleep(2)
     view.start(f"127.0.0.1:{host.port}", "Desktop", {"w": 1600, "h": 1000, "hz": 75, "kbit": 12000, "codec": "h264", "window": True}); until(lambda: view.report().get("shown") and extra().get("w") == 1600, 30); n = setup.gather(); time.sleep(1); print("gathered", n, setup.monitors(), view.report(), flush=True)
     import ctypes; r = (ctypes.c_long * 4)(); w = ctypes.windll.user32.FindWindowW("Notepad", None); ctypes.windll.user32.GetWindowRect(w, r); check("its own screen stays on, and its windows come over", own() and extra()["main"] and w and 0 <= (r[0] + r[2]) // 2 < 1600 and 0 <= (r[1] + r[3]) // 2 < 1000, (n, list(r), setup.monitors()))
     ctypes.windll.user32.SetCursorPos(1599, 500); [ctypes.windll.user32.mouse_event(1, 40, 0, 0, 0) for _ in range(20)]; pt = (ctypes.c_long * 2)(); ctypes.windll.user32.GetCursorPos(pt); check("the pointer can't slip off at the edge", pt[0] < 1600, list(pt))

@@ -13,7 +13,7 @@ assert sys.argv[1] == "stream" and os.path.exists("portable.dat"), sys.argv
 address, app, options = sys.argv[2], sys.argv[3], dict(zip(sys.argv, sys.argv[1:] + [""]))
 t0, kind = time.time(), os.environ.get("FAKE_VIEW", "")
 def say(text): print(f"00:00:{int(time.time() - t0):02d} - {text}", flush=True)
-ini = open(glob.glob("*/Moonlight.ini")[0], encoding="utf-8").read()
+ini = open(max(glob.glob("*/Moonlight.ini"), key=os.path.getmtime), encoding="utf-8").read()
 def value(key):
     v = re.search(rf"^{re.escape(key)}=(.*)$", ini, re.M)[1]; m = re.fullmatch(r'"?@ByteArray\((.*)\)"?', v, re.S); return m[1].replace("\\n", "\n").replace('\\"', '"') if m else v.strip('"')
 with tempfile.TemporaryDirectory() as t:

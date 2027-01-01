@@ -27,6 +27,7 @@ import sys
 import threading
 import time
 
+import stream_child
 import stream_games
 import stream_here as here
 import stream_host
@@ -127,8 +128,20 @@ class Screens:
         self.setup = None                        # Windows: what's been set up (stream_setup.state)
         self.setting_up = False
         self.extra = None                        # Windows: _Extra while the extra screen is the one that's sent
-        if IS_WIN and self.host is not None:
-            threading.Thread(target=self._look_at_windows, args=(True,), daemon=True, name="screen set-up").start()
+
+    def start(self):
+        """WinLink has started: tidies up after one that crashed, and looks at what Windows allows."""
+        def work():
+            try:
+                if self.host is not None:
+                    self.host.tidy()
+                if self.moonlight_at is not None:
+                    stream_child.clear(os.path.join(self.folder, "view", "moonlight", "running"), self.moonlight_at)
+                if IS_WIN and self.host is not None:
+                    self._look_at_windows(True)
+            except Exception:  # noqa: BLE001
+                log.exception("screen: at the start")
+        threading.Thread(target=work, daemon=True, name="screen at the start").start()
 
     # ================================================================ this computer's screen, for others
     def shared(self):
@@ -226,18 +239,21 @@ class Screens:
         picture = self._choose(want, True)
         alone = not stream_setup.sound_goes_dark()                            # (else the PC would be silent)
         self.host.stop()                         # (so that it finds the screen when it looks at what there is)
-        if not stream_setup.screen_on([(picture["w"], picture["h"])], [picture["hz"]]):
+        size = picture["w"], picture["h"]
+        if not stream_setup.screen_on([size], [picture["hz"]]):
             return {}
+        if not stream_setup.arrange(size, picture["hz"], alone):
+            log.warning("screen: Windows left the extra screen as %s", stream_setup.monitors())
         which = self.settings["screen_extra"]
         for _ in range(2):                       # the first time, Sunshine has to say what it calls it
             if which:
-                self.host.start(self.node.name, self.games(), **extra_settings(which, alone))
+                self.host.start(self.node.name, self.games(), output_name=which)
             else:
                 self.host.start(self.node.name, self.games(), bind_address="127.0.0.1")
             now = stream_setup.extra_id(self.host.log_text())
             if now and now == which:
                 self.extra = _Extra(alone, self.stop_viewer)
-                return extra_settings(which, alone)
+                return {"output_name": which}
             which = self.settings["screen_extra"] = now
             if not now:
                 break
@@ -259,11 +275,11 @@ class Screens:
         end, extra = time.monotonic() + 20, self.extra
         while time.monotonic() < end and self.extra is extra:
             there = next((m for m in stream_setup.monitors() if m["extra"] and m["on"]), None)
-            if there and (there["w"], there["h"]) == (picture["w"], picture["h"]):
+            if there:
+                stream_setup.arrange((picture["w"], picture["h"]), picture["hz"], extra.alone, 2)          # (if Windows has changed it since)
                 if percent:
                     log.info("screen: things on the extra screen are drawn at %s %%", stream_setup.scale(there["name"], percent))
-                if not extra.alone or any(m["on"] for m in stream_setup.monitors() if not m["extra"]):      # (or Windows left the others on)
-                    log.info("screen: %d windows came over to the extra screen", stream_setup.gather())
+                log.info("screen: %d windows came over to the extra screen", stream_setup.gather())
                 return
             time.sleep(0.3)
 
@@ -513,12 +529,6 @@ class _Extra:
 
     def __init__(self, alone, end):
         self.alone, self.back = alone, stream_setup.WayBack(end) if alone else None
-
-
-def extra_settings(which, alone=True):
-    """Sunshine's settings for sending the extra screen (stream_setup.py). It comes with just one size and rate, so there's none to set."""
-    return {"output_name": which, "dd_configuration_option": "ensure_only_display" if alone else "ensure_active", "dd_resolution_option": "disabled", "dd_refresh_rate_option": "disabled",
-            "dd_hdr_option": "disabled", "dd_config_revert_on_disconnect": "enabled", "dd_config_revert_delay": 300}
 
 
 def _name_for(peer):

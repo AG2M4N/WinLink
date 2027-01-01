@@ -646,6 +646,7 @@ class App:
         for target in loops:
             threading.Thread(target=target, daemon=True, name=target.__name__.strip("_")).start()
         self.updates.start(self._can_update_now)
+        self.screens.start()
         if not self.headless:
             autostart.refresh()                  # WinLink moved since the entry was made: follow it
             if self.settings["tray"]:

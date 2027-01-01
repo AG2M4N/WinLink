@@ -165,6 +165,10 @@ class Sunshine:
     def running(self):
         return self.child is not None and self.child.running
 
+    def tidy(self):
+        """One that an earlier WinLink left behind when it crashed."""
+        stream_child.clear(self._path("running"), self.program)
+
     def stop(self):
         with self.lock:
             child, self.child = self.child, None

@@ -219,6 +219,8 @@ def screen_off(wait=10):
     end = time.monotonic() + wait
     while time.monotonic() < end and any(m["extra"] for m in monitors()):
         time.sleep(0.2)
+    if not any(m["on"] for m in monitors()):     # (Windows turns this PC's own on again by itself; if not:)
+        ctypes.WinDLL("user32").SetDisplayConfig(0, None, 0, None, 0x80 | 0xF)                            # APPLY, as it was the last time
 
 
 # ---- how things are on it
@@ -281,32 +283,78 @@ def _in_place():
     return next((m for m in there if m["extra"] and m["on"]), None), [m for m in there if not m["extra"] and m["on"]]
 
 
-def gather():
-    """Where this PC's own screen stays on beside the extra one: that becomes the main one, windows come over, and the two only
-    touch at a corner, so that the pointer doesn't get lost on the one that nobody sees over there. Windows itself puts
-    everything back at the end, when the extra screen goes. -> how many windows came"""
+def _config(size, hz, alone):
+    """Everything in one step, with Windows' newer functions. Not kept: it's as before once the extra screen is gone."""
+    u, full = ctypes.WinDLL("user32"), ctypes.c_uint32
+    paths, modes = full(), full()
+    u.GetDisplayConfigBufferSizes(2, ctypes.byref(paths), ctypes.byref(modes))                            # QDC_ONLY_ACTIVE_PATHS
+    p, m = (ctypes.c_ubyte * (72 * paths.value))(), (ctypes.c_ubyte * (64 * modes.value))()               # DISPLAYCONFIG_PATH_INFO, _MODE_INFO
+    if u.QueryDisplayConfig(2, ctypes.byref(paths), p, ctypes.byref(modes), m, None):
+        return "no answer"
+    extra = _source(next((x["name"] for x in monitors() if x["extra"]), ""))
+    if extra is None:
+        return "not on"
+    keep, x = [], size[0]
+    for i in range(paths.value):
+        at, words = 72 * i, (full * 18).from_buffer(p, 72 * i)
+        mine = (words[0], words[1], words[2]) == (extra[0][0], extra[0][1], extra[1])
+        if words[3] == 0xFFFFFFFF or alone and not mine:
+            continue
+        source = (full * 16).from_buffer(m, 64 * words[3])                    # [4] width, [5] height, [7] x, [8] y
+        if mine:
+            source[4], source[5], source[7], source[8] = *size, 0, 0
+            words[8], words[12], words[13] = 0xFFFFFFFF, hz, 1                # Windows finds the signal for it: only how often
+        else:
+            source[7], source[8] = x, size[1]
+            x += source[4]
+        keep.append(bytes(p[at:at + 72]))
+    use = (ctypes.c_ubyte * (72 * len(keep)))(*b"".join(keep))
+    return u.SetDisplayConfig(len(keep), use, modes.value, m, 0x20 | 0x80 | 0x400)                        # SUPPLIED | APPLY | ALLOW_CHANGES
+
+
+def _settings(size, hz):
+    """The same with the older functions, screen by screen (and the others stay on)."""
     from stream_here import _Mode
     u, P = ctypes.WinDLL("user32"), ctypes.c_void_p
     u.ChangeDisplaySettingsExW.argtypes = [ctypes.c_wchar_p, P, P, ctypes.c_ulong, P]
+    x, codes = size[0], []
+    for one in sorted((s for s in monitors() if s["on"]), key=lambda s: not s["extra"]):
+        mode = _Mode()
+        mode.size = ctypes.sizeof(_Mode)
+        u.EnumDisplaySettingsW(one["name"], -1, ctypes.byref(mode))
+        if one["extra"]:
+            (mode.w, mode.h), mode.hz, mode.place[0], mode.place[1] = size, hz, 0, 0
+        else:
+            mode.place[0], mode.place[1] = x, size[1]
+            x += one["w"]
+        mode.fields |= 0x20 | 0x80000 | 0x100000 | 0x400000                   # its place, size and rate
+        codes.append(u.ChangeDisplaySettingsExW(one["name"], ctypes.byref(mode), None, 0x10000001 | (0x10 if one["extra"] else 0), None))      # NORESET | UPDATEREGISTRY, SET_PRIMARY
+    return [*codes, u.ChangeDisplaySettingsExW(None, None, None, 0, None)]
 
-    def put(name, x, y, more=0):
-        mode = _Mode(fields=0x20)                # DM_POSITION
-        mode.size, mode.place[0], mode.place[1] = ctypes.sizeof(_Mode), x, y
-        return u.ChangeDisplaySettingsExW(name, ctypes.byref(mode), None, 0x10000001 | more, None)        # CDS_NORESET | CDS_UPDATEREGISTRY
-    for _ in range(6):                           # (right after a change, Windows may say no)
+
+def arrange(size, hz, alone=True, tries=8):
+    """The extra screen becomes the main one, in this size and rate. The PC's own goes dark (alone), or stays on and only touches
+    it at a corner, so that the pointer doesn't get lost on a screen that nobody sees over there. True once it's so."""
+    def right():
         extra, others = _in_place()
-        if extra and others:
-            x, codes = extra["w"], [put(extra["name"], 0, 0, 0x10)]                                       # CDS_SET_PRIMARY
-            for m in others:
-                codes.append(put(m["name"], x, extra["h"]))
-                x += m["w"]
-            codes.append(u.ChangeDisplaySettingsExW(None, None, None, 0, None))
-            time.sleep(0.4)
-            extra, others = _in_place()
-            if extra and extra["main"] and others and others[0]["at"][1] >= extra["h"]:
-                break
-            log.debug("screen: putting the screens in place: %s", codes)
-        time.sleep(0.6)
+        return bool(extra) and (extra["w"], extra["h"]) == tuple(size) and abs(extra["hz"] - hz) <= 1 and extra["main"] \
+            and (not others if alone else all(o["at"][0] >= extra["w"] and o["at"][1] >= extra["h"] for o in others))
+    for n in range(tries):
+        if right():
+            return True
+        said = _config(size, hz, alone) if n % 2 == 0 or alone and n < tries // 2 else _settings(size, hz)
+        time.sleep(0.4)
+        if not right():                          # (right after a change Windows may say no, and a moment later yes)
+            log.info("screen: Windows didn't put the screens in place yet: %s", said)
+            time.sleep(0.5)
+    return right()
+
+
+def gather():
+    """Where this PC's own screen stays on beside the extra one: the windows on it come over. Windows itself puts them back at the
+    end, when the extra screen goes. -> how many came"""
+    u, P = ctypes.WinDLL("user32"), ctypes.c_void_p
+    extra, others = _in_place()
     if not extra or not others:
         return 0
 
