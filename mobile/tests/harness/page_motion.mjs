@@ -139,6 +139,7 @@ const PARTS = {
   ].map(([name, change, sel = "#arrange", first]) => async (say) => {
     const p = await open(); if (first) { await p.evaluate((first) => new Function(first)(), first); await p.waitForTimeout(700); } await toArrangement(p); if (first) await p.waitForTimeout(500 + Math.random() * 900);
     const [far, path] = await p.evaluate(([sel, change]) => strays(sel, new Function(change)), [sel, change]);
+    const [, before, ms] = path.match(/^(.*)\| at rest after (\d+) ms/) || []; if (ms > 450) console.log(`     (${name}: still moving when it began, at rest after ${ms} ms: ${before.slice(0, 900)})`);
     say(name, far <= 1.5, `it moved ${far.toFixed(1)} px. Each frame: ms/moved/scrolled/page's height/moves  ${path}`.slice(0, 1800));          // (the last step, of one pixel, can still get lost once all is at rest; and heights are rounded)
   }),
 
