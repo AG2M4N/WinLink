@@ -54,6 +54,13 @@ jobs:
       - name: Fetch the programs
         shell: bash
         run: python3 packaging/stream/fetch.py ${{ matrix.system }} || python packaging/stream/fetch.py ${{ matrix.system }}
+      - name: What they take from the system (for packaging/linux/nfpm.yaml)
+        if: runner.os == 'Linux'
+        run: |
+          for p in bin/stream/sunshine/usr/bin/sunshine bin/stream/moonlight/usr/bin/moonlight; do
+            echo "== $p"; ldd "$p" | awk '$3 ~ /^\/(usr\/)?lib/ {print $3}' | sort -u | xargs -n1 dpkg -S 2>/dev/null | sed 's/:.*//' | sort -u | tr '\n' ' '; echo; ldd "$p" | grep "not found" || true
+            objdump -T "$p" | grep -o 'GLIBC_2\.[0-9]*\|GLIBCXX_3\.4\.[0-9]*' | sort -uV | tail -2 | tr '\n' ' '; echo
+          done
       - name: Stream (Linux)
         if: runner.os == 'Linux'
         env: {SUNSHINE_MORE: '{"capture": "x11", "encoder": "software"}'}

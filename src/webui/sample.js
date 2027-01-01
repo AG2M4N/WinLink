@@ -121,8 +121,8 @@ window.sampleApi = {
     push(); at(1500, {text: `Starting on ${c.name}…`}); at(2700, {text: "Opening…"}); at(3700, {stage: "open", text: "", picture: "2560 × 1440, 60 Hz, 36 Mbit/s", limits: ["pauses"], since: Date.now() / 1000});
   },
   screen_close: () => { S.screens.view = null; push(); }, screen_dismiss: () => { S.screens.view = null; push(); }, screen_mode: set(() => S.screens, "mode"),
-  screen_setup: () => { S.screens.share.setting_up = true; push(); later(2500, () => Object.assign(S.screens.share, {setting_up: false, setup: {firewall: true, screen: true, pads: true}})); },
-  screen_setup_undo: () => { S.screens.share.setup = {firewall: false, screen: false, pads: true}; push(); },
+  screen_setup: () => { S.screens.share.setting_up = true; push(); later(2500, () => Object.assign(S.screens.share, {setting_up: false, setup: {firewall: true, screen: true, pads: true, sound: true, dark: true}})); },
+  screen_setup_undo: () => { S.screens.share.setup = {firewall: false, screen: false, pads: true, sound: true, dark: true}; push(); },
   share_screen: (on) => { Object.assign(S.screens.share, {on, trying: on}); push(); later(900, () => { S.screens.share.trying = false; }); }, screen_stop_viewer: () => { S.screens.share.viewer = null; push(); },
   pad_use: (peer, id) => { const p = S.shared.pads.find((x) => x.peer === peer && x.id === id); Object.assign(p, {using: true, status: "Connecting…"}); push(); later(700, () => { p.status = `In use here, from ${p.peer_name}`; }); },
   pad_stop: (key) => { Object.assign(pads().find((p) => p.key === key), {using: false}); push(); },

@@ -115,7 +115,7 @@ class Screens:
         self._games, self._games_at = [], 0.0
         self.setup = None                        # Windows: what's been set up (stream_setup.state)
         self.setting_up = False
-        self.extra = None                        # Windows: stream_setup.WayBack while the extra screen is the one that's shown
+        self.extra = None                        # Windows: _Extra while the extra screen is the one that's sent
         if IS_WIN and self.host is not None:
             threading.Thread(target=self._look_at_windows, args=(True,), daemon=True, name="screen set-up").start()
 
@@ -172,7 +172,7 @@ class Screens:
 
     # ---- Windows: the one-time set-up, and the extra screen
     def _look_at_windows(self, first=False):
-        self.setup = stream_setup.state(self.host.program)
+        self.setup = {**stream_setup.state(self.host.program), "dark": not stream_setup.sound_goes_dark()}
         if first and self.setup["screen"] and self.viewer is None:
             stream_setup.screen_off()            # (left on by a WinLink that crashed)
         self.on_change()
@@ -191,7 +191,7 @@ class Screens:
                 self._look_at_windows()
                 if what == "install" and failed:
                     self.problem = "Windows didn't take all of it: " + ", ".join(
-                        t for bit, t in ((stream_setup.FIREWALL, "the firewall"), (stream_setup.SCREEN, "the extra screen"), (stream_setup.PADS, "the controller driver"))
+                        t for bit, t in ((stream_setup.FIREWALL, "the firewall"), (stream_setup.SCREEN, "the extra screen"), (stream_setup.PADS, "the controller driver"), (stream_setup.SOUND, "Steam's speakers"))
                         if failed & bit or failed == 99) + ". Activity says why"
             except OSError as e:
                 self.problem = str(e)[:1].upper() + str(e)[1:]
@@ -207,19 +207,20 @@ class Screens:
         if not want or not (self.setup or {}).get("screen") or own and (own["w"], own["h"]) == (want["w"], want["h"]) and own["hz"] + 1 >= want["hz"]:
             return {}
         sizes, rates = list(stream_pick._sizes(want["w"], want["h"])), [want["hz"]] + [r for r in stream_pick.RATES if r < want["hz"]]
+        alone = not stream_setup.sound_goes_dark()                            # (else the PC would be silent)
         self.host.stop()                         # (so that it finds the screen when it looks at what there is)
         if not stream_setup.screen_on(sizes, rates):
             return {}
         which = self.settings["screen_extra"]
         for _ in range(2):                       # the first time, Sunshine has to say what it calls it
             if which:
-                self.host.start(self.node.name, self.games(), **extra_settings(which))
+                self.host.start(self.node.name, self.games(), **extra_settings(which, alone))
             else:
                 self.host.start(self.node.name, self.games(), bind_address="127.0.0.1")
             now = stream_setup.extra_id(self.host.log_text())
             if now and now == which:
-                self.extra = stream_setup.WayBack(self.stop_viewer)
-                return extra_settings(which)
+                self.extra = _Extra(alone, self.stop_viewer)
+                return extra_settings(which, alone)
             which = self.settings["screen_extra"] = now
             if not now:
                 break
@@ -229,11 +230,25 @@ class Screens:
 
     def _no_extra(self):
         """Nobody looks any more: this PC's own screen comes back."""
-        back, self.extra = self.extra, None
-        if back is not None:
-            back.end()
+        extra, self.extra = self.extra, None
+        if extra is not None:
+            if extra.back is not None:
+                extra.back.end()
             self._stop_host()
             stream_setup.screen_off()
+
+    def _settle(self, picture, percent):
+        """Once the extra screen has its size: what's on it is as large as the one who looks is used to."""
+        end, extra = time.monotonic() + 20, self.extra
+        while time.monotonic() < end and self.extra is extra:
+            there = next((m for m in stream_setup.monitors() if m["extra"] and m["on"]), None)
+            if there and (there["w"], there["h"]) == (picture["w"], picture["h"]):
+                if percent:
+                    log.info("screen: things on the extra screen are drawn at %s %%", stream_setup.scale(there["name"], percent))
+                if not extra.alone:
+                    log.info("screen: %d windows came over to the extra screen", stream_setup.gather())
+                return
+            time.sleep(0.3)
 
     def _start_for(self, chan, want):
         """Starts the sending program while telling whoever waits for it that it's still coming."""
@@ -342,6 +357,10 @@ class Screens:
                     opened = True
                     self.busy(peer, True)
                     self.tell(f"{peer.name} has opened this screen.")
+                    if self.extra is not None and mine["picture"]:
+                        had = hdr.get("screen") or {}              # (a smaller picture is enlarged over there)
+                        percent = had["scale"] * p["w"] / had["w"] if isinstance(had.get("scale"), int) and 50 <= had["scale"] <= 600 and had.get("w") else None
+                        threading.Thread(target=self._settle, args=(p, percent), daemon=True, name="screen settle").start()
                     log.info("screen: %s opened it (%s)", peer.name, mine["picture"])
                     self.on_change()
                 elif "still" in msg:
@@ -442,7 +461,7 @@ class Screens:
             "can_show": self.moonlight_at is not None, "leave": stream_view.LEAVE, "mode": self.settings["screen_mode"],
             "share": {"available": self.host is not None, "on": bool(self.settings["share_screen"]), "trying": self.trying, "problem": self.problem,
                       "chip": {"name": stream_host.CHIPS.get(chip["id"], chip["id"]), "card": chip.get("card", ""), "none": chip["id"] == "software"} if chip else None,
-                      "setup": self.setup, "setting_up": self.setting_up, "extra": self.extra is not None,
+                      "setup": self.setup, "setting_up": self.setting_up, "extra": None if self.extra is None else "alone" if self.extra.alone else "beside",
                       "viewer": {"id": v["id"], "name": v["name"], "since": v["since"], "picture": v["picture"]} if v else None},
             "computers": [{"id": p.id, "name": p.name, "os": p.os, "shares": bool(s), **({"games": s["games"], "chip": s["chip"], "card": s["card"], "ready": s["ready"],
                                                                                           "monitor": s["monitor"]} if s else {})}
@@ -452,9 +471,16 @@ class Screens:
         }
 
 
-def extra_settings(which):
-    """Sunshine's settings for sending the extra screen (stream_setup.py), and only that, in the size and rate it's asked for."""
-    return {"output_name": which, "dd_configuration_option": "ensure_only_display", "dd_resolution_option": "auto", "dd_refresh_rate_option": "auto",
+class _Extra:
+    """Windows: the extra screen is the one that's sent. alone: this PC's own is dark meanwhile."""
+
+    def __init__(self, alone, end):
+        self.alone, self.back = alone, stream_setup.WayBack(end) if alone else None
+
+
+def extra_settings(which, alone=True):
+    """Sunshine's settings for sending the extra screen (stream_setup.py) in the size and rate it's asked for."""
+    return {"output_name": which, "dd_configuration_option": "ensure_only_display" if alone else "ensure_primary", "dd_resolution_option": "auto", "dd_refresh_rate_option": "auto",
             "dd_hdr_option": "disabled", "dd_config_revert_on_disconnect": "enabled", "dd_config_revert_delay": 300}
 
 

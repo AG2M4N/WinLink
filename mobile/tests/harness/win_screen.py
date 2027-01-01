@@ -43,10 +43,17 @@ try:
     view = stream_view.Moonlight(stream.program("moonlight"), os.path.join(OUT, "home", "view"), me); view.remember([{"id": server.info()["id"], "name": "ZZ Test PC", "address": "127.0.0.1", "port": host.port, "cert": cert}])
     view.start(f"127.0.0.1:{host.port}", "Desktop", {"w": 1600, "h": 1000, "hz": 75, "kbit": 12000, "codec": "h264", "window": True}); check("a stream of it", until(lambda: view.report().get("shown"), 30), view.report()); time.sleep(3)
     e = extra(); check("in the other computer's size and rate", e and (e.get("w"), e.get("h"), e.get("hz")) == (1600, 1000, 75), setup.monitors()); check("the PC's own screen is dark meanwhile", own() is None, setup.monitors())
+    was = setup.scale(e["name"]); now = setup.scale(e["name"], 175); check("what's on it can be as large as elsewhere", now and now >= 125 and setup.scale(e["name"]) == now, (was, now, setup.scale(e["name"]))); setup.scale(e["name"], 100)
     from PIL import ImageGrab
     ImageGrab.grab().save(os.path.join(OUT, "extra.png")); view.stop(); print("how it went:", view.report(), flush=True)
     began = time.time(); host.stop(); check("afterwards its own screen is as it was", until(lambda: own() and (own()["w"], own()["h"]) == (before["w"], before["h"]), 15), f"{time.time() - began:.1f} s, {setup.monitors()}")
     setup.screen_off(); check("and the extra one is gone", not extra() and own()["main"], setup.monitors())
+    # The other way: its own screen stays on beside it, because its sound comes from there
+    setup.screen_on(sizes, rates); host.start("ZZ Test PC", [], **stream.extra_settings(which, False)); pad = subprocess.Popen(["notepad.exe"]); time.sleep(2)
+    view.start(f"127.0.0.1:{host.port}", "Desktop", {"w": 1600, "h": 1000, "hz": 75, "kbit": 12000, "codec": "h264", "window": True}); until(lambda: view.report().get("shown") and extra().get("w") == 1600, 30); n = setup.gather(); time.sleep(1); print("gathered", n, setup.monitors(), flush=True)
+    import ctypes; r = (ctypes.c_long * 4)(); w = ctypes.windll.user32.FindWindowW("Notepad", None); ctypes.windll.user32.GetWindowRect(w, r); check("its own screen stays on, and its windows come over", own() and extra()["main"] and w and 0 <= (r[0] + r[2]) // 2 < 1600 and 0 <= (r[1] + r[3]) // 2 < 1000, (list(r), setup.monitors()))
+    ctypes.windll.user32.SetCursorPos(1599, 500); [ctypes.windll.user32.mouse_event(1, 40, 0, 0, 0) for _ in range(20)]; pt = (ctypes.c_long * 2)(); ctypes.windll.user32.GetCursorPos(pt); check("the pointer can't slip off at the edge", pt[0] <= 1600, list(pt))
+    pad.kill(); subprocess.run(["taskkill", "/F", "/IM", "notepad.exe"], capture_output=True); view.stop(); host.stop(); setup.screen_off(); check("and everything is as before", until(lambda: own() and own()["main"] and not extra(), 15), setup.monitors())
     # What a program without administrator rights may do: start those two tasks, and nothing else with them
     plain = lambda *c: subprocess.run(["runas", "/trustlevel:0x20000", subprocess.list2cmdline(c)], capture_output=True, text=True)
     plain("schtasks", "/run", "/tn", setup.TASK_ON); check("no administrator needed to switch it on", until(extra, 15), setup.monitors()); plain("schtasks", "/run", "/tn", setup.TASK_OFF); check("or off", until(lambda: not extra(), 15), setup.monitors())

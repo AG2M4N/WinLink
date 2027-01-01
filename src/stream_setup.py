@@ -7,6 +7,7 @@ Windows' own, and only when the person clicks "Set up":
                      this PC's monitor can do, and even without one. The screen is a device that's switched off; two scheduled tasks
                      switch it on and off, so that needs no administrator any more. All they do is run Windows' pnputil on that one device.
   controllers        ViGEmBus, the driver for virtual controllers (the same that the Controllers page installs).
+  sound              where Steam is: its "Steam Streaming Speakers". With them this PC stays quiet while the other one plays its sound.
 
 The elevated part is WinLink itself: `WinLink.exe --screen-setup install <the person's SID>` or `remove`. It works out everything else
 by itself. What it does goes into setup.log, which WinLink then shows under Activity.
@@ -35,7 +36,8 @@ FIREWALL_KEY = r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\Firew
 DRIVER_KEY = r"SOFTWARE\MikeTheTech\VirtualDisplayDriver"
 TASK_ON, TASK_OFF = r"WinLink\Screen on", r"WinLink\Screen off"
 DISPLAY_CLASS = uuid.UUID("4d36e968-e325-11ce-bfc1-08002be10318")
-FIREWALL, SCREEN, PADS = 1, 2, 4                 # the elevated part's exit code: what didn't work
+FIREWALL, SCREEN, PADS, SOUND = 1, 2, 4, 8       # the elevated part's exit code: what didn't work
+SPEAKERS = "Steam Streaming Speakers"
 
 
 def folder():
@@ -116,9 +118,30 @@ def has_pads():
     return _value(r"SYSTEM\CurrentControlSet\Services\ViGEmBus", "ImagePath") is not None
 
 
+def _sounds():
+    """[(name, is it part of a monitor)] of what can play sound here now."""
+    base = r"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render"
+    for one in _keys(base):
+        if _value(rf"{base}\{one}", "DeviceState") == 1:                     # (active: there, and plugged in)
+            more = dict(_values(rf"{base}\{one}\Properties"))
+            yield str(more.get("{b3f8fa53-0004-438e-9003-51a46e139bfc},6", "")), more.get("{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},0") == 9        # its maker's name for it; DigitalAudioDisplayDevice
+
+
+def sound_goes_dark():
+    """Is the only sound here in a monitor? Then there's none while that is off."""
+    found = list(_sounds())
+    return bool(found) and all(in_monitor for _, in_monitor in found)
+
+
+def steams_speakers():
+    """Steam's driver for them, if Steam is here and they aren't yet."""
+    path = os.path.join(os.environ.get("COMMONPROGRAMFILES(X86)", r"C:\Program Files (x86)\Common Files"), "Steam", "drivers", "Windows10", "x64", "SteamStreamingSpeakers.inf")
+    return path if os.path.exists(path) and not any(SPEAKERS in name for name, _ in _sounds()) else None
+
+
 def state(program):
-    """{"firewall", "screen", "pads"}: True where nothing is left to do."""
-    return {"firewall": firewall_open(program), "screen": has_screen(), "pads": has_pads()}
+    """{"firewall", "screen", "pads", "sound"}: True where nothing is left to do."""
+    return {"firewall": firewall_open(program), "screen": has_screen(), "pads": has_pads(), "sound": steams_speakers() is None}
 
 
 # ================================================================ the extra screen, on and off
@@ -196,6 +219,107 @@ def screen_off(wait=10):
     end = time.monotonic() + wait
     while time.monotonic() < end and any(m["extra"] for m in monitors()):
         time.sleep(0.2)
+
+
+# ---- how things are on it
+class _Head(ctypes.Structure):                   # DISPLAYCONFIG_DEVICE_INFO_HEADER
+    _fields_ = [("kind", ctypes.c_int32), ("size", ctypes.c_uint32), ("adapter", ctypes.c_uint32 * 2), ("id", ctypes.c_uint32)]
+
+
+SCALES = (100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500)
+
+
+def _source(name):
+    """The screen called "\\\\.\\DISPLAY3", as Windows' newer functions number it: (adapter, id), or None."""
+    u = ctypes.WinDLL("user32")
+    paths, modes = ctypes.c_uint32(), ctypes.c_uint32()
+    u.GetDisplayConfigBufferSizes(2, ctypes.byref(paths), ctypes.byref(modes))                            # QDC_ONLY_ACTIVE_PATHS
+    p, m = (ctypes.c_ubyte * (72 * paths.value))(), (ctypes.c_ubyte * (64 * modes.value))()
+    if u.QueryDisplayConfig(2, ctypes.byref(paths), p, ctypes.byref(modes), m, None):
+        return None
+
+    class Name(ctypes.Structure):                # DISPLAYCONFIG_SOURCE_DEVICE_NAME
+        _fields_ = [("head", _Head), ("name", ctypes.c_wchar * 32)]
+    for i in range(paths.value):
+        adapter, number = (ctypes.c_uint32 * 2).from_buffer_copy(p, 72 * i), ctypes.c_uint32.from_buffer_copy(p, 72 * i + 8).value
+        n = Name(head=_Head(kind=1, size=ctypes.sizeof(Name), adapter=adapter, id=number))
+        if not u.DisplayConfigGetDeviceInfo(ctypes.byref(n)) and n.name == name:
+            return adapter, number
+    return None
+
+
+def scale(name, percent=None):
+    """How large Windows draws everything on this screen, in percent. With `percent`, sets it to the nearest there is. (As the
+    Settings app does it; Windows has no documented way.)"""
+    at = _source(name)
+    if at is None:
+        return None
+
+    class Get(ctypes.Structure):
+        _fields_ = [("head", _Head), ("least", ctypes.c_int32), ("now", ctypes.c_int32), ("most", ctypes.c_int32)]
+
+    class Set(ctypes.Structure):
+        _fields_ = [("head", _Head), ("to", ctypes.c_int32)]
+    u, g = ctypes.WinDLL("user32"), Get(head=_Head(kind=-3, size=ctypes.sizeof(Get), adapter=at[0], id=at[1]))
+    if u.DisplayConfigGetDeviceInfo(ctypes.byref(g)):
+        return None
+    usual, last = -g.least, min(len(SCALES) - 1, g.most - g.least)            # (it counts from what it recommends for this screen)
+    now = SCALES[max(0, min(last, usual + g.now))]
+    if percent is None:
+        return now
+    want = min(range(last + 1), key=lambda i: abs(SCALES[i] - percent))
+    if SCALES[want] != now:
+        s = Set(head=_Head(kind=-4, size=ctypes.sizeof(Set), adapter=at[0], id=at[1]), to=want - usual)
+        if u.DisplayConfigSetDeviceInfo(ctypes.byref(s)):
+            return now
+    return SCALES[want]
+
+
+def gather():
+    """Where this PC's own screen stays on beside the extra one: its windows come over, and the two only touch at a corner, so
+    that the pointer doesn't get lost on the one that nobody sees over there. Windows itself moves them back at the end."""
+    from stream_here import _Mode
+    u, P = ctypes.WinDLL("user32"), ctypes.c_void_p
+    there = monitors()
+    extra, others = next((m for m in there if m["extra"] and m["on"]), None), [m for m in there if not m["extra"] and m["on"]]
+    if extra is None or not others:
+        return 0
+    u.ChangeDisplaySettingsExW.argtypes = [ctypes.c_wchar_p, P, P, ctypes.c_ulong, P]
+    x, y = extra["w"], extra["h"]
+    for m in others:
+        mode = _Mode(fields=0x20)                # DM_POSITION
+        mode.size, mode.place[0], mode.place[1] = ctypes.sizeof(_Mode), x, y
+        u.ChangeDisplaySettingsExW(m["name"], ctypes.byref(mode), None, 0x10000001, None)                 # CDS_NORESET | CDS_UPDATEREGISTRY
+        x += m["w"]
+    u.ChangeDisplaySettingsExW(None, None, None, 0, None)
+
+    class Rect(ctypes.Structure):
+        _fields_ = [(k, ctypes.c_long) for k in ("left", "top", "right", "bottom")]
+    each = ctypes.WINFUNCTYPE(ctypes.c_int, P, P)
+    u.EnumWindows.argtypes, u.IsWindowVisible.argtypes, u.IsIconic.argtypes, u.IsZoomed.argtypes = [each, P], [P], [P], [P]
+    u.GetWindowRect.argtypes, u.ShowWindow.argtypes, u.GetWindowTextLengthW.argtypes = [P, ctypes.POINTER(Rect)], [P, ctypes.c_int], [P]
+    u.SetWindowPos.argtypes = [P, P, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+    moved = []
+
+    def look(w, _):
+        r = Rect()
+        if not u.IsWindowVisible(w) or u.IsIconic(w) or not u.GetWindowTextLengthW(w) or not u.GetWindowRect(w, ctypes.byref(r)):
+            return 1
+        middle = (r.left + r.right) // 2, (r.top + r.bottom) // 2
+        if 0 <= middle[0] < extra["w"] and 0 <= middle[1] < extra["h"] or r.right - r.left < 60 or r.bottom - r.top < 30:
+            return 1
+        full = u.IsZoomed(w)
+        if full:
+            u.ShowWindow(w, 4)                   # SW_SHOWNOACTIVATE: as it was before it was maximised
+            u.GetWindowRect(w, ctypes.byref(r))
+        wide, high = min(r.right - r.left, extra["w"] * 9 // 10), min(r.bottom - r.top, extra["h"] * 8 // 10)
+        u.SetWindowPos(w, None, (extra["w"] - wide) // 2, (extra["h"] - high) // 3, wide, high, 0x4 | 0x10 | 0x4000)     # not above others, not in front, don't wait for it
+        if full:
+            u.ShowWindow(w, 3)
+        moved.append(w)
+        return 1
+    u.EnumWindows(each(look), None)
+    return len(moved)
 
 
 def extra_id(sunshine_log):
@@ -482,12 +606,21 @@ def main(what, sid):
                 say(f"controllers: {code} {said}")
                 if code not in (0, 3010):        # (3010: after a restart)
                     raise OSError(f"its installer ended with {code}")
+        def sound():
+            path = steams_speakers()
+            if path:
+                n, again = ctypes.WinDLL("newdev", use_last_error=True), ctypes.c_int()
+                n.DiInstallDriverW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_ulong, ctypes.POINTER(ctypes.c_int)]
+                if not n.DiInstallDriverW(None, path, 0, ctypes.byref(again)):
+                    raise OSError(f"{SPEAKERS}: error {ctypes.get_last_error() & 0xFFFFFFFF:#x}")
+                say(f"sound: {SPEAKERS} installed")
         if program:
             step(FIREWALL, firewall)
         if what == "install":
             if files and os.path.exists(os.path.join(files, "MttVDD.inf")):
                 step(SCREEN, lambda: _install_screen(files, sid, say))
             step(PADS, pads)
+            step(SOUND, sound)
         else:
             step(SCREEN, lambda: _remove_screen(say))
         say(f"done ({failed})")

@@ -22,7 +22,8 @@ def run(*command, timeout=5):
 
 # ---------------------------------------------------------------- the screen
 def screen():
-    """The main screen: {"w", "h"} in real pixels, {"hz"} the most it can do at that size. None without one."""
+    """The main screen: {"w", "h"} in real pixels, {"hz"} the most it can do at that size, and maybe {"scale"}: how large things
+    are drawn on it, in percent. None without one."""
     try:
         return (_screen_win if IS_WIN else _screen_mac if IS_MAC else _screen_linux)()
     except Exception:  # noqa: BLE001  (no desktop, an odd driver)
@@ -46,7 +47,13 @@ def _screen_win():
         if (mode.w, mode.h) == (w, h):
             hz = max(hz, mode.hz)
         i += 1
-    return {"w": w, "h": h, "hz": hz if hz > 1 else 60}                      # (0 and 1 mean "whatever it is")
+    dpi = ctypes.c_uint(0)                       # how large things are drawn on it
+    try:
+        u.MonitorFromPoint.restype, u.MonitorFromPoint.argtypes = ctypes.c_void_p, [ctypes.c_longlong, ctypes.c_ulong]
+        ctypes.WinDLL("shcore").GetDpiForMonitor(ctypes.c_void_p(u.MonitorFromPoint(0, 1)), 0, ctypes.byref(dpi), ctypes.byref(ctypes.c_uint()))
+    except OSError:
+        pass
+    return {"w": w, "h": h, "hz": hz if hz > 1 else 60, "scale": round(dpi.value / 0.96) or 100}                     # (0 and 1 mean "whatever it is")
 
 
 def _screen_mac():
@@ -63,10 +70,11 @@ def _screen_mac():
         from AppKit import NSScreen
         s = NSScreen.screens()[0]                # the one with the menu bar
         hz = max(hz, s.maximumFramesPerSecond())
+        scale = round(w / s.frame().size.width * 100)          # how large things are drawn on it
         h -= round(h * s.safeAreaInsets().top / s.frame().size.height) & ~1       # a full-screen picture stays below the notch
-    except (ImportError, AttributeError, IndexError):
-        pass
-    return {"w": w, "h": h, "hz": round(hz) or 60}
+    except (ImportError, AttributeError, IndexError, ZeroDivisionError):
+        scale = 100
+    return {"w": w, "h": h, "hz": round(hz) or 60, "scale": scale}
 
 
 def _screen_linux():
