@@ -64,6 +64,27 @@ def vigembus():
     return _service("ViGEmBus")
 
 
+def _plain(folder):
+    """Windows: Sunshine opens some of its files the old way, in which letters that aren't in this PC's alphabet are lost (C:\\Users\\Jörg, or
+    worse). So its folder gets a path without them: Windows' short name for it, or else a folder of its own that only this person can open."""
+    if not IS_WIN or folder.isascii():
+        return folder
+    import ctypes
+    import hashlib
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    short = ctypes.create_unicode_buffer(1000)
+    ctypes.WinDLL("kernel32").GetShortPathNameW(folder, short, 1000)
+    if short.value and short.value.isascii():
+        return short.value
+    import stream_setup
+    other = os.path.join(os.environ.get("PROGRAMDATA", r"C:\ProgramData"), "WinLink", "host-" + hashlib.sha256(folder.lower().encode()).hexdigest()[:16])
+    os.makedirs(other, exist_ok=True)
+    code, said = stream_setup._run("icacls", other, "/inheritance:r", "/grant:r", f"*{stream_setup.my_sid()}:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F")
+    if code:
+        log.warning("screen: %s: %s", other, said)
+    return other
+
+
 class _Door:
     """Windows: Sunshine 2026.9 asks a program that comes with a paid controller driver three times whether it's there, and waits
     almost 8 seconds each time for the pipe it would answer on. With a pipe of that name (ours, and nobody behind it) it sees at
@@ -92,7 +113,7 @@ class Sunshine:
     name = "sunshine"
 
     def __init__(self, program, folder, port=PORT):
-        self.program, self.folder, self.port = program, folder, port
+        self.program, self.folder, self.port = program, _plain(folder), port
         self.child, self.lock = None, threading.RLock()
         self.login = self.told = None
 
@@ -106,22 +127,6 @@ class Sunshine:
         the script wouldn't end the program."""
         folder = os.path.dirname(self.program)
         return os.path.dirname(os.path.dirname(folder)) if folder.endswith(os.path.join("usr", "bin")) else folder
-
-    def _plain(self, path):
-        """Windows: Sunshine gets its argument the old way, in which letters that aren't in this PC's alphabet are lost (C:\\Users\\Jörg,
-        or worse). Seen from its own folder, the path usually doesn't have them: both lie in the same person's folder."""
-        if not IS_WIN or path.isascii():
-            return path
-        try:
-            seen = os.path.relpath(path, self._home())
-            if seen.isascii():
-                return seen
-        except ValueError:                       # (on another drive)
-            pass
-        import ctypes
-        short = ctypes.create_unicode_buffer(1000)
-        ctypes.WinDLL("kernel32").GetShortPathNameW(path, short, 1000)
-        return short.value if short.value and short.value.isascii() else path
 
     def settings(self, name, more):
         """Its settings file. Only names from its documentation (docs/configuration.md there)."""
@@ -157,7 +162,7 @@ class Sunshine:
                 pass
             door, began = _Door(), time.monotonic()
             with open(self._path("output.log"), "wb") as out:
-                self.child = stream_child.Child([self.program, self._plain(self._path("sunshine.conf"))], self._home(), self._path("running"), output=out,
+                self.child = stream_child.Child([self.program, self._path("sunshine.conf")], self._home(), self._path("running"), output=out,
                                                 goodbye=lambda pid: stream_child.tell_windows(pid, 0x16, 1, "SunshineSessionMonitorClass"))
                 # (WM_ENDSESSION: "Windows is closing", which it ends cleanly for, and puts the screens back as they were)
             try:
