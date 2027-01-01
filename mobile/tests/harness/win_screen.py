@@ -64,7 +64,7 @@ finally:
     try: view.stop()
     except NameError: pass
     host.stop()
-two = subprocess.run([sys.executable, os.path.join(HERE, "stream_two.py"), os.path.join(OUT, "two"), sys.argv[1]], env={**os.environ, "WANT": "1600x1000x75"}, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240); print(two.stdout[-9000:], two.stderr[-1500:]); check("one click: the whole way, in the other computer's size", two.returncode == 0)
+two = subprocess.run([sys.executable, os.path.join(HERE, "stream_two.py"), os.path.join(OUT, "two"), sys.argv[1]], env={**os.environ, "WANT": "1600x1000x75"}, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240); print("\n".join(l for l in two.stdout.splitlines() if l.startswith(("PASS", "FAIL", "the ", "this "))), "\n.....\n", two.stdout[-9000:] if two.returncode else "", two.stderr[-1500:]); check("one click: the whole way, in the other computer's size", two.returncode == 0)
 code = setup.main("remove", setup.my_sid()); left = setup.state(program); check("all of it can be taken away again", code == 0 and not left["firewall"] and not left["screen"] and setup.device() is None and not os.path.exists(setup.folder()), (code, left, setup.device()))
 drivers = subprocess.run(["pnputil", "/enum-drivers", "/class", "Display"], capture_output=True, text=True).stdout; check("with its driver", "mttvdd" not in drivers.lower(), drivers[-400:] if "mttvdd" in drivers.lower() else "")
 import shutil
