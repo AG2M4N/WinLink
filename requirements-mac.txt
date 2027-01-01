@@ -3,6 +3,7 @@ cryptography
 sounddevice
 numpy
 pyobjc-framework-Cocoa
+pyobjc-framework-Quartz
 zeroconf
 pyobjc-framework-ScreenCaptureKit
 pyobjc-framework-CoreMedia

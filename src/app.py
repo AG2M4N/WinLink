@@ -708,11 +708,19 @@ class App:
         except Exception:  # noqa: BLE001  (window closing)
             pass
 
-    def toast(self, text, seconds=5):
+    def toast(self, text, seconds=5, notch=True):
+        """notch: say it there too, when the window isn't in front (False: the notch shows it in its own way)."""
         if self.headless:
             net.log.info("%s", text)                 # shows in `winlink log`
             return
         self.js(f"winlink.toast({json.dumps(text)}, {seconds})")
+        if notch and self.notch is not None and not self._in_front():
+            self.notch.tell(text, seconds)
+
+    def _in_front(self):
+        """Mac: the person is looking at the window."""
+        from AppKit import NSApplication
+        return not self.in_tray and bool(NSApplication.sharedApplication().isActive())
 
     # ------------------------------------------------------------ start at login, tray / menu bar
     def set_autostart(self, on):
@@ -1007,17 +1015,19 @@ class App:
             self.notch.refresh()
 
     def _on_batch(self, batch):
+        if self.notch is not None:
+            self.notch.refresh()
         if batch.state == "active" or batch.key in self.told:
             return
         self.told.add(batch.key)
         what = batch.name if batch.files_total == 1 else f"{batch.name} ({batch.files_total} files)"
         if batch.state == "done":
-            self.toast(f"{'Sent' if batch.direction == 'out' else 'Received'} {what}.")
+            self.toast(f"{'Sent' if batch.direction == 'out' else 'Received'} {what}.", notch=False)
         elif batch.state == "failed":
             why = f": {batch.error}" if batch.error and len(batch.error) < 90 else "."
-            self.toast(f"Couldn't transfer {what}{why}", 8)
+            self.toast(f"Couldn't transfer {what}{why}", 8, notch=False)
         elif batch.state == "cancelled" and "on " in (batch.error or ""):
-            self.toast(f"{batch.peer.name} cancelled {what}.")
+            self.toast(f"{batch.peer.name} cancelled {what}.", notch=False)
 
     def _on_received(self, path, created, peer_name):
         self.cleanup.record(path, created, peer_name)
@@ -1188,14 +1198,8 @@ class App:
                     status += " · removed"
             else:
                 status = f"Failed · {b.error}" if b.error else "Failed"
-            path = None
-            if b.direction == "in" and b.state == "done" and b.paths:
-                try:
-                    path = b.paths[0] if len(b.paths) == 1 else os.path.commonpath(b.paths)
-                except ValueError:
-                    path = b.paths[0]
             out.append({"key": b.key, "dir": b.direction, "name": b.name, "peer": b.peer.name,
-                        "state": b.state, "frac": frac, "status": status, "path": path,
+                        "state": b.state, "frac": frac, "status": status, "path": self._batch_path(b),
                         "files": f"{b.files_done} of {b.files_total} files" if b.files_total > 1 else "",
                         "size": human(b.size)})
         return out
@@ -1727,7 +1731,7 @@ class App:
         if not self.send(paths, target):
             return False, f"Couldn't send to {name}."
         count = f"{len(paths)} item{'s' if len(paths) != 1 else ''}"
-        self.toast(f"Sending {count} to {name}.")
+        self.toast(f"Sending {count} to {name}.", notch=False)
         return True, ""
 
     # ------------------------------------------------------------ notch (Mac)
@@ -1740,7 +1744,7 @@ class App:
         def apply():
             if on and self.notch is None:
                 import notch_mac
-                self.notch = notch_mac.NotchDrop(self._notch_targets, self._notch_drop, self._show_window)
+                self.notch = notch_mac.Notch(self._notch_targets, self._notch_drop, self._notch_click, self._notch_live, self._notch_act)
             elif not on and self.notch is not None:
                 self.notch.close()
                 self.notch = None
@@ -1757,6 +1761,51 @@ class App:
 
     def _notch_drop(self, paths, target):
         return self.send(paths, target)
+
+    def _notch_click(self, page):
+        self._show_window()
+        if page:
+            self.js(f"winlink.go({json.dumps(page)})")
+
+    def _notch_live(self):
+        """What the notch shows by itself: devices that want to pair, and files on the move (or just there)."""
+        now, moves = time.time(), []
+        for b in list(self.node.batches.values()):
+            if b.state != "active" and now - b.updated > 6:
+                continue
+            done, size = b.done, max(b.size, 1)
+            if b.state == "active":
+                detail = b.error or " · ".join(([f"{b.files_done} of {b.files_total} files"] if b.files_total > 1 else []) + [f"{human(done)} of {human(b.size)}"])
+            elif b.state == "done":
+                detail = f"{human(b.size)} · " + (f"{b.files_total} files" if b.files_total > 1 else "in Downloads" if b.direction == "in" else "it's there")
+            else:
+                detail = b.error or "It stopped."
+            moves.append({"key": b.key, "out": b.direction == "out", "name": b.name, "peer": b.peer.name, "frac": min(1.0, done / size), "state": b.state,
+                          "detail": detail[:1].upper() + detail[1:], "here": b.direction == "in" and bool(b.paths)})
+        asks = [{"id": p.id, "name": p.name, "os": p.os, "code": p.incoming["code"], "repair": p.incoming["repair"]}
+                for p in list(self.node.peers.values()) if p.incoming]
+        return {"asks": asks, "moves": moves}
+
+    def _notch_act(self, what, which):
+        if what in ("allow", "decline"):
+            self.with_peer(which, lambda p: self.node.answer(p, what == "allow"))
+        elif what == "cancel":
+            self.node.cancel(which)
+        elif what == "show":
+            path = self._batch_path(self.node.batches.get(which))
+            if path and os.path.exists(path):
+                reveal(path)
+        self.dirty.set()
+
+    @staticmethod
+    def _batch_path(b):
+        """What a finished transfer brought here: its file, or the folder its files are in."""
+        if b is None or b.direction != "in" or b.state != "done" or not b.paths:
+            return None
+        try:
+            return b.paths[0] if len(b.paths) == 1 else os.path.commonpath(b.paths)
+        except ValueError:
+            return b.paths[0]
 
     def _show_window(self):
         if self.window is None:
