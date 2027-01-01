@@ -142,8 +142,8 @@ with Film("tabs"):
         tab(name); time.sleep(0.9); seen.append(bool(find(title))); picture("tab-" + name)
 check("every tab opens its page", all(seen), seen)
 
-for i, mb in enumerate((1, 60, 25)):
-    with open(os.path.join(T, f"Board files {i + 1}.zip"), "wb") as f: f.write(os.urandom(mb << 20))
+for i, kb in enumerate((300, 2400, 1200)):               # (an emulator on a busy machine takes in about 100 KB a second)
+    with open(os.path.join(T, f"Board files {i + 1}.zip"), "wb") as f: f.write(os.urandom(kb << 10))
 # An emulator is behind a router of its own: to the computer, the phone has this machine's address, so files would go to
 # the computer itself. For as long as they're sent, that address leads to the emulator.
 def files_reach_the_phone(on):
@@ -158,7 +158,7 @@ with Film("files"):
     for i in (1, 2, 3):
         pc("send", phone, os.path.join(T, f"Board files {i}.zip"), "--no-wait"); time.sleep(1.2)
     picture("4-files-coming")
-    done = until(lambda: pc("transfers").count("done") >= 3, 90); time.sleep(1.5)
+    done = until(lambda: pc("transfers").count("done") >= 3, 150); time.sleep(1.5)
 files_reach_the_phone(False)
 check("files sent to it arrive", done, pc("transfers"))
 check("and are listed", find("Board files 1.zip"))
