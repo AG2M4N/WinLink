@@ -60,9 +60,14 @@ jobs:
       - name: The pop-ups at the bottom right         # (several times: what goes wrong there is often a matter of timing)
         if: ${{ !cancelled() }}
         run: foreach ($n in 1..${{ matrix.rounds }}) { python mobile/tests/harness/corner_window.py "$env:RUNNER_TEMP\window"; if ($LASTEXITCODE) { exit 1 } }
+      - name: The same on a screen scaled to 150%, as most laptops have it
+        if: ${{ !cancelled() && matrix.rounds > 1 }}
+        run: |
+          python mobile/tests/harness/win_scale.py 150; if ($LASTEXITCODE) { exit 1 }
+          python mobile/tests/harness/corner_window.py "$env:RUNNER_TEMP\window\scaled" --scale 150
       - uses: actions/upload-artifact@v6
         if: always()
-        with: {name: "windows-window-${{ matrix.runner }}", path: "${{ runner.temp }}/window/*.png", retention-days: 7}
+        with: {name: "windows-window-${{ matrix.runner }}", path: "${{ runner.temp }}/window/**/*.png", retention-days: 7}
 
   # The pop-ups are there on Linux too, where programs may say where their windows go (X11)
   linux-popups:

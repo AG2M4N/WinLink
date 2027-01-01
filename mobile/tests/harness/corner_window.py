@@ -2,7 +2,7 @@
 program in front, and a second WinLink that asks to pair and sends files. What's on the screen is photographed, and the
 buttons are pressed with the real mouse. The other program must never lose the focus.
 
-  python corner_window.py <folder for pictures>
+  python corner_window.py <folder for pictures> [--scale 150]     (what the screen's scaling should be; see win_scale.py)
 
 Takes over the mouse and opens windows: for a CI machine or a spare PC with a desktop, not one you're working on."""
 import ctypes, json, os, re, subprocess, sys, tempfile, threading, time
@@ -133,6 +133,7 @@ def drive(app):
         asker = subprocess.Popen([sys.executable, os.path.join(SRC, "link.py"), "pair", "ZZ Test PC"], env=env, stdout=subprocess.PIPE, text=True, encoding="utf-8")
         check("a WinLink asks to pair: the panel comes up", until(lambda: c.shown > 120 and c.shown == c.to, 20), (c.shown, text())); time.sleep(0.9)
         ask = next((p.incoming for p in app.node.peers.values() if p.incoming), {})
+        if "--scale" in sys.argv: check("the screen's scaling counts", s.scale() * 100 == int(sys.argv[sys.argv.index("--scale") + 1]), s.scale())
         check("with its name and its code", "ZZ Studio Laptop" in text() and ask.get("code", "-") in text().replace(" ", ""), text())
         now = ImageGrab.grab(); now.save(os.path.join(OUT, "corner-ask.png")); r, w, m = s.rect(), s.work(), round(corner.MARGIN * s.scale())
         check("at the bottom right, clear of the taskbar", r[2] == w[2] - m and r[3] == w[3] - m and r[2] - r[0] == round(corner.WIDE * s.scale()), (r, w))
