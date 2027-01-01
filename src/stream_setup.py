@@ -31,7 +31,7 @@ from xml.sax.saxutils import escape
 log = logging.getLogger("winlink")
 NO_WINDOW = 0x08000000
 
-RULE = "WinLink screen"
+RULE, OWN_RULE = "WinLink screen", "WinLink"
 FROM = "localsubnet,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,100.64.0.0/10"          # (the last one is Tailscale's)
 DEVICE = r"Root\MttVDD"                          # what MttVDD.inf is for
 MADE_BY = "MTT"                                  # the manufacturer in its monitor's data
@@ -41,6 +41,7 @@ TASK_ON, TASK_OFF = r"WinLink\Screen on", r"WinLink\Screen off"
 DISPLAY_CLASS = uuid.UUID("4d36e968-e325-11ce-bfc1-08002be10318")
 FIREWALL, SCREEN, PADS, SOUND = 1, 2, 4, 8       # the elevated part's exit code: what didn't work
 SPEAKERS = "Steam Streaming Speakers"
+ITSELF = sys.executable if getattr(sys, "frozen", False) else None             # WinLink.exe: whoever wants to open a screen asks it first
 
 
 def folder():
@@ -83,7 +84,8 @@ def _keys(path):
 
 
 def firewall_open(program):
-    """Is there a rule that lets `program` be reached, and none against it (or no firewall)?"""
+    """Is there a rule that lets `program` be reached, and none against it (or no firewall)? One for private networks only doesn't count:
+    to Windows most home networks are public ones."""
     if all(_value(rf"{FIREWALL_KEY}\{p}Profile", "EnableFirewall") == 0 for p in ("Domain", "Standard", "Public")):
         return True
     good = False
@@ -93,7 +95,8 @@ def firewall_open(program):
             continue
         if parts.get("Action") == "Block":
             return False
-        good = True
+        where = re.findall(r"\bProfile=(\w+)", str(rule))
+        good = good or not where or "Public" in where
     return good
 
 
@@ -144,7 +147,7 @@ def steams_speakers():
 
 def state(program):
     """{"firewall", "screen", "pads", "sound"}: True where nothing is left to do."""
-    return {"firewall": firewall_open(program), "screen": has_screen(), "pads": has_pads(), "sound": steams_speakers() is None}
+    return {"firewall": firewall_open(program) and (ITSELF is None or firewall_open(ITSELF)), "screen": has_screen(), "pads": has_pads(), "sound": steams_speakers() is None}
 
 
 # ================================================================ the extra screen, on and off
@@ -693,6 +696,15 @@ def main(what, sid):
                 say(f"firewall: {code} {said}")
                 if code:
                     raise OSError(said)
+            # WinLink itself. What the person has allowed it before stays; taken away is only what was added here
+            if ITSELF and (what != "install" or not firewall_open(ITSELF)):
+                say(f"WinLink's own: {_run('netsh', 'advfirewall', 'firewall', 'delete', 'rule', 'name=' + ('all' if what == 'install' else OWN_RULE), 'dir=in', 'program=' + ITSELF)}")
+                if what == "install":
+                    code, said = _run("netsh", "advfirewall", "firewall", "add", "rule", f"name={OWN_RULE}", "dir=in", "action=allow", "program=" + ITSELF, "enable=yes",
+                                      "profile=any", "remoteip=" + FROM, "description=Lets your own computers and phones reach WinLink on this PC.")
+                    say(f"WinLink's own: {code} {said}")
+                    if code:
+                        raise OSError(said)
 
         def pads():
             import gamepad

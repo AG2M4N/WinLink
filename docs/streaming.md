@@ -67,7 +67,7 @@ critical; fixed in Sunshine 2026.516). When there's a release without that hole,
 ## Windows: the extra screen
 
 A PC can only send what its own monitor shows. So "Set up" on the Screens page (`stream_setup.py`) does once, after one question of
-Windows' own, what needs an administrator: a firewall rule for Sunshine (from local networks and Tailscale only), the Virtual Display
+Windows' own, what needs an administrator: firewall rules for Sunshine and for WinLink itself (from local networks and Tailscale only), the Virtual Display
 Driver, ViGEmBus for controllers, and Steam's silent speakers where Steam is. "Undo" and the uninstaller take it away again.
 
 - The driver's screen is a device that's **switched off**. Two scheduled tasks switch it on and off without an administrator. All they
