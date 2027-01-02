@@ -47,7 +47,7 @@ SPEAKERS = "Steam Streaming Speakers"
 SPEAKER, MEDIA_CLASS = r"SW\{0BCFFA5C-E754-48CF-A783-A64C0DC0BB2C}", uuid.UUID("4d36e96c-e325-11ce-bfc1-08002be10318")      # what SynchronousAudioRouter.inf is for
 SPEAKER_ID, SPEAKER_NOTE = "winlink-silent", "{f4b15b6f-8c3f-48b6-a115-42fde19ef05b},0"                                       # the speaker that helper/speaker_windows.go makes with it, and where the driver notes that
 OURS = "speaker"                                 # a file in folder(): that driver is there because WinLink has added it
-REVISION = "2"                                   # of what _install_screen() does: with another one there, the set-up is offered again
+REVISION = "3"                                   # of what _install_screen() does: with another one there, the set-up is offered again
 ITSELF = sys.executable if getattr(sys, "frozen", False) else None             # WinLink.exe: whoever wants to open a screen asks it first
 
 
@@ -378,13 +378,25 @@ def is_on():
     return bool(_held)
 
 
+def _hold(path, wait=8):
+    """Opens that file, which says "somebody needs the extra screen". The task has it while it's switching the last one off: then a little later."""
+    end = time.monotonic() + wait
+    while True:
+        try:
+            return open(path, "w")  # noqa: SIM115
+        except PermissionError:
+            if time.monotonic() > end:
+                raise
+            time.sleep(0.05)
+
+
 def screen_on(sizes, rates, wait=15):
     """Adds the extra screen, able to show those. True once Windows has it."""
     write_settings(sizes, rates)
     if any(m["extra"] for m in monitors()):      # (still on from before, with what it could show then)
         screen_off()
     if not _held:
-        _held.append(open(os.path.join(folder(), "in-use"), "w"))  # noqa: SIM115  (open until it goes off)
+        _held.append(_hold(os.path.join(folder(), "in-use")))                 # (open until it goes off)
     code, said = _run("schtasks", "/run", "/tn", TASK_ON)
     if code:
         log.warning("screen: the extra screen's task doesn't start: %s", said)
@@ -699,10 +711,11 @@ TASK = """<?xml version="1.0" encoding="UTF-16"?>
 </Task>"""
 RUN = "<Exec><Command>{}</Command><Arguments>{}</Arguments></Exec>"
 # After switching it on: waits until nobody holds that file open any more, then switches it off. (It only looks at the file: what's in
-# that folder belongs to the person, and this runs as Windows itself.)
+# that folder belongs to the person, and this runs as Windows itself.) Meanwhile it holds the file itself: whoever wants the screen again
+# in just that moment waits for it (_hold), or the new one would be switched off with the old one.
 # First: the first time after Windows has started, pnputil says that the device isn't connected. PowerShell's own way works then too.
-LIFE = ("if ((Get-PnpDevice -InstanceId '{device}').Status -ne 'OK') {{ Enable-PnpDevice -InstanceId '{device}' -Confirm:$false }}; while ($true) {{ try {{ [IO.File]::Open('{file}', 'Open', 'Read', 'None').Close(); break }} "
-        "catch {{ if (-not (Test-Path -LiteralPath '{file}')) {{ break }}; Start-Sleep -Milliseconds 800 }} }}; & '{pnputil}' /disable-device '{device}'")
+LIFE = ("if ((Get-PnpDevice -InstanceId '{device}').Status -ne 'OK') {{ Enable-PnpDevice -InstanceId '{device}' -Confirm:$false }}; while ($true) {{ try {{ $f = [IO.File]::Open('{file}', 'Open', 'Read', 'None'); break }} "
+        "catch {{ if (-not (Test-Path -LiteralPath '{file}')) {{ break }}; Start-Sleep -Milliseconds 800 }} }}; & '{pnputil}' /disable-device '{device}'; if ($f) {{ $f.Close() }}")
 
 
 class _DevInfo(ctypes.Structure):                # SP_DEVINFO_DATA

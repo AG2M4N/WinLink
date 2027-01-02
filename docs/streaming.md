@@ -88,6 +88,8 @@ Driver, ViGEmBus for controllers, and a silent speaker. "Undo" and the uninstall
   whoever wants to look. If Sunshine can't use the extra screen, this PC's own is sent.
 - **The own monitor always comes back:** when the screen is closed, with Ctrl+Alt+Shift+Q on the PC itself, by itself within a second or
   two if WinLink crashes (the task waits for that), and at every start of Windows.
+- **Closed and opened again in the same moment:** the task that switches the screen off holds the file `in-use` while it does, and WinLink takes that
+  file before it switches one on. So the last one's end can't take the next one with it.
 
 ## Sound
 
