@@ -44,8 +44,9 @@ def screen():
         m = re.search(r"<\?xml.*</hierarchy>", xml, re.S)
         if m:
             there = [On(n) for n in ET.fromstring(m.group()).iter("node")]
-            if any("isn't responding" in n.text for n in there):             # (a slow machine, and the phone's own launcher: out of the way with it)
-                tap(next((n for n in there if n.text in ("Wait", "Close app")), None)); time.sleep(1.5); continue
+            slow = next((n.text for n in there if "isn't responding" in n.text), None)
+            if slow:                            # (a slow machine. The phone's own launcher: out of the way with it; WinLink itself: give it time)
+                tap(next((n for n in there if n.text == ("Wait" if "WinLink" in slow else "Close app")), None)); time.sleep(1.5); continue
             return there
         time.sleep(0.6)
     return []

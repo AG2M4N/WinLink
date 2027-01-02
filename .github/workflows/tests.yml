@@ -54,6 +54,10 @@ jobs:
         run: |
           Set-NetFirewallProfile -All -NotifyOnListen False
           Stop-Process -Name WWAHost -Force -ErrorAction SilentlyContinue
+          # GitHub's Windows 11 often updates its Linux just now, in a window in front of everything that comes back when it's closed.
+          # On this machine it doesn't start any more (Windows starts "systray" instead, which ends at once)
+          New-Item 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\wsl.exe' -Force | New-ItemProperty -Name Debugger -Value 'systray.exe' -Force | Out-Null
+          Stop-Process -Name wsl -Force -ErrorAction SilentlyContinue
           Start-Sleep 4
           Get-Process | Where-Object MainWindowTitle | Format-Table ProcessName, MainWindowTitle
       - run: python mobile/tests/harness/win_controllers.py "$env:RUNNER_TEMP\window" ${{ matrix.args }}
