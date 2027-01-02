@@ -40,7 +40,7 @@ began = time.time(); speaker = setup.Speaker(); check("it's there when somebody 
 com = setup._Com(); com.choose(setup.silent_speaker(), 1); check("the default speaker can be read and chosen", com.defaults().get((0, 1), "").lower() == setup.silent_speaker().lower(), com.defaults())
 def through(what):                              # a tone through it, recorded on its way out
     t = sound.play(OUT, 8); time.sleep(1); said = sound.record(tape, 5); t.join(20); w = sound.whole(tape) if os.path.exists(tape) else {"seconds": 0, "jumps": None}; print(f"      {what}: {w}, {said}", flush=True); return w
-w = through("quiet"); check("what's played into it is whole", w["seconds"] > 4 and w["jumps"] == 0, w)
+sound.record(tape, .1); w = through("quiet"); check("what's played into it is whole", w["seconds"] > 4 and w["jumps"] == 0, w)
 busy = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(os.cpu_count())]; w = through("with a processor that has no time"); [b.kill() for b in busy]; check("also while something else takes the whole processor", w["seconds"] > 4 and w["jumps"] is not None and w["jumps"] <= 3, w)
 speaker.proc.kill(); began = time.time(); check("its helper ends hard: it's gone, and nothing stays behind", until(lambda: not there(), 15), f"{time.time() - began:.1f} s, {there()}")
 again = time.time(); check("doing it twice changes nothing", setup.main("install", setup.my_sid()) == 0 and setup.device() == r"ROOT\DISPLAY\0000", f"{setup.device()}, {time.time() - again:.1f} s"); until(lambda: not extra(), 10)
