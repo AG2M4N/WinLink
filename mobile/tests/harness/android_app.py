@@ -217,7 +217,9 @@ if os.environ.get("WINLINK_STREAM"):
     front = lambda: "com.limelight.Game" in sh("dumpsys activity activities | grep -E 'ResumedActivity'")
     def colours():
         picture("13-screen"); im = Image.open(os.path.join(OUT, "13-screen.png")).convert("RGB"); w, h = im.size
-        near = lambda x, y, want: all(abs(p - q) < 70 for p, q in zip(im.getpixel((int(w * x), int(h * y))), want)); return near(.3, .2, (220, 30, 30)) and near(.7, .2, (30, 190, 60)) and near(.3, .8, (40, 60, 220)) and near(.7, .8, (240, 220, 40))
+        near = lambda x, y, want: all(abs(p - q) < 70 for p, q in zip(im.getpixel((int(w * x), int(h * y))), want)); good = near(.3, .2, (220, 30, 30)) and near(.7, .2, (30, 190, 60)) and near(.3, .8, (40, 60, 220)) and near(.7, .8, (240, 220, 40))
+        if not good: tap(find("Got it"))        # (Android explains full screen the first time, right across the picture)
+        return good
     tab("devices"); time.sleep(0.9); check("no Screen button while nobody shares one", not find("Screen")); print(pc("screen", "share", "on", timeout=100).strip(), flush=True)
     there = wait("Screen", 15); check("the computer's card offers its screen", there)
     with Film("screen"):
