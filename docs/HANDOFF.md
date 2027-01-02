@@ -187,6 +187,7 @@ inside, how new versions of Sunshine and Moonlight come in, the extra screen on 
   `stream_setup.py` is Windows' one-time set-up, `stream_child.py` runs programs that end with WinLink.
 - Phone: `mobile/src/core/screen.ts`, `mobile/modules/winlink-moonlight` (Moonlight's own source is fetched, not in this repository).
 - From anywhere: `helper/screen.go`.
+- `stream_air.py`: a Mac's Wi-Fi without pauses while a screen is open.
 - A program started on Linux ends when the *thread* that started it does (`PR_SET_PDEATHSIG`), so they're all started by one thread that stays.
 - Names in `index.html`'s script must not be ones that pywebview uses in the page (`keys`, for example): the whole window stops working then.
 
@@ -235,8 +236,10 @@ inside, how new versions of Sunshine and Moonlight come in, the extra screen on 
 
 ## 4. Not verified, and open questions
 
-- Screens: GitHub's machines have no real graphics chips, controllers, loudspeakers or Wi-Fi. How fast it is on real ones, sound from PCs
-  whose only sound is in the monitor, and controllers over a stream have to be tried at home.
+- Screens: GitHub's machines have no real graphics chips, controllers, loudspeakers or Wi-Fi, don't restart, and have no laptop's second
+  screen. Before a release about screens, try it on real devices. Done on 2027-01-02: HP (RTX 5060 Ti) → MSI laptop by cable at 2560 × 1440,
+  165 Hz; MSI (RTX 3060) ↔ MacBook Air by Wi-Fi at 60 Hz; MacBook Air → Galaxy S23 with touch, typing and sound. Not tried yet: controllers
+  through a screen, games in full screen, HDR, and real Linux PCs.
 - The real UAC prompt for *Work over admin windows*. The helper was tested end to end with a stand-in
   program.
 - The Linux trackpad on a real Wayland desktop. CI proves the kernel gets the right events.

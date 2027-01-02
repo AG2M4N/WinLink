@@ -61,8 +61,10 @@ critical; fixed in Sunshine 2026.516). When there's a release without that hole,
 - **From anywhere:** the two programs can't see the Tailscale that lives inside WinLink. Its helper (`helper/screen.go`) carries what they
   send each other, TCP and UDP, for as long as the screen is open, and only between those two devices.
 - **Games** come from Steam and the Epic Games launcher (`stream_games.py`), and are opened the way Sunshine's documentation says.
+- **On a Mac Sunshine doesn't announce itself** (`DNSSD_UDS_PATH` in `stream_host.py`): macOS would ask the person whether it may look for
+  devices on the network, and WinLink tells the other side itself.
 - **Out of the way:** while a screen is open, WinLink doesn't share that computer's keyboard and mouse (`kvm.Sharing.pause`), doesn't play
-  its sound a second time, doesn't update itself, and doesn't let the computer sleep.
+  its sound a second time, doesn't update itself, and doesn't let the computer sleep. Opening a screen never waits for that.
 
 ## Windows: the extra screen
 
@@ -76,6 +78,13 @@ Driver, ViGEmBus for controllers, and Steam's silent speakers where Steam is. "U
   dark meanwhile. If the PC's only sound is in that monitor, the monitor stays on beside it: then the windows come over, and the two
   screens only touch at a corner so that the pointer doesn't slip away.
 - Text on it is as large as the one who looks is used to (`stream_setup.scale`).
+- **A laptop** shows the same picture on a new monitor at first ("Duplicate"), as one display with two monitors. Sunshine can't find the extra
+  one then, so `arrange()` separates them first (`twin` in `monitors()`).
+- **After a restart of Windows** `pnputil` says once that the device isn't connected. The task's second step uses PowerShell's
+  `Enable-PnpDevice` then.
+- When something about the set-up changes, count `REVISION` up: PCs with the older one are offered "Set up" again.
+- **While Windows asks for administrator rights, or is locked, no program may see the screen.** WinLink waits with trying itself out, and tells
+  whoever wants to look. If Sunshine can't use the extra screen, this PC's own is sent.
 - **The own monitor always comes back:** when the screen is closed, with Ctrl+Alt+Shift+Q on the PC itself, by itself within a second or
   two if WinLink crashes (the task waits for that), and at every start of Windows.
 
