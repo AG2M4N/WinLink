@@ -168,6 +168,9 @@ class Sunshine:
                 os.remove(self._path("sunshine.log"))
             except OSError:
                 pass
+            if IS_WIN:
+                import stream_setup
+                stream_setup.sound_before(self._path("sound.json"))
             door, began = _Door(), time.monotonic()
             with open(self._path("output.log"), "wb") as out:
                 self.child = stream_child.Child([self.program, self._path("sunshine.conf")], self._home(), self._path("running"), output=out,
@@ -200,13 +203,20 @@ class Sunshine:
     def tidy(self):
         """One that an earlier WinLink left behind when it crashed."""
         stream_child.clear(self._path("running"), self.program)
+        self._sound_back()
 
     def stop(self):
         with self.lock:
             child, self.child = self.child, None
         if child is not None:
             child.stop()
+            self._sound_back()
             log.info("screen: Sunshine stopped")
+
+    def _sound_back(self):
+        if IS_WIN:
+            import stream_setup
+            stream_setup.sound_back(self._path("sound.json"))
 
     def info(self):
         return Server("127.0.0.1", self.port, timeout=3).info()

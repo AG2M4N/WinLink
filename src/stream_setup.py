@@ -161,6 +161,88 @@ def silent_speaker():
     return next(("{0.0.0.00000000}." + one for one, maker, name, _ in found if CABLE in maker and name == CABLE_END), None)
 
 
+class _Com:
+    """The two things of Windows' sound that can't be read in the registry: which device plays by default, and choosing that. (Windows has
+    no official way to choose; this is the one its own Settings take, and Sunshine too.)"""
+    def __init__(self):
+        self.ole = o = ctypes.OleDLL("ole32")
+        try:
+            o.CoInitializeEx(None, 0)
+        except OSError:                          # (it's been done, in the other way: just as good)
+            pass
+        self.devices, self.policy = self._new("BCDE0395-E52F-467C-8E3D-C4579291692E", "A95664D2-9614-4F35-A746-DE8DB63617E6"), \
+            self._new("870AF99C-171D-4F9E-AF0D-E63DF40C2BC9", "F8679F50-850A-41CF-9C72-430F290290C8")
+
+    def _new(self, what, face):
+        guid, out = [(ctypes.c_ubyte * 16)(*uuid.UUID(x).bytes_le) for x in (what, face)], ctypes.c_void_p()
+        self.ole.CoCreateInstance(guid[0], None, 23, guid[1], ctypes.byref(out))
+        return out
+
+    @staticmethod
+    def _call(thing, n, *args):
+        kinds = [ctypes.c_wchar_p if isinstance(a, str) else ctypes.c_int if isinstance(a, int) else ctypes.c_void_p for a in args]
+        table = ctypes.cast(thing, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+        ctypes.WINFUNCTYPE(ctypes.HRESULT, ctypes.c_void_p, *kinds)(table[n])(thing, *args)
+
+    def defaults(self):
+        """{(0 plays | 1 records, 0 sounds | 1 music | 2 talking): the device's number}"""
+        out = {}
+        for flow in (0, 1):
+            for role in (0, 1, 2):
+                dev, text = ctypes.c_void_p(), ctypes.c_void_p()
+                try:
+                    self._call(self.devices, 4, flow, role, ctypes.byref(dev))                      # GetDefaultAudioEndpoint
+                    self._call(dev, 5, ctypes.byref(text))                                           # GetId
+                    out[flow, role] = ctypes.wstring_at(text.value)
+                except OSError:                  # (there's none)
+                    continue
+        return out
+
+    def choose(self, number, role):
+        self._call(self.policy, 13, number, role)                                                    # SetDefaultEndpoint
+
+    def show(self, number, yes):
+        self._call(self.policy, 14, number, int(yes))                                                # SetEndpointVisibility
+
+
+def sound_before(path):
+    """Before Sunshine starts. While somebody looks it makes the silent speaker this PC's default, and puts the old one back at the end. If it
+    doesn't get to that (it hangs, or WinLink crashes and it ends with it), the PC would stay silent: so the old one is noted here."""
+    try:
+        quiet, now = _quiet(), {str(role): number for (flow, role), number in _Com().defaults().items() if flow == 0}
+        if now and not any(_short(n) in quiet for n in now.values()):
+            with open(path, "w", encoding="ascii") as f:
+                json.dump(now, f)
+    except OSError as e:
+        log.info("screen: which speaker is the default: %s", e)
+
+
+def sound_back(path):
+    """After Sunshine has ended, or an earlier WinLink: is the silent speaker still the default? Then the one from before comes back."""
+    try:
+        with open(path, encoding="ascii") as f:
+            before = json.load(f)
+        os.remove(path)
+        com, quiet, here = _Com(), _quiet(), {one.lower() for one, *_ in _sounds()}
+        for (flow, role), number in com.defaults().items():
+            old = before.get(str(role))
+            if flow == 0 and _short(number) in quiet and isinstance(old, str) and _short(old) in here:
+                com.choose(old, role)
+                log.info("screen: this PC's own speaker is back (%s)", role)
+    except (OSError, ValueError, AttributeError) as e:
+        if not isinstance(e, FileNotFoundError):
+            log.info("screen: putting this PC's own speaker back: %s", e)
+
+
+def _short(number):
+    """{0.0.0.00000000}.{1ed2eb2f-...} -> {1ed2eb2f-...}, as the registry has it"""
+    return number[-38:].lower()
+
+
+def _quiet():
+    return {one.lower() for one, maker, *_ in _sounds() if SPEAKERS in maker or CABLE in maker}
+
+
 def _steams():
     """Steam's driver for its speakers, if Steam is here."""
     path = os.path.join(os.environ.get("COMMONPROGRAMFILES(X86)", r"C:\Program Files (x86)\Common Files"), "Steam", "drivers", "Windows10", "x64", "SteamStreamingSpeakers.inf")
@@ -699,50 +781,6 @@ def _remove_screen(say):
         say(f"its settings: {e}")
 
 
-class _Com:
-    """The two things of Windows' sound that can't be read in the registry: which device plays by default, and choosing that. (Windows has
-    no official way to choose; this is the one its own Settings take, and Sunshine too.)"""
-    def __init__(self):
-        self.ole = o = ctypes.OleDLL("ole32")
-        try:
-            o.CoInitializeEx(None, 0)
-        except OSError:                          # (it's been done, in the other way: just as good)
-            pass
-        self.devices, self.policy = self._new("BCDE0395-E52F-467C-8E3D-C4579291692E", "A95664D2-9614-4F35-A746-DE8DB63617E6"), \
-            self._new("870AF99C-171D-4F9E-AF0D-E63DF40C2BC9", "F8679F50-850A-41CF-9C72-430F290290C8")
-
-    def _new(self, what, face):
-        guid, out = [(ctypes.c_ubyte * 16)(*uuid.UUID(x).bytes_le) for x in (what, face)], ctypes.c_void_p()
-        self.ole.CoCreateInstance(guid[0], None, 23, guid[1], ctypes.byref(out))
-        return out
-
-    @staticmethod
-    def _call(thing, n, *args):
-        kinds = [ctypes.c_wchar_p if isinstance(a, str) else ctypes.c_int if isinstance(a, int) else ctypes.c_void_p for a in args]
-        table = ctypes.cast(thing, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
-        ctypes.WINFUNCTYPE(ctypes.HRESULT, ctypes.c_void_p, *kinds)(table[n])(thing, *args)
-
-    def defaults(self):
-        """{(0 plays | 1 records, 0 sounds | 1 music | 2 talking): the device's number}"""
-        out = {}
-        for flow in (0, 1):
-            for role in (0, 1, 2):
-                dev, text = ctypes.c_void_p(), ctypes.c_void_p()
-                try:
-                    self._call(self.devices, 4, flow, role, ctypes.byref(dev))                      # GetDefaultAudioEndpoint
-                    self._call(dev, 5, ctypes.byref(text))                                           # GetId
-                    out[flow, role] = ctypes.wstring_at(text.value)
-                except OSError:                  # (there's none)
-                    continue
-        return out
-
-    def choose(self, number, role):
-        self._call(self.policy, 13, number, role)                                                    # SetDefaultEndpoint
-
-    def hide(self, number):
-        self._call(self.policy, 14, number, 0)                                                       # SetEndpointVisibility
-
-
 def _install_cable(program, say):
     """VB-CABLE, by its own set-up. Only the end that plays is of use here, so the other ones (a microphone that hears it, and sixteen
     channels) are switched off, and what played and recorded by default still does."""
@@ -761,7 +799,7 @@ def _install_cable(program, say):
     for flow, kind in (("0.0.0", "Render"), ("0.0.1", "Capture")):
         for one, maker, name, _ in list(_sounds(kind)):
             if CABLE in maker and name != CABLE_END:
-                com.hide(f"{{{flow}.00000000}}.{one}")
+                com.show(f"{{{flow}.00000000}}.{one}", False)
     now = com.defaults()
     for (flow, role), number in before.items():
         if now.get((flow, role)) != number:
