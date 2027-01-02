@@ -25,7 +25,8 @@ export interface AppSettings extends Settings {
   soundTarget: string | null;
   received: ReceivedFile[];
   screens: KnownScreens;       // computers whose screen this phone has opened
-  screenTouch: "pad" | "direct";       // there, a finger moves the pointer like on a trackpad, or touches the spot itself
+  screenTouch: "pad" | "direct" | "none";        // there, a finger moves the pointer like on a trackpad, touches the spot itself, or does nothing
+  screenPads: boolean;         // controllers connected to this phone play there
 }
 
 export interface ReceivedFile {
@@ -61,7 +62,8 @@ export async function loadSettings(fresh = false): Promise<AppSettings> {
     backgroundHinted: data.backgroundHinted === true,
     received: Array.isArray(data.received) ? data.received.slice(0, 200) : [],
     screens: data.screens && typeof data.screens === "object" ? data.screens : {},
-    screenTouch: data.screenTouch === "direct" ? "direct" : "pad",
+    screenTouch: data.screenTouch === "direct" || data.screenTouch === "none" ? data.screenTouch : "pad",
+    screenPads: data.screenPads !== false,
   };
   await saveSettingsNow(s);
   return s;

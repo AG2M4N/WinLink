@@ -6,6 +6,7 @@
 - It's **off until you switch it on**: on the computer whose screen you want elsewhere, **Screens → Share this computer's screen**. Only devices you've paired can open it, always encrypted, and it says who's looking.
 - **Windows** has one more step there, **Set up**, and asks you once. It lets your devices through Windows' firewall and gives the PC an extra screen in the other computer's size and speed, so you get a sharp picture whatever monitor it has. Its own monitor is dark meanwhile; **Ctrl+Alt+Shift+Q** brings it back.
 - **Sound** comes along, and the computer itself stays quiet meanwhile. That also works for a PC without speakers: **Set up** gives it a silent one, which is only there while somebody looks.
+- **You choose who's in control:** the keyboard, mouse and controllers in front of you, or only the other computer's own. And each computer can say that others may only watch.
 - **A Mac** asks for *Screen & System Audio Recording* the first time. On Wi‑Fi it may also offer **Set up**: its Wi‑Fi pauses twice a second to look for AirDrop devices, and WinLink can stop that while a screen is open.
 - Works at home and, with *Connect from anywhere*, from other networks.
 - To leave: **Ctrl+Alt+Shift+Q** (on a Mac Control-Option-Shift-Q). On the phone, swipe back twice.

@@ -356,6 +356,8 @@ Nothing else to install, no codes to type, and nothing to adjust:
   picture. Meanwhile its own monitor is dark (unless its sound comes from there). The same keys on the PC itself bring it back.
 - **Sound, keyboard, mouse and controllers** go along. The computer itself stays quiet meanwhile, and **Set up** gives a PC without
   speakers a silent one, so that there's sound too. Games come from Steam and the Epic Games launcher.
+- **You choose who's in control:** the keyboard and mouse in front of you, or only the other computer's own, for example when it stands
+  next to you. The same for controllers. And each computer can say that others may only watch.
 - **Private:** off until you switch it on, only for devices you've paired, always encrypted. The computer says who's looking, and
   **Stop** ends it.
 - **A cable is best.** On Wi‑Fi, 5 GHz works well.

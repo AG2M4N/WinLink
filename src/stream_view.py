@@ -53,16 +53,18 @@ class Moonlight:
         return self._options
 
     def command(self, address, app, picture):
-        """picture: {"w", "h", "hz", "kbit"} and, if wanted, "codec", "sharp", "window", "office"."""
+        """picture: {"w", "h", "hz", "kbit"} and, if wanted, "codec", "sharp", "window", "office", "watch" (the keyboard and mouse here stay
+        with this computer)."""
+        watch = picture.get("watch")
         want = [("resolution", f"{picture['w']}x{picture['h']}"), ("fps", str(picture["hz"])), ("bitrate", str(picture["kbit"])),
                 ("video-codec", {"hevc": "HEVC", "h264": "H.264", "av1": "AV1"}.get(picture.get("codec"), "auto")),
                 ("yuv444" if picture.get("sharp") else "no-yuv444", None),
-                ("absolute-mouse" if picture.get("office") else "no-absolute-mouse", None),
-                ("capture-system-keys", "never" if picture.get("window") else "fullscreen"),
+                ("absolute-mouse" if picture.get("office") or watch else "no-absolute-mouse", None),
+                ("capture-system-keys", "never" if picture.get("window") or watch else "fullscreen"),
                 ("game-optimization", None), ("no-audio-on-host", None), ("quit-after", None), ("keep-awake", None),
                 ("no-mute-on-focus-loss", None)]
-        if picture.get("window"):
-            want.append(("display-mode", "windowed"))
+        if picture.get("window") or watch:
+            want.append(("display-mode", "windowed" if picture.get("window") else "borderless"))
         if picture.get("far"):                   # what fits into one packet of Tailscale's
             want.append(("packet-size", "1024"))
         out = [self.program, "stream", address, app]

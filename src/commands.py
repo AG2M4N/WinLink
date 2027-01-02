@@ -207,7 +207,8 @@ def sound(app, args):
 
 # ---------------------------------------------------------------- screens
 def screen(app, args):
-    s, usage = app.screens, "screen share on|off | screen open <device> [<game>] | screen close | screen stop"
+    s, usage = app.screens, ("screen share on|off | screen control on|off | screen open <device> [<game>] | screen close | screen stop | "
+                             "screen keyboard|controllers here|there")
     what, rest = (args[0] if args else "status"), args[1:]
     if what == "share" and rest[:1] in (["on"], ["off"]):
         if s.host is None:
@@ -223,6 +224,13 @@ def screen(app, args):
         chip = s.settings["screen_chip"]
         return True, ("Your paired devices can open this screen now" + (f" ({chip['card'] or chip['name']})." if chip else ".") if on
                       else "This screen isn't shared any more.")
+    if what == "control" and rest[:1] in (["on"], ["off"]):
+        s.set_control(rest[0] == "on")
+        return True, "Others may control this computer too." if rest[0] == "on" else "Others can only watch this screen."
+    if what in ("keyboard", "controllers") and rest[:1] in (["here"], ["there"]):
+        s.use("keys" if what == "keyboard" else "pads", rest[0] == "here")
+        mine = {"keyboard": "keyboard and mouse", "controllers": "controllers"}[what]
+        return True, f"From the next screen on, this computer's {mine} control it." if rest[0] == "here" else f"From the next screen on, only its own {mine} control it."
     if what == "open":
         _need(rest, 1, usage)
         peer = find(app, rest[0], connected=True)
@@ -247,6 +255,8 @@ def screen(app, args):
             out.append(f"But nobody can see it yet: {s.missing()}.")
         if v:
             out.append(f"{v['name']} is looking at it ({v['picture'] or 'opening it'}).")
+        if st["share"]["on"] and not st["share"]["control"]:
+            out.append("Others can only watch it.")
         out += [f"{c['name']} shares its screen" + (f" and {len(c['games'])} games" if c.get("games") else "") + "." for c in st["computers"] if c["shares"]]
         return True, "\n".join(out)
     raise LookupError("usage: winlink " + usage)

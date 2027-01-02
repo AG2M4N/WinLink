@@ -26,6 +26,10 @@ export interface Player {
   close(): void;
 }
 
+/** What of this phone controls the computer while its screen is open: direct, a finger touches the spot itself; keys, fingers and a keyboard at
+ *  all; pads, controllers. Its own keyboard, mouse and controllers always do. */
+export interface Hands { direct: boolean; keys: boolean; pads: boolean }
+
 export type ScreenStage = "busy" | "open" | "closed" | "failed";
 /** Computers this phone may open: by their sending program's number. */
 export type KnownScreens = Record<string, { cert: string; device: string }>;
@@ -44,7 +48,7 @@ export class ScreenView {
   private beat: ReturnType<typeof setInterval> | null = null;
   private tunnel: { close(): void } | null = null;
 
-  constructor(private node: Node, readonly peer: Peer, readonly app: string, private direct: boolean, private player: Player,
+  constructor(private node: Node, readonly peer: Peer, readonly app: string, private hands: Hands, private player: Player,
     private known: KnownScreens, private remember: () => void, private changed: () => void, private digits: () => string) {
     void this.run();
   }
@@ -91,10 +95,11 @@ export class ScreenView {
       const mine = this.player.display();
       const ts = conn.route === "tailscale" && this.node.tailnet?.up ? this.node.tailnet : null;      // the built-in one
       await conn.sendJson({ want: "open", app: this.app, screen: mine, mode: "auto", link: { mbit: null, stalls: 0, wifi: true }, tunes: {},
+        input: { keys: this.hands.keys, pads: this.hands.pads },
         ...(ts ? { ts: ts.ip ?? null } : {}) });
       const there = await this.answer(conn, "ok");
       const port = Number(there.port), id = String(there.id), p = there.picture ?? {};
-      this.note = typeof there.note === "string" ? there.note.slice(0, 200) : "";
+      this.note = typeof there.note === "string" ? there.note.slice(0, 200) : this.hands.keys && there.input?.keys === false ? `${name} only lets others watch.` : "";
       const [w, h, hz, kbit] = [p.w, p.h, p.hz, p.kbit].map(Number);
       if (![port, w, h, hz, kbit].every((n) => Number.isInteger(n) && n > 0)) throw new Said("that didn't make sense. Update WinLink on both");
       if (ts?.screenView) this.tunnel = await ts.screenView(conn.addr, port);           // (Moonlight can't see it: its helper carries what the two send each other)
@@ -114,7 +119,7 @@ export class ScreenView {
       if (this.stopped) throw new Error("stopped");
       this.picture = `${w} × ${h}, ${hz} Hz`;
       this.say("busy", "Opening…");
-      await this.player.open({ host, port, cert, id, name, app: String(there.app || "Desktop") }, { w, h, hz, kbit, direct: this.direct, buttons: false });
+      await this.player.open({ host, port, cert, id, name, app: String(there.app || "Desktop") }, { w, h, hz, kbit, direct: this.hands.direct, buttons: false });
       this.say("open");
       conn.setTimeout(GONE);
       this.beat = setInterval(() => void conn.sendJson({ still: 1 }).catch(() => undefined), STILL);

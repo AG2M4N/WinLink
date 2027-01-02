@@ -7,9 +7,11 @@ Two paired WinLinks talk about it over a connection of its own (kind "screen"), 
   {"want": "open", "app": "Desktop",
    "screen": {"w", "h", "hz", "scale"}, "mode",
    "link": {"mbit", "stalls", "wifi"}, "tunes",
+   "input": {"keys", "pads"},
    "ts": its address on the tailnet}
                                                     {"wait": "..."}                       (what takes a moment)
                                                     {"ok": true, "port", "id", "addresses", "app", "picture", "kind",
+                                                     "input": what of it is used,
                                                      "note": what the person should know, like "no speakers"}
   {"pair": "4821"}        (the first time)          {"paired": true}
   {"go": true}            (Moonlight starts)        {"ready": true}
@@ -130,7 +132,9 @@ class Screens:
                     log.exception("screen: getting out of its way")
         threading.Thread(target=one_by_one, daemon=True, name="screen out of the way").start()
         self.busy = lambda peer, on: todo.put((peer, on))
-        for key, value in (("share_screen", False), ("screen_mode", "auto"), ("screen_chip", None), ("screen_extra", None), ("mac_asked_afresh", False)):
+        for key, value in (("share_screen", False), ("screen_mode", "auto"), ("screen_chip", None), ("screen_extra", None), ("mac_asked_afresh", False),
+                           ("screen_control", True),                # others may also control this computer, not only see it
+                           ("screen_keys", True), ("screen_pads", True)):       # another one's screen: this keyboard and mouse, these controllers
             settings.data.setdefault(key, value)
         send, show, self.cant = program("sunshine"), program("moonlight"), ""
         if IS_MAC and send and (need := here.mac_needs(send)) > tuple(int(x) for x in platform.mac_ver()[0].split(".")[:2]):
@@ -386,6 +390,8 @@ class Screens:
             self.rest.cancel()
             self.rest = None
         self._no_extra()                         # (the last one's, if the same device comes again right away)
+        if want:
+            self.host.let_control(**want["input"])
         if IS_WIN and want:
             self._mind_speaker(True)
         return self.host.start(self.node.name, self.games(), **(self._extra_for(want) if IS_WIN and want else {}))
@@ -473,7 +479,7 @@ class Screens:
                     log.warning("screen: over Tailscale: %s", e)
                     raise StreamError(f"Tailscale on {self.node.name} doesn't let the picture through at the moment") from None
             chan.send_json({"ok": True, "port": self.host.port, "id": info["id"], "name": self.node.name, "addresses": _own_addresses(here_ip),
-                            "app": app if app in {g["name"] for g in self.games()} else "Desktop", "picture": picture, "kind": want["link"]["kind"],
+                            "app": app if app in {g["name"] for g in self.games()} else "Desktop", "picture": picture, "kind": want["link"]["kind"], "input": want["input"],
                             **({"note": note} if (note := self._no_sound()) else {})})
             self.on_change()
             chan.settimeout(45)                  # (it starts a program that it may never have started before)
@@ -492,7 +498,7 @@ class Screens:
                     chan.send_json({"paired": good})
                     log.info("screen: %s %s", peer.name, "may look from now on" if good else "couldn't be let in")
                 elif "go" in msg:
-                    mine["picture"] = stream_pick.words(picture)
+                    mine["picture"], mine["input"] = stream_pick.words(picture), want["input"]
                     chan.send_json({"ready": True})
                     chan.settimeout(GONE)
                     opened = True
@@ -531,7 +537,7 @@ class Screens:
             self.air.hold(why, on)
 
     def _asked(self, hdr, here_ip, route):
-        """What somebody said who wants to look, checked: {"screen", "scale", "mode", "link", "tune"}"""
+        """What somebody said who wants to look, checked: {"screen", "scale", "mode", "link", "tune", "input"}"""
         def part(name):
             return hdr[name] if isinstance(hdr.get(name), dict) else {}
         def number(x, least, most):
@@ -542,7 +548,8 @@ class Screens:
         tune = {k: number(tune.get(k), .05, 2) or 1.0 for k in ("net", "chip")} if isinstance(tune, dict) else None
         return {"screen": clean_size(hdr.get("screen")) or {"w": 1920, "h": 1080, "hz": 60}, "scale": number(part("screen").get("scale"), 50, 600),
                 "mode": hdr["mode"] if hdr.get("mode") in ("auto", "sharp", "light") else "auto", "tune": tune,
-                "link": {"kind": kind, "mbit": number(link.get("mbit"), .1, 1e6), "stalls": number(link.get("stalls"), 0, 1000) or 0}}
+                "link": {"kind": kind, "mbit": number(link.get("mbit"), .1, 1e6), "stalls": number(link.get("stalls"), 0, 1000) or 0},
+                "input": {k: part("input").get(k) is not False and bool(self.settings["screen_control"]) for k in ("keys", "pads")}}
 
     def forget(self, peer):
         """A device that isn't paired with WinLink any more mustn't get in here either."""
@@ -580,7 +587,7 @@ class Screens:
             if self.view.peer is peer:
                 return
             self.view.stop()
-        self.view = View(self, peer, app, self.settings["screen_mode"])
+        self.view = View(self, peer, app, self.settings["screen_mode"], {k: bool(self.settings["screen_" + k]) for k in ("keys", "pads")})
         self.on_change()
 
     def close(self):
@@ -596,6 +603,19 @@ class Screens:
         if mode in ("auto", "sharp", "light"):
             self.settings["screen_mode"] = mode
             self.on_change()
+
+    def use(self, what, here):
+        """Another computer's screen here: is this keyboard and mouse ("keys") to control it, and these controllers ("pads")? From the next one."""
+        if what in ("keys", "pads"):
+            self.settings["screen_" + what] = bool(here)
+            self.on_change()
+
+    def set_control(self, on):
+        """May others control this computer, or only see it? Taken back, it ends an open screen: the sending program only asks when it starts."""
+        self.settings["screen_control"] = bool(on)
+        if not on and any((self.viewer or {}).get("input", {}).values()):
+            self.stop_viewer(f"{self.node.name} only lets others watch now. Open it again for that")
+        self.on_change()
 
     def quit(self):
         """WinLink ends."""
@@ -625,16 +645,18 @@ class Screens:
         may = here.mac_may() if self.host is not None and self.settings["share_screen"] else {"record": True, "control": True}
         return {
             "can_show": self.moonlight_at is not None, "leave": stream_view.LEAVE, "mode": self.settings["screen_mode"],
+            "keys": bool(self.settings["screen_keys"]), "pads": bool(self.settings["screen_pads"]),
             "air": self.air.state() if self.air is not None else None,
-            "share": {"available": self.host is not None, "cant": self.cant, "on": bool(self.settings["share_screen"]), "trying": self.trying, "problem": self.problem, "may": may,
+            "share": {"available": self.host is not None, "cant": self.cant, "on": bool(self.settings["share_screen"]), "control": bool(self.settings["screen_control"]), "trying": self.trying, "problem": self.problem, "may": may,
                       "chip": {"name": stream_host.CHIPS.get(chip["id"], chip["id"]), "card": chip.get("card", ""), "none": chip["id"] == "software"} if chip else None,
                       "setup": self.setup, "setting_up": self.setting_up, "extra": None if self.extra is None else "alone" if self.extra.alone else "beside",
-                      "viewer": {"id": v["id"], "name": v["name"], "since": v["since"], "picture": v["picture"]} if v else None},
+                      "viewer": {"id": v["id"], "name": v["name"], "since": v["since"], "picture": v["picture"], "input": v.get("input")} if v else None},
             "computers": [{"id": p.id, "name": p.name, "os": p.os, "shares": bool(s), **({"games": s["games"], "chip": s["chip"], "card": s["card"], "ready": s["ready"],
                                                                                           "monitor": s["monitor"]} if s else {})}
                           for p in self.node.connected() if p.os not in ("android", "ios") for s in [p.shared.get("screen")]],
             "view": None if w is None else {"id": w.peer.id, "name": w.peer.name, "app": w.app, "stage": w.stage, "text": w.text, "picture": w.picture_words,
-                                            "limits": w.limits, "note": w.note, "since": w.since},
+                                            "limits": w.limits, "note": w.note, "since": w.since,
+                                            "hands": w.hands, "may": w.may},
         }
 
 
@@ -729,8 +751,9 @@ class View:
 
     stage: "busy" (text says with what), "open", "closed" or "failed" (text says why)."""
 
-    def __init__(self, screens, peer, app, mode):
+    def __init__(self, screens, peer, app, mode, hands):
         self.screens, self.peer, self.app, self.mode = screens, peer, app, mode
+        self.hands = self.may = hands            # {"keys", "pads"}: what here is to control it, and what of that the other side lets in
         self.stage, self.text = "busy", "Connecting…"
         self.picture = None
         self.picture_words, self.limits = "", []
@@ -813,12 +836,14 @@ class View:
         chan = self.chan = s.node.dial(self.peer, "screen")
         chan.settimeout(20)                      # (it says every few seconds that it's still at it)
         chan.send_json({"want": "open", "app": self.app, "screen": here.screen() or {"w": 1920, "h": 1080, "hz": 60}, "mode": self.mode,
-                        "link": {k: (link or {}).get(k) for k in ("mbit", "stalls", "wifi")},
+                        "link": {k: (link or {}).get(k) for k in ("mbit", "stalls", "wifi")}, "input": self.hands,
                         "tunes": {kind: tunes.get(f"{self.peer.id} {kind}") for kind in ("cable", "wifi", "far")},
                         **({"ts": next((ip for ip in s.node.embedded.status().get("ips") or [] if "." in ip), None)} if s.node.in_tunnel(chan.sock) else {})})
         there = self._answer("ok")
         picture = self.picture = clean_picture(there.get("picture"))
         self.note = str(there.get("note") or "")[:200]
+        may = there.get("input")                 # (a WinLink from before that lets everything in)
+        self.may = {k: may.get(k) is not False for k in ("keys", "pads")} if isinstance(may, dict) else {"keys": True, "pads": True}
         identity = Identity(os.path.join(folder, "me"))
         address = self._reach(there)
         server = Server(address, there["port"], identity, (known.get(there["id"]) or {}).get("cert"))
@@ -845,7 +870,7 @@ class View:
         m = self.moonlight = stream_view.Moonlight(s.moonlight_at, os.path.join(folder, "moonlight"), identity)
         self._say("busy", "Opening…")
         m.remember([{"id": there["id"], "name": name, "address": address, "port": there["port"], "cert": cert}], simple)
-        m.start(f"{address}:{there['port']}", there["app"], {**picture, "far": there.get("kind") == "far"})
+        m.start(f"{address}:{there['port']}", there["app"], {**picture, "far": there.get("kind") == "far", "watch": not self.may["keys"]})
         self._show(m)
         crashed = not m.running and m.child.proc.returncode < 0 and not self.stopped and not self.why
         m.stop()
@@ -903,7 +928,8 @@ class View:
         network, air = net.local_ipv4(), self.screens.air
         # (a Mac's Wi-Fi without its pauses is another connection: here, or there)
         calm = [air is not None and air.on, bool((self.peer.shared.get("screen") or {}).get("calm"))]
-        if old and time.time() - old.get("at", 0) < LINK_LASTS and old.get("network") == network and old.get("calm", [False, False]) == calm:
+        if old and time.time() - old.get("at", 0) < LINK_LASTS and old.get("network") == network and old.get("calm", [False, False]) == calm \
+                and old.get("route") == getattr(self.peer.control, "route", None):                       # (through Tailscale it's another one, even from the same address)
             return old
         self._say("busy", "Testing the connection…")
         if calm[0]:

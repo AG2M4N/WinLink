@@ -54,6 +54,7 @@ try:
         other = subprocess.Popen(["dns-sd", "-R", "somebody else", "_nvstream._tcp", "local.", "45999"], stdout=subprocess.DEVNULL); time.sleep(1.5)       # (so that there's something to find)
         seen = subprocess.run(["perl", "-e", "alarm 4; exec @ARGV", "dns-sd", "-B", "_nvstream._tcp", "local."], capture_output=True, text=True).stdout; other.kill()
         found = [line for line in seen.splitlines() if " Add " in line]; check("it doesn't announce itself on the network (macOS would ask the person about that)", found and all("somebody else" in line for line in found), seen)
+    host.let_control(False, False); host.start("ZZ Test PC", [{"name": "Something else"}], **more); said = host._log(); check("others may only watch: Sunshine has heard it", all(re.search(rf"{k}\W+=?\W*disabled", said) for k in ("keyboard", "mouse", "controller")), [line for line in said.splitlines() if "disabled" in line][:8]); host.let_control(True, True); info = host.start("ZZ Test PC", [{"name": "Something else"}], **more)
     chip = host.chip(); check("WinLink reads which video chip it uses", chip and chip["codecs"], chip)
     me = stream_pair.Identity(os.path.join(home, "me")); server = stream_pair.Server("127.0.0.1", host.port, me); done = []
     worker = threading.Thread(target=lambda: done.append(host.let_in("4821", "ZZ Laptop")), daemon=True); worker.start()

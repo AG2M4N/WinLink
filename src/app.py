@@ -435,8 +435,14 @@ class Api(metaclass=_SafeMethods):
     def screen_mode(self, mode):
         self._app.screens.set_mode(str(mode))
 
+    def screen_use(self, what, here):
+        self._app.screens.use(str(what), here in (True, "here"))
+
     def share_screen(self, on):
         self._app.screens.set_share(bool(on))
+
+    def screen_control(self, on):
+        self._app.screens.set_control(bool(on))
 
     def screen_setup(self):
         self._app.screens.set_up()

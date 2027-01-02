@@ -78,6 +78,7 @@ export interface Snapshot {
   printers: PrinterView[];                                           // computers' printers
   screen: OpenScreenView | null;
   screenTouch: AppSettings["screenTouch"];
+  screenPads: boolean;
 }
 
 /** A computer's mouse and keyboard on this phone (WinLink's accessibility service). */
@@ -806,7 +807,7 @@ class Controller {
       return { ready: false, me: { name: "", os: platform.os }, devices: [], transfers: [], received: [],
         clipboard: { enabled: true, history: [] }, sound: { canShare: false, sharing: false, shareText: "", shareTone: "muted",
           target: null, playingFrom: null, playingInfo: "", latency: "auto", volume: 1 }, keepAlive: true,
-        background: null, autoClip: null, trackpad: null, remote: null, tailscale: this.tailscale, anywhere: null, notice: null, update: null, printers: [], screen: null, screenTouch: "pad" };
+        background: null, autoClip: null, trackpad: null, remote: null, tailscale: this.tailscale, anywhere: null, notice: null, update: null, printers: [], screen: null, screenTouch: "pad", screenPads: true };
     }
     const devices: DeviceView[] = [...node.peers.values()].map((p) => ({
       id: p.id,
@@ -862,6 +863,7 @@ class Controller {
       screen: this.screen && (this.screen.running || this.screen.text)
         ? { id: this.screen.peer.id, name: this.screen.peer.name, app: this.screen.app, stage: this.screen.stage, text: this.screen.text } : null,
       screenTouch: s.screenTouch,
+      screenPads: s.screenPads,
     };
   }
 
@@ -927,7 +929,7 @@ class Controller {
     const p = this.node?.peers.get(id), s = this.settings;
     if (!p || !s || !Moonlight?.available() || this.screen?.running) return;
     this.screenClosed ??= Moonlight.addListener("onClosed", () => this.screen?.closed());
-    this.screen = new ScreenView(this.node!, p, app, s.screenTouch === "direct", Moonlight, s.screens, () => saveSettings(s), () => {
+    this.screen = new ScreenView(this.node!, p, app, { direct: s.screenTouch === "direct", keys: s.screenTouch !== "none", pads: s.screenPads }, Moonlight, s.screens, () => saveSettings(s), () => {
       if (this.screen?.stage === "failed") platform.log("warn", `screen: ${this.screen.text}`);
       this.changed();
     }, () => String(randomBytes(4).reduce((n, b) => n * 256 + b, 0) % 10000).padStart(4, "0"));
@@ -944,6 +946,13 @@ class Controller {
   setScreenTouch(v: AppSettings["screenTouch"]) {
     if (!this.settings) return;
     this.settings.screenTouch = v;
+    saveSettings(this.settings);
+    this.changed();
+  }
+
+  setScreenPads(on: boolean) {
+    if (!this.settings) return;
+    this.settings.screenPads = on;
     saveSettings(this.settings);
     this.changed();
   }

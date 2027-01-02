@@ -91,6 +91,18 @@ Driver, ViGEmBus for controllers, and a silent speaker. "Undo" and the uninstall
 - **Closed and opened again in the same moment:** the task that switches the screen off holds the file `in-use` while it does, and WinLink takes that
   file before it switches one on. So the last one's end can't take the next one with it.
 
+## Keyboard, mouse and controllers
+
+The ones of whoever looks control the computer, beside its own. Both sides have a say, and it takes a yes from both:
+
+- who looks: *Keyboard and mouse* and *Controllers* on the Screens page, "this PC's" or "its own" (`input` in the question `open`; in the phone
+  app what a finger does, and *Controllers*);
+- the computer itself: *Others may control it too*. Taken back, an open screen closes.
+
+What isn't wanted, Sunshine doesn't take (`keyboard`, `mouse` and `controller` in its settings, `Sunshine.let_control`). It reads those only when it
+starts, so a change counts from the next screen on. Without keyboard and mouse, Moonlight leaves the ones here alone: no system keys, a pointer
+that isn't caught, and a window without a frame instead of the whole screen, so the person can go on working on another monitor.
+
 ## Sound
 
 It comes along with every screen (48 kHz stereo), and the computer whose screen it is stays quiet meanwhile. Moonlight plays it where it's

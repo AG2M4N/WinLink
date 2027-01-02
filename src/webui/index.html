@@ -593,6 +593,7 @@ body.corner > :not(#corner) { display: none; } html:has(> .clear), body.clear { 
       <div id="view"></div>
       <div id="screens"></div>
       <div id="screen-mode"></div>
+      <div id="screen-hands"></div>
       <h2 id="games-title" hidden>Games<span class="spacer"></span><label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input id="game-search" placeholder="Search"></label></h2>
       <div id="games"></div>
       <h2 id="screen-title"></h2>
@@ -736,7 +737,7 @@ function shareMenu(list, act, allOn, extra) {
     <div class="pick-list">${list.map((x) => `<label class="pick-item"><input type="checkbox" data-act="${act}" data-v="${attr(x.name)}" ${x.shared ? "checked" : ""}><span class="tick">${TICK}</span>
       <span class="what"><div>${esc(x.name)}</div>${extra(x) ? `<small>${extra(x)}</small>` : ""}</span></label>`).join("")}</div></details>`;
 }
-const seg = (act, options, current) => `<div class="seg">${options.map(([v, l]) => `<button class="${v === current ? "on" : ""}" data-act="${act}" data-v="${v}">${esc(l)}</button>`).join("")}</div>`;
+const seg = (act, options, current, id) => `<div class="seg">${options.map(([v, l]) => `<button class="${v === current ? "on" : ""}" data-act="${act}" ${id ? `data-id="${id}" ` : ""}data-v="${v}">${esc(l)}</button>`).join("")}</div>`;
 
 // ---------------------------------------------------------------- motion
 // Nothing on a page jumps. A redraw keeps every element that's still there (blend), so a switch, a bar or a colour
@@ -1452,6 +1453,8 @@ const SCREEN_LIMITS = {monitor: (c) => `${c}'s own screen doesn't have more`, ch
   pauses: () => "the Wi‑Fi pauses now and then, which a cable or another channel would end"};
 const SCREEN_MODES = {auto: ["Automatic", "The best that this screen, the other computer and the connection can do together. It learns every time."],
   sharp: ["Sharp text", "For reading and writing: clearer letters, and the pointer is exactly where yours is."], light: ["Less data", "1080p at most and less detail, for weak connections."]};
+// (said only when it isn't as usual: whoever looks wonders why nothing moves)
+const handsNote = (v) => !v.may ? "" : v.hands.keys && !v.may.keys ? ` ${esc(v.name)} only lets others watch.` : !v.may.keys ? ` Only its own keyboard and mouse control it.` : "";
 const sentence = (text) => esc(text) + (/[.?!]$/.test(text) ? "" : ".");
 const keyCaps = (text) => `<span class="keys">${text.split(/[-+]/).map((k) => `<kbd>${esc(k)}</kbd>`).join("")}</span>`;
 const howLong = (since) => { const m = Math.floor((Date.now() / 1000 - since) / 60); return m < 1 ? "since just now" : m < 60 ? `for ${m} minute${m === 1 ? "" : "s"}` : `for ${Math.floor(m / 60)} h ${m % 60} min`; };
@@ -1466,7 +1469,7 @@ function renderScreens(s) {
     const why = open ? v.limits.map((l) => SCREEN_LIMITS[l]?.(esc(v.name))).filter(Boolean) : [];
     html = `<div class="block hero view ${v.stage} ${c === "violet" ? "" : "lite"}" data-key="view" style="--c:var(--${c})">${ART.screen}
       <div class="grow"><div class="cap">${open ? `Open here${v.app === "Desktop" ? "" : ` · on ${esc(v.name)}`}` : going ? "Opening" : v.stage === "failed" ? "That didn't work" : "Closed"}</div><div class="big">${what}</div>
-        <div class="soft">${open ? esc(v.picture) + (why.length ? `. Not more, because ${why.join(", and ")}.` : v.note ? "." : "") + (v.note ? " " + esc(v.note) : "") : going ? `<span class="pulse"></span>${esc(v.text)}` : esc(v.text)}</div>
+        <div class="soft">${open ? esc(v.picture) + (why.length ? `. Not more, because ${why.join(", and ")}.` : v.note ? "." : "") + (v.note ? " " + esc(v.note) : "") + handsNote(v) : going ? `<span class="pulse"></span>${esc(v.text)}` : esc(v.text)}</div>
         ${going ? `<div class="soft leave">Leave it with ${keyCaps(d.leave)}</div>` : ""}</div>
       <div class="actions">${going ? `<button class="btn ${open ? "ink" : "line"}" data-act="screen_close">${open ? "Close" : "Cancel"}</button>`
         : `<button class="btn ink" data-act="screen_open" data-id="${attr(v.id)}" data-v="${attr(v.app)}">Try again${ARROW}</button><button class="iconbtn" data-act="screen_dismiss" title="Dismiss">${I.x}</button>`}</div></div>`;
@@ -1490,6 +1493,12 @@ function renderScreens(s) {
   paint("screens", html);
   paint("screen-mode", d.can_show && shared.length ? `<div class="card" data-key="mode" style="margin-top:14px"><div class="row">${icon("screens", true, "violet")}<div class="grow"><div class="name">Picture</div><div class="sub">${SCREEN_MODES[d.mode][1]}</div></div>
     ${seg("screen_mode", Object.entries(SCREEN_MODES).map(([k, [l]]) => [k, l]), d.mode)}</div></div>` : "");
+  // whose keyboard, mouse and controllers
+  const mine = `This ${thisOne()}'s`, later = (k) => v?.stage === "open" && v.hands && v.hands[k] !== d[k] ? " From the next time you open one." : "";
+  const hands = (k, what, name, here, there) => `<div class="row" data-key="${k}">${icon(what, d[k], k === "keys" ? "yellow" : "green")}<div class="grow"><div class="name">${name}</div><div class="sub">${d[k] ? here : there}${later(k)}</div></div>
+    ${seg("screen_use", [["here", mine], ["there", "Its own"]], d[k] ? "here" : "there", k)}</div>`;
+  paint("screen-hands", d.can_show && shared.length ? `<div class="card" data-key="hands" style="margin-top:14px">${hands("keys", "keyboard", "Keyboard and mouse", `${mine} control the other computer while its screen is open. Its own work too.`, `Only the other computer's own control it. Here you just watch.`)}
+    ${hands("pads", "gamepad", "Controllers", `The ones connected to this ${thisOne()} play there. Its own do too.`, "Only the ones connected to the other computer.")}</div>` : "");
   // their games
   const want = $("game-search").value.trim().toLowerCase(), all = d.can_show ? shared.filter((c) => c.games?.length) : [];
   $("games-title").hidden = !all.length;
@@ -1525,10 +1534,12 @@ function renderScreens(s) {
       <div class="sub good"><i class="dot live" style="--dot:var(--good)"></i>${[w.picture ? esc(w.picture) : "Opening…", howLong(w.since)].join(" · ")}</div></div><button class="btn primary" data-act="screen_stop_viewer">Stop</button></div>` : "")
     + `<div class="row" data-key="share">${icon("screens", h.on, "indigo")}<div class="grow"><div class="name">Share this computer's screen</div>
       <div class="sub ${h.problem ? "bad" : ""}">${!h.available ? esc(h.cant || "This WinLink came without the program for that.") : h.problem ? sentence(h.problem) : h.trying ? `<span class="pulse"></span>Finding out what this ${thisOne()} can do…`
-        : h.on ? `Your paired devices can open it, use it, and play its games. ${does}` : "Off. Nobody can see it. When it's on, only devices you've paired can."}</div></div>${h.available ? sw("share_screen", h.on) : ""}</div>` + setup + air
+        : h.on ? `Your paired devices can ${h.control === false ? "watch it" : "open it, use it, and play its games"}. ${does}` : "Off. Nobody can see it. When it's on, only devices you've paired can."}</div></div>${h.available ? sw("share_screen", h.on) : ""}</div>`
+    + (h.available && h.on ? `<div class="row" data-key="may">${icon("keyboard", h.control !== false, "yellow")}<div class="grow"><div class="name">Others may control it too</div>
+      <div class="sub">${h.control !== false ? "With their keyboard, mouse and controllers. Yours here always work." : "They only watch. Only the keyboard, mouse and controllers here control it."}</div></div>${sw("screen_control", h.control !== false)}</div>` : "") + setup + air
     + (h.may?.record === false ? `<div class="row" data-key="record">${icon("screens", true, "pink")}<div class="grow"><div class="name">macOS needs your permission</div>
       <div class="sub bad">Turn WinLink on under Privacy &amp; Security › Screen &amp; System Audio Recording. macOS then opens WinLink again.</div></div><button class="btn" data-act="open_privacy">Open settings</button></div>` : "")
-    + (h.may?.control === false ? `<div class="row" data-key="control">${icon("keyboard", true, "pink")}<div class="grow"><div class="name">So far, others can only watch</div>
+    + (h.may?.control === false && h.control !== false ? `<div class="row" data-key="control">${icon("keyboard", true, "pink")}<div class="grow"><div class="name">So far, others can only watch</div>
       <div class="sub">To let them use the mouse and keyboard here too, turn WinLink on under Privacy &amp; Security › Accessibility.</div></div><button class="btn" data-act="kvm_accessibility">Open settings</button></div>` : ""));
 }
 
@@ -2025,7 +2036,7 @@ document.addEventListener("click", (e) => {
   if (act === "pad_test") { picked = el.dataset.v; $("main").scrollTo({top: 0, behavior: "smooth"}); }
   if (act === "answer") api(act, el.dataset.id, el.dataset.v === "1");
   else if (act === "days_step") { const i = $("days"), v = Math.max(1, Math.min(365, (+i.value || 7) + +el.dataset.v)); i.value = v; api("set_cleanup_days", v); }
-  else if (act === "kvm_side" || act === "print_choose" || act === "pad_use" || act === "screen_open") api(act, el.dataset.id, el.dataset.v);
+  else if (act === "kvm_side" || act === "print_choose" || act === "pad_use" || act === "screen_open" || act === "screen_use") api(act, el.dataset.id, el.dataset.v);
   else if (el.dataset.v !== undefined) api(act, el.dataset.v);
   else if (el.dataset.path) api(act, el.dataset.path);
   else if (el.dataset.id) api(act, el.dataset.id);

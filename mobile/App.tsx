@@ -413,7 +413,7 @@ function Devices({ snap, onSend }: PageProps & { onSend: (id: string) => void })
       {snap.devices.filter((d) => d.state !== "pairing").map((d) => {
         const kin = snap.devices.filter((x) => x.os === d.os).map((x) => x.id).sort();
         return <DeviceCard key={d.id} d={d} tone={(TONES[d.os] ?? TONES.windows)[kin.indexOf(d.id) % 2]} onSend={() => onSend(d.id)}
-          screen={snap.screen} touch={snap.screenTouch} />;
+          screen={snap.screen} touch={snap.screenTouch} pads={snap.screenPads} />;
       })}
       <PrintersCard printers={snap.printers} />
       <Section title="Away from home">
@@ -716,7 +716,7 @@ function Trackpad() {
 }
 
 /** What opens on a computer's card for its screen: the desktop or a game, and how a finger works there. */
-function ScreenChoice({ d, touch, close }: { d: DeviceView; touch: Snapshot["screenTouch"]; close: () => void }) {
+function ScreenChoice({ d, touch, pads, close }: { d: DeviceView; touch: Snapshot["screenTouch"]; pads: boolean; close: () => void }) {
   const open = (app: string) => { close(); controller.openScreen(d.id, app); };
   return (
     <Part style={st.choice}>
@@ -729,13 +729,15 @@ function ScreenChoice({ d, touch, close }: { d: DeviceView; touch: Snapshot["scr
         ))}
       </View>
       <Text style={[st.cap, { marginTop: 16, marginBottom: 2 }]}>Your finger</Text>
-      <Chips options={[["pad", "Moves the pointer"], ["direct", "Touches the spot"]]} value={touch} onChange={(v) => controller.setScreenTouch(v as Snapshot["screenTouch"])} />
-      <Text style={[st.soft, { marginTop: 10 }]}>There, tap with three fingers for the keyboard. To leave, swipe back twice.</Text>
+      <Chips options={[["pad", "Moves the pointer"], ["direct", "Touches the spot"], ["none", "Does nothing"]]} value={touch} onChange={(v) => controller.setScreenTouch(v as Snapshot["screenTouch"])} />
+      <Text style={[st.cap, { marginTop: 16, marginBottom: 2 }]}>Controllers</Text>
+      <Chips options={[["here", "This phone's"], ["there", "Only its own"]]} value={pads ? "here" : "there"} onChange={(v) => controller.setScreenPads(v === "here")} />
+      <Text style={[st.soft, { marginTop: 10 }]}>{touch === "none" ? "Its own keyboard and mouse control it, and you watch." : "There, tap with three fingers for the keyboard."} To leave, swipe back twice.</Text>
     </Part>
   );
 }
 
-function DeviceCard({ d, tone, onSend, screen, touch }: { d: DeviceView; tone: Tone; onSend: () => void; screen: Snapshot["screen"]; touch: Snapshot["screenTouch"] }) {
+function DeviceCard({ d, tone, onSend, screen, touch, pads }: { d: DeviceView; tone: Tone; onSend: () => void; screen: Snapshot["screen"]; touch: Snapshot["screenTouch"]; pads: boolean }) {
   const on = d.state === "on";
   const [choosing, setChoosing] = useState(false);
   const going = screen?.id === d.id ? screen : null;
@@ -780,7 +782,7 @@ function DeviceCard({ d, tone, onSend, screen, touch }: { d: DeviceView; tone: T
           <Text style={[st.soft, { marginTop: 0, flex: 1 }]}>{going.stage === "open" ? "Its screen is open." : going.text}</Text>
         </Part>
       ) : null}
-      {on && d.screen && choosing ? <ScreenChoice key="choice" d={d} touch={touch} close={() => setChoosing(false)} /> : null}
+      {on && d.screen && choosing ? <ScreenChoice key="choice" d={d} touch={touch} pads={pads} close={() => setChoosing(false)} /> : null}
       {bars.some(Boolean) ? <Part key={on ? "on" : "off"} style={st.bars}>{bars}</Part> : null}
     </Block>
   );

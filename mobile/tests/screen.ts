@@ -31,8 +31,8 @@ const player: Player = {
   pair: async (host, port, digits) => { pairs++; return (await py("pair", host, String(port), digits)).cert; },
   open: async (where, how) => { if (where.app === "broken") throw new Error("no"); opened = { ...where, ...how }; }, close: () => { closes++; },
 };
-const known: KnownScreens = {}, stages: string[] = [];
-const open = (peer: Peer, app = "Desktop") => { opened = null; stages.length = 0; view = new ScreenView(phone, peer, app, false, player, known, () => undefined, () => stages.push(`${view?.stage ?? "busy"}: ${view?.text ?? ""}`), () => "0042"); return view; };
+const known: KnownScreens = {}, stages: string[] = []; let hands = { direct: false, keys: true, pads: true };
+const open = (peer: Peer, app = "Desktop") => { opened = null; stages.length = 0; view = new ScreenView(phone, peer, app, hands, player, known, () => undefined, () => stages.push(`${view?.stage ?? "busy"}: ${view?.text ?? ""}`), () => "0042"); return view; };
 
 (async () => {
   try {
@@ -50,6 +50,9 @@ const open = (peer: Peer, app = "Desktop") => { opened = null; stages.length = 0
     open(pc, "Hades"); check("a game, and no second pairing", await until(() => view.stage === "open") && opened.app === "Hades" && pairs === 1, { pairs });
     view.closed(); tell("mute"); await delay(300); open(pc); await until(() => view.stage === "open"); view.closed(); check("a PC without speakers: after that, the phone says why it was silent", (view.stage as string) === "closed" && view.text.includes("no speakers"), view.text);
     tell("sound"); await delay(300); open(pc, "Hades"); await until(() => view.stage === "open");
+    view.closed(); hands = { direct: false, keys: false, pads: true }; open(pc); await until(() => view.stage === "open"); await delay(300); check("only to watch: the computer hears what may control it", last().input?.keys === false && last().input?.pads === true, last()); view.closed(); check("which was wanted, so nothing is said", !view.text, view.text);
+    hands = { direct: false, keys: true, pads: true }; tell("watch"); await delay(200); open(pc); await until(() => view.stage === "open"); view.closed(); check("the computer only lets others watch: after that, the phone says so", view.text.includes("only lets others watch"), view.text); tell("control"); await delay(200);
+    open(pc, "Hades"); await until(() => view.stage === "open");
     closes = 0; tell("stop"); check("ended on the computer: the picture goes, and it's said", await until(() => view.stage === "failed") && closes > 0 && view.text.includes("closed on"), view.text);
     open(pc); await until(() => view.stage === "open"); tell("kill"); check("its program dies", await until(() => view.stage === "failed", 12000) && view.text.includes("stopped sending"), view.text);
     open(pc, "nothing like that"); check("something unknown opens the desktop", await until(() => view.stage === "open") && opened.app === "Desktop"); view.stop(); check("closed here", await until(() => view.stage === "closed" && !last().viewer), view.stage);

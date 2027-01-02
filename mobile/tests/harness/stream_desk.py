@@ -32,7 +32,7 @@ def event(kind, *a):
         for p in list(node.peers.values()):
             if p.incoming: node.answer(p, True)
 node = net.Node(net.Settings(), event)
-def changed(): node.set_shared([], [], screens.shared()); say(ev="state", on=screens.settings["share_screen"], viewer=(screens.viewer or {}).get("picture"))
+def changed(): node.set_shared([], [], screens.shared()); say(ev="state", on=screens.settings["share_screen"], viewer=(screens.viewer or {}).get("picture"), input=(screens.viewer or {}).get("input"))
 screens = stream.Screens(node, node.settings, os.path.join(T, "stream"), changed); node.on_screen = screens.serve; node.start(); say(ev="ready", id=node.id)
 for line in sys.stdin:
     what = json.loads(line)["do"]
@@ -40,6 +40,7 @@ for line in sys.stdin:
     elif what == "unshare": screens.set_share(False)
     elif what == "stop": screens.stop_viewer()
     elif what == "kill": screens.host.child.proc.kill()
+    elif what in ("watch", "control"): screens.set_control(what == "control")
     elif what == "mute": screens._no_sound = lambda: "There's no sound, because it has no speakers."
     elif what == "sound": del screens._no_sound
     elif what == "quit": break

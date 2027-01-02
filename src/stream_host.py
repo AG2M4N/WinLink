@@ -123,6 +123,7 @@ class Sunshine:
         self.program, self.folder, self.port = program, _plain(folder), port
         self.child, self.lock = None, threading.RLock()
         self.login = self.told = None
+        self.always = {}                         # settings that hold for every start (let_control)
 
     # ---- running it
     def _path(self, *parts):
@@ -146,10 +147,15 @@ class Sunshine:
                 "log_path": self._path("sunshine.log"), "file_state": self._path("state.json"), "credentials_file": self._path("login.json"),
                 "file_apps": self._path("apps.json"), "pkey": self._path("server.key"), "cert": self._path("server.crt"), **more}
 
+    def let_control(self, keys, pads):
+        """From the next start: may whoever looks use their keyboard and mouse here, and their controllers? (This computer's own always work.)"""
+        self.always = {**({} if keys else {"keyboard": "disabled", "mouse": "disabled"}), **({} if pads else {"controller": "disabled"})}
+
     def start(self, name, apps=(), **more):
         """Runs it, and returns once it answers. name: what this computer is called; apps: what can be opened besides the
         desktop; more: further settings of Sunshine's."""
         with self.lock:
+            more = {**self.always, **more}
             told = name, [{"name": "Desktop", "image-path": "desktop.png"}, *apps], more
             if self.running:
                 if told == self.told:

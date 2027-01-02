@@ -47,8 +47,8 @@ const S = {
                    {name: "Microsoft Print to PDF", default: false, shared: false}],
                  pads: [{id: "x0", key: "here/x0", name: "Xbox One controller", used_by: "Msi", shared: true}, {id: "x1", key: "here/x1", name: "DualSense Wireless Controller", used_by: "", shared: false}],
                  can_read_pads: true}},
-  screens: {can_show: true, leave: "Control-Option-Shift-Q", mode: "auto", air: {on: false, pauses: false, asking: false, problem: ""},
-    share: {available: true, on: true, trying: false, problem: "", chip: {name: "Apple", card: "", none: false}, viewer: null},
+  screens: {can_show: true, leave: "Control-Option-Shift-Q", mode: "auto", keys: true, pads: true, air: {on: false, pauses: false, asking: false, problem: ""},
+    share: {available: true, on: true, control: true, trying: false, problem: "", chip: {name: "Apple", card: "", none: false}, viewer: null},
     computers: [{id: "2", name: "Studio PC", os: "windows", shares: true, games: ["Celeste", "Hades", "Hollow Knight", "Portal 2", "Stardew Valley"], chip: "nvenc", card: "NVIDIA GeForce RTX 5060 Ti", monitor: {w: 2560, h: 1440, hz: 165}},
                 {id: "1", name: "Msi", os: "windows", shares: false}],
     view: null},
@@ -118,9 +118,10 @@ window.sampleApi = {
   pad_test_stop: () => { S.shared.test = null; push(); }, pad_shake: () => new Promise((done) => setTimeout(done, 600)),
   screen_open: (id, app) => {
     const c = S.screens.computers.find((x) => x.id === id), v = S.screens.view = {id, name: c.name, app, stage: "busy", text: "Testing the connection…", picture: "", limits: [], since: 0}, at = (ms, more) => later(ms, () => { if (S.screens.view === v && v.stage === "busy") Object.assign(v, more); });
-    push(); at(1500, {text: `Starting on ${c.name}…`}); at(2700, {text: "Opening…"}); at(3700, {stage: "open", text: "", picture: "2560 × 1440, 60 Hz, 36 Mbit/s", limits: ["pauses"], since: Date.now() / 1000});
+    push(); at(1500, {text: `Starting on ${c.name}…`}); at(2700, {text: "Opening…"}); at(3700, {stage: "open", text: "", picture: "2560 × 1440, 60 Hz, 36 Mbit/s", limits: ["pauses"], hands: {keys: S.screens.keys, pads: S.screens.pads}, may: {keys: S.screens.keys, pads: S.screens.pads}, since: Date.now() / 1000});
   },
   screen_close: () => { S.screens.view = null; push(); }, screen_dismiss: () => { S.screens.view = null; push(); }, screen_mode: set(() => S.screens, "mode"),
+  screen_use: (what, here) => { S.screens[what] = here === "here"; push(); }, screen_control: (on) => { S.screens.share.control = on; push(); },
   screen_setup: () => { if (S.screens.air?.pauses) { S.screens.air.asking = true; push(); later(2500, () => Object.assign(S.screens.air, {asking: false, on: true})); return; } S.screens.share.setting_up = true; push(); later(2500, () => Object.assign(S.screens.share, {setting_up: false, setup: {firewall: true, screen: true, pads: true, sound: true, speaker: null, dark: true}})); },
   screen_setup_undo: () => { if (S.screens.air?.on) { S.screens.air.on = false; push(); return; } S.screens.share.setup = {firewall: false, screen: false, pads: true, sound: false, speaker: "own", dark: true}; push(); },
   share_screen: (on) => { Object.assign(S.screens.share, {on, trying: on}); push(); later(900, () => { S.screens.share.trying = false; }); }, screen_stop_viewer: () => { S.screens.share.viewer = null; push(); },
