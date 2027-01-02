@@ -83,6 +83,15 @@ def looked(before, during, gone=()):
 check("it ends hard: the PC's own speaker is back", looked(REAL, STEAM) == (REAL, True) and sorted(chosen) == [(REAL, 0), (REAL, 1), (REAL, 2)], (now, chosen))
 check("Sunshine has done it itself: nothing to do", looked(REAL, REAL) == (REAL, True) and not chosen, chosen); check("somebody chose another one meanwhile: that stays", looked(REAL, USB) == (USB, True) and not chosen, chosen)
 check("the silent one was the default before: that stays", looked(STEAM, STEAM) == (STEAM, True) and not chosen, chosen); check("a speaker that's gone isn't chosen", looked(USB, STEAM, [list(ends)[2]]) == (STEAM, True) and not chosen, chosen); check("a PC without any", looked(None, None) == (None, True) and not chosen)
+# Which silent speaker: Steam's, else VB-CABLE if WinLink has added it. Somebody's own may lead somewhere, so only where nothing else plays
+home = tempfile.mkdtemp(); W.folder = lambda: home; W._cables = lambda program: "VBCABLE_Setup_x64.exe"; had = {"steam": None}; W._steams = lambda: had["steam"]
+def has(*names, ours=False, steam=None):
+    """-> (what Sunshine is told, what the set-up would add)"""
+    W._sounds = lambda kind="Render": [(f"{{{i}}}", *n) for i, n in enumerate(names)]; had["steam"] = steam; mark = os.path.join(home, W.OURS); open(mark, "w").close() if ours else os.path.exists(mark) and os.remove(mark); return W.silent_speaker(), W.speaker_to_add("x")
+speaker, screen, cable, steams = ("Realtek(R) Audio", "Speakers", False), ("NVIDIA High Definition Audio", "E2290", True), (W.CABLE, W.CABLE_END, False), (W.SPEAKERS, "Speakers", False)
+check("no sound at all: VB-CABLE, or Steam's where Steam is", has() == (None, "cable") and has(steam="x.inf") == (None, "steam")); check("speakers, but no silent one", has(speaker, screen) == (None, "cable"))
+check("Steam's: Sunshine knows that one", has(speaker, steams) == ("", None) and has(speaker, steams, cable, ours=True) == ("", None)); check("VB-CABLE from WinLink", has(speaker, cable, ours=True) == ("{0.0.0.00000000}.{1}", None))
+check("somebody's own VB-CABLE beside speakers stays theirs, and isn't installed again", has(speaker, cable) == (None, None) and has(speaker, cable, steam="x.inf") == (None, "steam")); check("without anything else to play on, it's used", has(cable) == ("{0.0.0.00000000}.{0}", None) and has(screen, cable) == ("{0.0.0.00000000}.{1}", None))
 
 # A Mac that's too old for Sunshine: its header says so
 import struct, stream_here as H

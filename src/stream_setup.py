@@ -43,6 +43,7 @@ DISPLAY_CLASS = uuid.UUID("4d36e968-e325-11ce-bfc1-08002be10318")
 FIREWALL, SCREEN, PADS, SOUND = 1, 2, 4, 8       # the elevated part's exit code: what didn't work
 SPEAKERS = "Steam Streaming Speakers"
 CABLE, CABLE_END = "VB-Audio Virtual Cable", "CABLE Input"                  # VB-CABLE: its maker's name for it, and the end that plays
+OURS = "cable"                                   # a file in folder(): VB-CABLE is there because WinLink has added it
 REVISION = "2"                                   # of what _install_screen() does: with another one there, the set-up is offered again
 ITSELF = sys.executable if getattr(sys, "frozen", False) else None             # WinLink.exe: whoever wants to open a screen asks it first
 
@@ -154,10 +155,12 @@ def sound_goes_dark():
 
 def silent_speaker():
     """What plays into nothing here, as Sunshine's "virtual_sink" wants it: "" for Steam's, which it finds by itself; VB-CABLE's number;
-    None: there isn't one."""
+    None: there isn't one. Somebody's own VB-CABLE may lead somewhere (into a chat, say): that one only counts where nothing else plays."""
     found = list(_sounds())
     if any(SPEAKERS in maker for _, maker, *_ in found):
         return ""
+    if not os.path.exists(os.path.join(folder(), OURS)) and not all(CABLE in maker or in_monitor for _, maker, _, in_monitor in found):
+        return None
     return next(("{0.0.0.00000000}." + one for one, maker, name, _ in found if CABLE in maker and name == CABLE_END), None)
 
 
@@ -257,7 +260,9 @@ def _cables(program):
 
 def speaker_to_add(program):
     """"steam" or "cable": the silent speaker that the set-up would add. None: there is one, or there's none to be had."""
-    return None if silent_speaker() is not None else "steam" if _steams() else "cable" if _cables(program) else None
+    if silent_speaker() is not None:
+        return None
+    return "steam" if _steams() else "cable" if _cables(program) and not any(CABLE in maker for _, maker, *_ in _sounds()) else None
 
 
 def state(program):
@@ -788,12 +793,12 @@ def _install_cable(program, say):
     before = com.defaults()
     code, said = _run(program, "-i", "-h", timeout=150, cwd=os.path.dirname(program))
     end = time.time() + 20
-    while silent_speaker() is None and time.time() < end:
+    while not (there := any(CABLE in maker for _, maker, *_ in _sounds())) and time.time() < end:
         time.sleep(0.3)
-    say(f"sound: {CABLE}: {code} {said} {'is there' if silent_speaker() is not None else 'is NOT there'}")
-    if silent_speaker() is None:
+    say(f"sound: {CABLE}: {code} {said} {'is there' if there else 'is NOT there'}")
+    if not there:
         raise OSError(f"{CABLE} didn't come")
-    with open(os.path.join(folder(), "cable"), "w", encoding="ascii"):                               # (ours to take away again)
+    with open(os.path.join(folder(), OURS), "w", encoding="ascii"):                                  # (ours to use, and to take away again)
         pass
     time.sleep(1)                                # (the others come right after it)
     for flow, kind in (("0.0.0", "Render"), ("0.0.1", "Capture")):
@@ -808,7 +813,7 @@ def _install_cable(program, say):
 
 
 def _remove_cable(program, say):
-    mine = os.path.join(folder(), "cable")
+    mine = os.path.join(folder(), OURS)
     if program and os.path.exists(mine):
         say(f"sound: {CABLE}: {_run(program, '-u', '-h', timeout=150, cwd=os.path.dirname(program))}")
         os.remove(mine)

@@ -104,7 +104,8 @@ looked at. A microphone doesn't travel the other way: neither program does that.
 - **Windows** can only pass on what some output plays. Without speakers, headphones or a monitor with sound, programs can't make any sound at all,
   which is how many a PC in another room is. So the set-up adds an output that plays into nothing, and while a screen is open everything goes
   there (`virtual_sink`): Steam's "Steam Streaming Speakers" if Steam is installed, else VB-CABLE. Of that one's three ends two are switched off
-  right away (a microphone that hears it, and one with sixteen channels), and what played by default before still does.
+  right away (a microphone that hears it, and one with sixteen channels), and what played by default before still does. Somebody's own VB-CABLE may
+  lead into a chat or a recorder, so it's left alone unless nothing else plays there.
   Sunshine puts that one back itself at the end. WinLink notes it too (`sound_before`, `sound_back`), in case Sunshine ends hard.
 - A PC without any output that wasn't set up says so to whoever looks (`note` in the answer to `open`).
 - WinLink's own *Share sound* steps aside, so nothing is heard twice (`_mind_sound` in `app.py`).
