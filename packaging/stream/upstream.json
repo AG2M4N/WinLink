@@ -76,6 +76,21 @@
         }
       }
     },
+    "silent-speaker": {
+      "what": "a speaker that plays into nothing, for PCs without Steam's (Windows): VB-CABLE",
+      "site": "https://vb-audio.com/Cable/",
+      "licence": "donationware by VB-Audio",
+      "note": "VB-CABLE comes from www.vb-cable.com. It is a donationware, all participations are welcome.",
+      "tag": "46",
+      "follow": true,
+      "files": {
+        "windows": {
+          "name": "VBCABLE_Driver_Pack{version}.zip",
+          "url": "https://download.vb-audio.com/Download_CABLE/",
+          "sha256": "bc44e8974191a5a2427d6c979e2dab08dbb09925f3f435dfa2f0ba3e45b6eb90"
+        }
+      }
+    },
     "apollo": {
       "what": "sends the screen, a variant of Sunshine: not inside WinLink, see docs/streaming.md",
       "repo": "ClassicOldSong/Apollo",

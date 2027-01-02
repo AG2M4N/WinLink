@@ -122,11 +122,19 @@ def learn(tune, picture, numbers):
         tune["net"] = max(0.15, tune["net"] * (0.5 if lost > 10 else 0.7))
     elif lost < 0.5:
         tune["net"] = min(1.0, tune["net"] * 1.15)
-    slow = max(numbers.get("send_ms", 0), numbers.get("decode_ms", 0))
-    if slow > between:
+    send, decode, came = numbers.get("send_ms", 0), numbers.get("decode_ms", 0), numbers.get("arrived", picture["hz"])
+
+    def too_slow(ms, least):
+        """More than there's time for. A still desktop doesn't count (few pictures, from a graphics card that's half asleep), and
+        neither does one odd moment that spoils the average."""
+        return ms > between and least > between * 0.5 and came > 0.6 * min(picture["hz"], 1000 / ms)
+    slow = max(send if too_slow(send, numbers.get("send_least", send)) else 0, decode if too_slow(decode, decode) else 0)
+    if slow:
         tune["chip"] = max(0.1, tune["chip"] * max(0.4, between / slow) * 0.9)
-    elif 0 < slow < between * 0.5:
+    elif 0 < max(send, decode) < between * 0.5:
         tune["chip"] = min(1.5, tune["chip"] * 1.15)
+    elif tune["chip"] < 1 and came < 0.6 * picture["hz"]:                    # nothing to see here: what it learned fades
+        tune["chip"] = min(1.0, tune["chip"] * 1.1)
     return {k: round(v, 3) for k, v in tune.items()}
 
 

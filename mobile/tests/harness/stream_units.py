@@ -41,6 +41,12 @@ check("and back up slowly when it goes well", t["net"] == 1.0, t)
 t = P.learn(None, at, {"lost": 0, "send_ms": 14, "decode_ms": 3}); check("a chip that's too slow gets less to do", t["chip"] < .6, t)
 slow, _ = pick(S(2560, 1440, 165), RTX, CABLE, t); check("which means fewer pictures", slow[2] < 165 and slow[:2] == (2560, 1440), slow)
 check("no numbers, no change", P.learn({"net": .5, "chip": .7}, at, {}) == {"net": .5, "chip": .7})
+t = P.learn(None, at, {"lost": 0, "send_ms": 14, "send_least": 11, "arrived": 70, "decode_ms": 3}); check("also when its report is complete", t["chip"] < .6, t)
+t = P.learn(None, at, {"lost": 0, "send_ms": 9.4, "send_least": 5, "arrived": 33, "decode_ms": .5}); check("a still desktop says nothing about the chip", t["chip"] == 1, t)
+t = P.learn(None, {**at, "hz": 60}, {"lost": 0, "send_ms": 221.7, "send_least": 2.1, "arrived": 21.4, "decode_ms": .5}); check("and neither does one odd moment", t["chip"] == 1, t)
+t = {"net": 1.0, "chip": .32}
+for _ in range(7): t = P.learn(t, {**at, "hz": 90}, {"lost": 0, "send_ms": 9.4, "send_least": 5, "arrived": 33, "decode_ms": .5})
+again, _ = pick(S(2560, 1440, 165), RTX, CABLE, t); check("what it learned wrongly fades", again[2] == 165, (t, again))
 
 LOG = """00:00:04 - SDL Info (0): Video stream is 2560x1440x165 (format 0x100)
 00:00:04 - SDL Info (0): FFmpeg-based video decoder chosen
@@ -59,7 +65,7 @@ Average decoding time: 1.92 ms
 Average frame queue delay: 0.11 ms
 Average rendering time (including monitor V-sync latency): 3.02 ms
 """
-r = V.read_log(LOG); check("Moonlight's report is read", r["picture"] == "2560x1440x165" and r["numbers"] == {"arrived": 164.9, "decoded": 164.88, "drawn": 164.1, "send_ms": 3.4, "lost": .03, "jitter": .51, "network_ms": 1.0, "network_varies": 0.0, "decode_ms": 1.92, "draw_ms": 3.02}, r)
+r = V.read_log(LOG); check("Moonlight's report is read", r["picture"] == "2560x1440x165" and r["numbers"] == {"arrived": 164.9, "decoded": 164.88, "drawn": 164.1, "send_ms": 3.4, "send_least": 2.1, "lost": .03, "jitter": .51, "network_ms": 1.0, "network_varies": 0.0, "decode_ms": 1.92, "draw_ms": 3.02}, r)
 check("and its complaints", V.read_log("00:00:02 - SDL Error (0): Connection terminated: -100")["error"] == "-100")
 
 # While a screen is open, this computer's keyboard and mouse aren't shared with the next one (kvm.Sharing.pause), and then they are again

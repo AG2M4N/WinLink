@@ -9,7 +9,7 @@ import glob, json, os, shutil, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "src"))
 os.environ["WINLINK_STREAM"] = os.path.abspath(sys.argv[1])
-import stream, stream_host, stream_pair, stream_view
+import sound, stream, stream_host, stream_pair, stream_view
 from PIL import Image, ImageGrab
 
 IS_WIN, IS_MAC = sys.platform == "win32", sys.platform == "darwin"
@@ -67,10 +67,13 @@ try:
     if VIEW: os.environ["QT_QPA_PLATFORM"] = "xcb"
     check("Moonlight says what it can do", {"resolution", "fps", "bitrate", "video-codec", "yuv444"} <= view.options, sorted(view.options)[:8])
     view.remember([{"id": info["id"], "name": "ZZ Test PC", "address": "127.0.0.1", "port": host.port, "cert": cert}], simple=IS_MAC)              # (GitHub's Macs only pretend to have a graphics chip)
-    want = {"w": 1280, "h": 720, "hz": 60, "kbit": 12000, "window": not VIEW}
-    began = time.time(); view.start(at, "Desktop", want, env)
+    want = {"w": 1280, "h": 720, "hz": 60, "kbit": 12000, "window": not VIEW}; tape = os.path.join(OUT, "heard.raw")
+    began = time.time(); view.start(at, "Desktop", want, {**env, **sound.into(tape)})
     check("the stream starts", until(lambda: view.report().get("picture"), 40), (f"{time.time() - began:.1f} s", view.report())); time.sleep(6)
     check("and goes on", view.running, view.report())
+    if IS_WIN: import stream_setup
+    plays = not IS_WIN or stream_setup.has_sound()                            # (GitHub's Windows has no sound at all: win_screen.py gives it some)
+    if plays: tone = sound.play(OUT); tone.join(20)
 
     def shot():                                 # a photo of where Moonlight draws
         if VIEW: return ImageGrab.grab(xdisplay=VIEW).convert("RGB")
@@ -86,6 +89,10 @@ try:
     time.sleep(3)
     began = time.time(); view.child.proc.terminate() if not IS_WIN else subprocess.run(["taskkill", "/PID", str(view.child.proc.pid)], capture_output=True); until(lambda: not view.running, 12)
     r = view.report(); check("closed, it says how it went", not view.running and r.get("numbers", {}).get("arrived", 0) > 5, (f"{time.time() - began:.1f} s", r))
+    if plays:
+        h = sound.heard(tape); print("the sound that came:", h, flush=True)
+        check("its sound comes along", h["seconds"] > 3 and abs(h["db"] + 20) < 3, h)
+    if os.path.exists(tape): os.remove(tape)
     time.sleep(12 if IS_MAC else 1)             # (on a Mac, Sunshine 2026.914 ends itself 10 s after a stream: it waits for its sound in vain)
     if not host.running: print("NOTE Sunshine ended by itself after the stream", flush=True); host.start("ZZ Test PC", [], **more)
     check("the next time it still knows the device", server.info()["paired"])

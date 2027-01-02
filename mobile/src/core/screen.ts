@@ -37,6 +37,7 @@ export class ScreenView {
   stage: ScreenStage = "busy";
   text = "Connecting…";
   picture = "";
+  private note = "";           // what the computer wants to say about it
   private conn: Conn | null = null;
   private stopped = false;
   private why = "";
@@ -61,7 +62,7 @@ export class ScreenView {
 
   /** Moonlight's picture is gone: the person left it, or it ended by itself. */
   closed() {
-    if (this.stage === "open" || this.stage === "busy") this.finish(this.why && !this.stopped ? "failed" : "closed", this.why && !this.stopped ? this.why : "");
+    if (this.stage === "open" || this.stage === "busy") this.finish(this.why && !this.stopped ? "failed" : "closed", this.why && !this.stopped ? this.why : this.stage === "open" ? this.note : "");
   }
 
   private say(stage: ScreenStage, text = "") {
@@ -93,6 +94,7 @@ export class ScreenView {
         ...(ts ? { ts: ts.ip ?? null } : {}) });
       const there = await this.answer(conn, "ok");
       const port = Number(there.port), id = String(there.id), p = there.picture ?? {};
+      this.note = typeof there.note === "string" ? there.note.slice(0, 200) : "";
       const [w, h, hz, kbit] = [p.w, p.h, p.hz, p.kbit].map(Number);
       if (![port, w, h, hz, kbit].every((n) => Number.isInteger(n) && n > 0)) throw new Said("that didn't make sense. Update WinLink on both");
       if (ts?.screenView) this.tunnel = await ts.screenView(conn.addr, port);           // (Moonlight can't see it: its helper carries what the two send each other)

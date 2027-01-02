@@ -48,6 +48,8 @@ const open = (peer: Peer, app = "Desktop") => { opened = null; stages.length = 0
     check("the computer knows who's looking", await until(() => last().viewer), last()); await delay(5000); check("it stays open", view.stage === "open" && last().viewer);
     view.closed(); check("left on the phone: the computer hears it", await until(() => last().viewer === null || last().viewer === undefined), last()); check("and nothing is said", (view.stage as string) === "closed" && !view.text);
     open(pc, "Hades"); check("a game, and no second pairing", await until(() => view.stage === "open") && opened.app === "Hades" && pairs === 1, { pairs });
+    view.closed(); tell("mute"); await delay(300); open(pc); await until(() => view.stage === "open"); view.closed(); check("a PC without speakers: after that, the phone says why it was silent", (view.stage as string) === "closed" && view.text.includes("no speakers"), view.text);
+    tell("sound"); await delay(300); open(pc, "Hades"); await until(() => view.stage === "open");
     closes = 0; tell("stop"); check("ended on the computer: the picture goes, and it's said", await until(() => view.stage === "failed") && closes > 0 && view.text.includes("closed on"), view.text);
     open(pc); await until(() => view.stage === "open"); tell("kill"); check("its program dies", await until(() => view.stage === "failed", 12000) && view.text.includes("stopped sending"), view.text);
     open(pc, "nothing like that"); check("something unknown opens the desktop", await until(() => view.stage === "open") && opened.app === "Desktop"); view.stop(); check("closed here", await until(() => view.stage === "closed" && !last().viewer), view.stage);

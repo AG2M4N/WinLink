@@ -40,5 +40,7 @@ for line in sys.stdin:
     elif what == "unshare": screens.set_share(False)
     elif what == "stop": screens.stop_viewer()
     elif what == "kill": screens.host.child.proc.kill()
+    elif what == "mute": screens._no_sound = lambda: "There's no sound, because it has no speakers."
+    elif what == "sound": del screens._no_sound
     elif what == "quit": break
 screens.quit(); os._exit(0)

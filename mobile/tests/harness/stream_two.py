@@ -118,6 +118,8 @@ try:
     b.stop_viewer(); check("the other side can end it", until(lambda: a.view.stage == "closed") and "was closed on" in a.view.text, a.view.text); check("and its program stops a little later", until(lambda: not b.host.running, 6))
     a.open(B.node.id, "Öko™ & <Räuber>"); check("a game with a difficult name", until(lambda: a.view.stage in ("open", "failed"), 20) and a.view.stage == "open", a.view.text)
     a.open(B.node.id, "Desktop"); check("clicking again changes nothing", a.view.app == "Öko™ & <Räuber>"); a.close(); until(lambda: a.view.stage == "closed")
+    b._no_sound = lambda: "There's no sound, because ZZ B 7731 has no speakers or headphones."; a.open(B.node.id); until(lambda: a.view.stage == "open", 20); check("a PC without speakers: the one who looks can read why it's silent", "no speakers" in a.state()["view"]["note"], a.state()["view"])
+    a.close(); check("and still can afterwards", until(lambda: a.view.stage == "closed") and "no speakers" in a.view.text, a.view.text); del b._no_sound; a.open(B.node.id); until(lambda: a.view.stage == "open", 20); a.close(); check("with sound, nothing is said", until(lambda: a.view.stage == "closed") and not a.view.text, a.view.text)
     a.open(B.node.id, "Something that isn't there"); check("something unknown opens the desktop", until(lambda: a.view.stage == "open", 20) and " Desktop " in open(os.path.join(T, "A/stream/view/moonlight/seen.txt"), encoding="utf-8").read())
 
     b.host.child.proc.kill(); check("its program dies: both notice", until(lambda: a.view.stage == "closed" and b.viewer is None, 12) and "stopped sending" in a.view.text, a.view.text)

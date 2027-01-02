@@ -17,10 +17,11 @@ def download(p, f, folder):
     name = f["name"].replace("{version}", version)
     path = os.path.join(folder, name)
     if not (os.path.exists(path) and checksum(path) == f["sha256"]):
-        url = f"https://github.com/{p['repo']}/releases/download/{p['tag']}/{name}"
+        # (from GitHub, or from its maker's own site)
+        url, who = (f["url"] + name, "Mozilla/5.0") if "url" in f else (f"https://github.com/{p['repo']}/releases/download/{p['tag']}/{name}", "WinLink-build")
         for left in (2, 1, 0):                   # (GitHub stumbles now and then)
             try:
-                with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "WinLink-build"}), timeout=60) as r, open(path, "wb") as out:
+                with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": who}), timeout=60) as r, open(path, "wb") as out:
                     shutil.copyfileobj(r, out, 1 << 20)
                 break
             except OSError:
@@ -114,7 +115,8 @@ def main():
                     os.chmod(os.path.join(base, n), 0o755 | stat.S_IFREG)
         size = sum(os.path.getsize(os.path.join(b, n)) for b, _, files in os.walk(to) for n in files if not os.path.islink(os.path.join(b, n)))
         print(f"{name} {p['tag']}: {size / 1e6:.0f} MB in {os.path.relpath(to, ROOT)}")
-        notes.append(f"{name} {p['tag']} ({p['licence']}), unchanged, by its developers\n"
+        notes.append(f"{name} {p['tag']} ({p['licence']}), unchanged\n  {p['note']}\n  file:   {p['site']}\n" if "site" in p else
+                     f"{name} {p['tag']} ({p['licence']}), unchanged, by its developers\n"
                      f"  source: https://github.com/{p['repo']}/tree/{p['tag']}\n"
                      f"  file:   https://github.com/{p['repo']}/releases/tag/{p['tag']}\n")
     with open(os.path.join(out, "versions.json"), "w", encoding="utf-8") as f:

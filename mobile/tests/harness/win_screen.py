@@ -6,7 +6,7 @@ import json, logging, os, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "src"))
 os.environ["WINLINK_STREAM"] = os.path.abspath(sys.argv[1]); OUT = os.path.abspath(sys.argv[2]); os.makedirs(OUT, exist_ok=True)
-import stream, stream_host, stream_pair, stream_setup as setup, stream_view
+import sound, stream, stream_host, stream_pair, stream_setup as setup, stream_view
 logging.basicConfig(level=logging.DEBUG, format="      %(message)s", stream=sys.stdout)
 results = []
 def check(name, ok, info=""):
@@ -31,9 +31,10 @@ program = stream.program("sunshine")
 # (stands in for WinLink.exe: somebody has clicked No when Windows asked about it)
 setup.ITSELF = r"C:\Windows\System32\notepad.exe"; rule = lambda *a: subprocess.run(["netsh", "advfirewall", "firewall", *a], capture_output=True, text=True).stdout; rule("add", "rule", "name=Notepad", "dir=in", "action=block", f"program={setup.ITSELF}")
 rule("add", "rule", "name=Only at home", "dir=in", "action=allow", "profile=private", r"program=C:\Windows\explorer.exe"); check("a No to Windows' question counts as closed, and so does a Yes for private networks only", not setup.firewall_open(setup.ITSELF) and not setup.firewall_open(r"C:\Windows\explorer.exe")); rule("delete", "rule", "name=Only at home")
-known = setup._keys(r"SOFTWARE\Microsoft\SystemCertificates\TrustedPublisher\Certificates"); print("before:", setup.state(program), setup.monitors(), flush=True); before = own()
+known = setup._keys(r"SOFTWARE\Microsoft\SystemCertificates\TrustedPublisher\Certificates"); print("before:", setup.state(program), setup.monitors(), list(setup._sounds()), flush=True); before = own(); silent = not setup.has_sound(); print("this PC has", "no sound" if silent else "sound", flush=True)
 began = time.time(); code = setup.main("install", setup.my_sid()); print(open(os.path.join(setup.folder(), "setup.log"), encoding="utf-8").read()); going[0] = False; check("one set-up for everything", code == 0, f"{code}, {time.time() - began:.1f} s")
 check("it's all there", all(setup.state(program).values()), setup.state(program)); check("WinLink itself can be reached, from your own networks only", setup.firewall_open(setup.ITSELF) and "LocalSubnet" in rule("show", "rule", "name=WinLink"), rule("show", "rule", "name=WinLink")); check("and the extra screen is off", until(lambda: not extra(), 10), setup.monitors())
+there = lambda kind: [(maker, name) for _, maker, name, _ in setup._sounds(kind)]; check("a PC without speakers and without Steam has a silent one now", setup.silent_speaker() and there("Render") == [(setup.CABLE, setup.CABLE_END)], there("Render")); check("and no microphone that isn't one", not there("Capture"), there("Capture"))
 again = time.time(); check("doing it twice changes nothing", setup.main("install", setup.my_sid()) == 0 and setup.device() == r"ROOT\DISPLAY\0000", f"{setup.device()}, {time.time() - again:.1f} s"); until(lambda: not extra(), 10)
 # (the first time after Windows has started, pnputil says "not connected" and the task's second step has to do it: only that one, here)
 import html, re; steps = re.findall(r"<Command>(.*?)</Command>\s*<Arguments>(.*?)</Arguments>", subprocess.run(["schtasks", "/query", "/tn", setup.TASK_ON, "/xml"], capture_output=True, text=True).stdout, re.S); cmd, args = map(html.unescape, steps[-1])
@@ -47,11 +48,12 @@ try:
     began = time.time(); ok = setup.arrange(sizes[0], rates[0], True); host.start("ZZ Test PC", [], output_name=which); check("and can be told to send it", ok and host.running, f"{time.time() - began:.1f} s")
     me = stream_pair.Identity(os.path.join(OUT, "home", "me")); server = stream_pair.Server("127.0.0.1", host.port, me); threading.Thread(target=lambda: host.let_in("1234", "ZZ Laptop"), daemon=True).start(); cert = server.pair("1234"); server = stream_pair.Server("127.0.0.1", host.port, me, cert)
     view = stream_view.Moonlight(stream.program("moonlight"), os.path.join(OUT, "home", "view"), me); view.remember([{"id": server.info()["id"], "name": "ZZ Test PC", "address": "127.0.0.1", "port": host.port, "cert": cert}])
-    view.start(f"127.0.0.1:{host.port}", "Desktop", {"w": 1600, "h": 1000, "hz": 75, "kbit": 12000, "codec": "h264", "window": True}); check("a stream of it", until(lambda: view.report().get("shown"), 30), view.report()); time.sleep(3)
+    view.start(f"127.0.0.1:{host.port}", "Desktop", {"w": 1600, "h": 1000, "hz": 75, "kbit": 12000, "codec": "h264", "window": True}, sound.into(tape := os.path.join(OUT, "heard.raw"))); check("a stream of it", until(lambda: view.report().get("shown"), 30), view.report()); time.sleep(3)
+    sound.play(OUT).join(20)
     e = extra(); check("in the other computer's size and rate", e and (e.get("w"), e.get("h"), e.get("hz")) == (1600, 1000, 75), setup.monitors()); check("the PC's own screen is dark meanwhile", own() is None, setup.monitors())
     was = setup.scale(e["name"]); now = setup.scale(e["name"], 175); check("what's on it can be as large as elsewhere", now and now >= 125 and setup.scale(e["name"]) == now, (was, now, setup.scale(e["name"]))); setup.scale(e["name"], 100)
     from PIL import ImageGrab
-    ImageGrab.grab().save(os.path.join(OUT, "extra.png")); view.stop(); print("how it went:", view.report(), flush=True)
+    ImageGrab.grab().save(os.path.join(OUT, "extra.png")); view.stop(); print("how it went:", view.report(), flush=True); h = sound.heard(tape); check("its sound comes along, though this PC has no speakers", h["seconds"] > 3 and abs(h["db"] + 20) < 3, h); os.remove(tape)
     import ctypes; ctypes.windll.user32.ChangeDisplaySettingsExW(None, None, None, 0, None); time.sleep(1.5); e = extra(); check("a game leaves full screen: it stays as it is", e and (e.get("w"), e.get("h"), e["main"]) == (1600, 1000, True) and own() is None, setup.monitors())
     began = time.time(); host.stop(); setup.screen_off(); check("afterwards its own screen is as it was", until(lambda: own() and (own()["w"], own()["h"]) == (before["w"], before["h"]), 15), f"{time.time() - began:.1f} s, {setup.monitors()}")
     check("and the extra one is gone", not extra() and own()["main"], setup.monitors())
@@ -75,7 +77,7 @@ finally:
     except NameError: pass
     host.stop()
 two = subprocess.run([sys.executable, os.path.join(HERE, "stream_two.py"), os.path.join(OUT, "two"), sys.argv[1]], env={**os.environ, "WANT": "1600x1000x75"}, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240); print("\n".join(l for l in two.stdout.splitlines() if l.startswith(("PASS", "FAIL", "the ", "this "))), "\n.....\n", two.stdout[-9000:] if two.returncode else "", two.stderr[-1500:]); check("one click: the whole way, in the other computer's size", two.returncode == 0)
-code = setup.main("remove", setup.my_sid()); left = setup.state(program); check("all of it can be taken away again", code == 0 and not left["firewall"] and not left["screen"] and setup.device() is None and not os.path.exists(setup.folder()), (code, left, setup.device())); check("and its rules", "No rules match" in rule("show", "rule", "name=WinLink"), rule("show", "rule", "name=WinLink"))
+code = setup.main("remove", setup.my_sid()); left = setup.state(program); check("all of it can be taken away again", code == 0 and not left["firewall"] and not left["screen"] and setup.device() is None and not os.path.exists(setup.folder()), (code, left, setup.device())); check("the silent speaker too", until(lambda: setup.silent_speaker() is None and not there("Render"), 25), there("Render")); check("and its rules", "No rules match" in rule("show", "rule", "name=WinLink"), rule("show", "rule", "name=WinLink"))
 rule("add", "rule", "name=Yes", "dir=in", "action=allow", f"program={setup.ITSELF}"); setup.main("install", setup.my_sid()); setup.main("remove", setup.my_sid()); check("what somebody allowed it before stays", setup.firewall_open(setup.ITSELF)); rule("delete", "rule", "name=Yes")
 drivers = subprocess.run(["pnputil", "/enum-drivers", "/class", "Display"], capture_output=True, text=True).stdout; check("with its driver", "mttvdd" not in drivers.lower(), drivers[-400:] if "mttvdd" in drivers.lower() else "")
 import shutil

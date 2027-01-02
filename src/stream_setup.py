@@ -9,7 +9,8 @@ Windows' own, and only when the person clicks "Set up":
                      While it's on, this PC's own monitor is dark. So it also goes off by itself as soon as WinLink is gone, however that
                      happened, and whenever Windows starts.
   controllers        ViGEmBus, the driver for virtual controllers (the same that the Controllers page installs).
-  sound              where Steam is: its "Steam Streaming Speakers". With them this PC stays quiet while the other one plays its sound.
+  sound              a speaker that plays into nothing. With it there's sound on the other computer even if this PC has no speakers, and
+                     this PC stays quiet meanwhile. Where Steam is, its "Steam Streaming Speakers"; else VB-CABLE, which comes along.
 
 The elevated part is WinLink itself: `WinLink.exe --screen-setup install <the person's SID>` or `remove`. It works out everything else
 by itself. What it does goes into setup.log, which WinLink then shows under Activity.
@@ -41,6 +42,7 @@ TASK_ON, TASK_OFF = r"WinLink\Screen on", r"WinLink\Screen off"
 DISPLAY_CLASS = uuid.UUID("4d36e968-e325-11ce-bfc1-08002be10318")
 FIREWALL, SCREEN, PADS, SOUND = 1, 2, 4, 8       # the elevated part's exit code: what didn't work
 SPEAKERS = "Steam Streaming Speakers"
+CABLE, CABLE_END = "VB-Audio Virtual Cable", "CABLE Input"                  # VB-CABLE: its maker's name for it, and the end that plays
 REVISION = "2"                                   # of what _install_screen() does: with another one there, the set-up is offered again
 ITSELF = sys.executable if getattr(sys, "frozen", False) else None             # WinLink.exe: whoever wants to open a screen asks it first
 
@@ -129,30 +131,57 @@ def has_pads():
     return _value(r"SYSTEM\CurrentControlSet\Services\ViGEmBus", "ImagePath") is not None
 
 
-def _sounds():
-    """[(name, is it part of a monitor)] of what can play sound here now."""
-    base = r"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render"
+def _sounds(kind="Render"):
+    """[(its number, its maker's name for it, its own name, is it part of a monitor)] of what can play sound here now ("Capture": record)."""
+    base = rf"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\{kind}"
     for one in _keys(base):
         if _value(rf"{base}\{one}", "DeviceState") == 1:                     # (active: there, and plugged in)
             more = dict(_values(rf"{base}\{one}\Properties"))
-            yield str(more.get("{b3f8fa53-0004-438e-9003-51a46e139bfc},6", "")), more.get("{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},0") == 9        # its maker's name for it; DigitalAudioDisplayDevice
+            yield (one, str(more.get("{b3f8fa53-0004-438e-9003-51a46e139bfc},6", "")), str(more.get("{a45c254e-df1c-4efd-8020-67d146a850e0},2", "")),
+                   more.get("{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},0") == 9)                # DigitalAudioDisplayDevice
+
+
+def has_sound():
+    """Can anything play sound here? If not, Windows doesn't even let programs make any, and there's none to send."""
+    return any(True for _ in _sounds())
 
 
 def sound_goes_dark():
     """Is the only sound here in a monitor? Then there's none while that is off."""
     found = list(_sounds())
-    return bool(found) and all(in_monitor for _, in_monitor in found)
+    return bool(found) and all(in_monitor for *_, in_monitor in found)
 
 
-def steams_speakers():
-    """Steam's driver for them, if Steam is here and they aren't yet."""
+def silent_speaker():
+    """What plays into nothing here, as Sunshine's "virtual_sink" wants it: "" for Steam's, which it finds by itself; VB-CABLE's number;
+    None: there isn't one."""
+    found = list(_sounds())
+    if any(SPEAKERS in maker for _, maker, *_ in found):
+        return ""
+    return next(("{0.0.0.00000000}." + one for one, maker, name, _ in found if CABLE in maker and name == CABLE_END), None)
+
+
+def _steams():
+    """Steam's driver for its speakers, if Steam is here."""
     path = os.path.join(os.environ.get("COMMONPROGRAMFILES(X86)", r"C:\Program Files (x86)\Common Files"), "Steam", "drivers", "Windows10", "x64", "SteamStreamingSpeakers.inf")
-    return path if os.path.exists(path) and not any(SPEAKERS in name for name, _ in _sounds()) else None
+    return path if os.path.exists(path) else None
+
+
+def _cables(program):
+    """VB-CABLE's own set-up, as it came with WinLink."""
+    path = os.path.join(os.path.dirname(os.path.dirname(program)), "silent-speaker", "VBCABLE_Setup_x64.exe") if program else ""
+    return path if os.path.exists(path) else None
+
+
+def speaker_to_add(program):
+    """"steam" or "cable": the silent speaker that the set-up would add. None: there is one, or there's none to be had."""
+    return None if silent_speaker() is not None else "steam" if _steams() else "cable" if _cables(program) else None
 
 
 def state(program):
-    """{"firewall", "screen", "pads", "sound"}: True where nothing is left to do."""
-    return {"firewall": firewall_open(program) and (ITSELF is None or firewall_open(ITSELF)), "screen": has_screen(), "pads": has_pads(), "sound": steams_speakers() is None}
+    """{"firewall", "screen", "pads", "sound"}: True where nothing is left to do. "speaker": which one would be added."""
+    add = speaker_to_add(program)
+    return {"firewall": firewall_open(program) and (ITSELF is None or firewall_open(ITSELF)), "screen": has_screen(), "pads": has_pads(), "sound": add is None, "speaker": add}
 
 
 # ================================================================ the extra screen, on and off
@@ -182,8 +211,8 @@ def monitors():
                  **({"w": mode.w, "h": mode.h, "hz": mode.hz, "at": (mode.place[0], mode.place[1])} if on else {})} for s in screens]
 
 
-def _run(*command, timeout=60):
-    r = subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=timeout, creationflags=NO_WINDOW)
+def _run(*command, timeout=60, cwd=None):
+    r = subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=timeout, creationflags=NO_WINDOW, cwd=cwd)
     return r.returncode, (r.stdout + r.stderr).strip()
 
 
@@ -670,6 +699,83 @@ def _remove_screen(say):
         say(f"its settings: {e}")
 
 
+class _Com:
+    """The two things of Windows' sound that can't be read in the registry: which device plays by default, and choosing that. (Windows has
+    no official way to choose; this is the one its own Settings take, and Sunshine too.)"""
+    def __init__(self):
+        self.ole = o = ctypes.OleDLL("ole32")
+        try:
+            o.CoInitializeEx(None, 0)
+        except OSError:                          # (it's been done, in the other way: just as good)
+            pass
+        self.devices, self.policy = self._new("BCDE0395-E52F-467C-8E3D-C4579291692E", "A95664D2-9614-4F35-A746-DE8DB63617E6"), \
+            self._new("870AF99C-171D-4F9E-AF0D-E63DF40C2BC9", "F8679F50-850A-41CF-9C72-430F290290C8")
+
+    def _new(self, what, face):
+        guid, out = [(ctypes.c_ubyte * 16)(*uuid.UUID(x).bytes_le) for x in (what, face)], ctypes.c_void_p()
+        self.ole.CoCreateInstance(guid[0], None, 23, guid[1], ctypes.byref(out))
+        return out
+
+    @staticmethod
+    def _call(thing, n, *args):
+        kinds = [ctypes.c_wchar_p if isinstance(a, str) else ctypes.c_int if isinstance(a, int) else ctypes.c_void_p for a in args]
+        table = ctypes.cast(thing, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+        ctypes.WINFUNCTYPE(ctypes.HRESULT, ctypes.c_void_p, *kinds)(table[n])(thing, *args)
+
+    def defaults(self):
+        """{(0 plays | 1 records, 0 sounds | 1 music | 2 talking): the device's number}"""
+        out = {}
+        for flow in (0, 1):
+            for role in (0, 1, 2):
+                dev, text = ctypes.c_void_p(), ctypes.c_void_p()
+                try:
+                    self._call(self.devices, 4, flow, role, ctypes.byref(dev))                      # GetDefaultAudioEndpoint
+                    self._call(dev, 5, ctypes.byref(text))                                           # GetId
+                    out[flow, role] = ctypes.wstring_at(text.value)
+                except OSError:                  # (there's none)
+                    continue
+        return out
+
+    def choose(self, number, role):
+        self._call(self.policy, 13, number, role)                                                    # SetDefaultEndpoint
+
+    def hide(self, number):
+        self._call(self.policy, 14, number, 0)                                                       # SetEndpointVisibility
+
+
+def _install_cable(program, say):
+    """VB-CABLE, by its own set-up. Only the end that plays is of use here, so the other ones (a microphone that hears it, and sixteen
+    channels) are switched off, and what played and recorded by default still does."""
+    com = _Com()
+    before = com.defaults()
+    code, said = _run(program, "-i", "-h", timeout=150, cwd=os.path.dirname(program))
+    end = time.time() + 20
+    while silent_speaker() is None and time.time() < end:
+        time.sleep(0.3)
+    say(f"sound: {CABLE}: {code} {said} {'is there' if silent_speaker() is not None else 'is NOT there'}")
+    if silent_speaker() is None:
+        raise OSError(f"{CABLE} didn't come")
+    with open(os.path.join(folder(), "cable"), "w", encoding="ascii"):                               # (ours to take away again)
+        pass
+    time.sleep(1)                                # (the others come right after it)
+    for flow, kind in (("0.0.0", "Render"), ("0.0.1", "Capture")):
+        for one, maker, name, _ in list(_sounds(kind)):
+            if CABLE in maker and name != CABLE_END:
+                com.hide(f"{{{flow}.00000000}}.{one}")
+    now = com.defaults()
+    for (flow, role), number in before.items():
+        if now.get((flow, role)) != number:
+            com.choose(number, role)
+    say(f"default devices: {before} -> {com.defaults()}")
+
+
+def _remove_cable(program, say):
+    mine = os.path.join(folder(), "cable")
+    if program and os.path.exists(mine):
+        say(f"sound: {CABLE}: {_run(program, '-u', '-h', timeout=150, cwd=os.path.dirname(program))}")
+        os.remove(mine)
+
+
 def main(what, sid):
     """`--screen-setup install|remove <SID>`, elevated."""
     import stream
@@ -722,14 +828,17 @@ def main(what, sid):
                 say(f"controllers: {code} {said}")
                 if code not in (0, 3010):        # (3010: after a restart)
                     raise OSError(f"its installer ended with {code}")
+
         def sound():
-            path = steams_speakers()
-            if path:
+            add = speaker_to_add(program)
+            if add == "steam":
                 n, again = ctypes.WinDLL("newdev", use_last_error=True), ctypes.c_int()
                 n.DiInstallDriverW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_ulong, ctypes.POINTER(ctypes.c_int)]
-                if not n.DiInstallDriverW(None, path, 0, ctypes.byref(again)):
+                if not n.DiInstallDriverW(None, _steams(), 0, ctypes.byref(again)):
                     raise OSError(f"{SPEAKERS}: error {ctypes.get_last_error() & 0xFFFFFFFF:#x}")
                 say(f"sound: {SPEAKERS} installed")
+            elif add == "cable":
+                _install_cable(_cables(program), say)
         if program:
             step(FIREWALL, firewall)
         if what == "install":
@@ -739,6 +848,7 @@ def main(what, sid):
             step(SOUND, sound)
         else:
             step(SCREEN, lambda: _remove_screen(say))
+            step(SOUND, lambda: _remove_cable(_cables(program), say))
         say(f"done ({failed})")
     if what == "remove":
         import shutil

@@ -64,6 +64,13 @@ def vigembus():
     return _service("ViGEmBus")
 
 
+def _speaker():
+    """Windows: the speaker that plays into nothing, if it's the one that came with WinLink (Steam's it finds by itself)."""
+    import stream_setup
+    sink = stream_setup.silent_speaker()
+    return {"virtual_sink": sink} if sink else {}
+
+
 def _plain(folder):
     """Windows: Sunshine opens some of its files the old way, in which letters that aren't in this PC's alphabet are lost (C:\\Users\\Jörg, or
     worse). So its folder gets a path without them: Windows' short name for it, or else a folder of its own that only this person can open."""
@@ -135,6 +142,7 @@ class Sunshine:
                 "lan_encryption_mode": 2, "wan_encryption_mode": 2,          # the picture is always encrypted
                 # Controllers: with the driver WinLink has anyway. (Without this it looks for one that costs money, for a long time)
                 **({"gamepad_driver": "vigembus" if vigembus() else "none"} if IS_WIN else {"gamepad_driver": "none"} if IS_MAC else {}),
+                **(_speaker() if IS_WIN else {}),
                 "log_path": self._path("sunshine.log"), "file_state": self._path("state.json"), "credentials_file": self._path("login.json"),
                 "file_apps": self._path("apps.json"), "pkey": self._path("server.key"), "cert": self._path("server.crt"), **more}
 

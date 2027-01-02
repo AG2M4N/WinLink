@@ -180,7 +180,7 @@ jobs:
           python -c "import sys; sys.path.insert(0, 'src'); import app, kvm, net, cli"
           if (-not (Test-Path dist\WinLink\deskflow\deskflow-core.exe)) { throw "the engine is missing" }
           if (-not (Get-ChildItem dist\WinLink -Recurse -Filter opus.dll)) { throw "libopus is missing" }
-          foreach ($f in "sunshine\sunshine.exe", "moonlight\Moonlight.exe", "virtual-screen\MttVDD.inf", "SOURCES.txt") { if (-not (Test-Path "dist\WinLink\stream\$f")) { throw "$f is missing" } }
+          foreach ($f in "sunshine\sunshine.exe", "moonlight\Moonlight.exe", "virtual-screen\MttVDD.inf", "silent-speaker\VBCABLE_Setup_x64.exe", "SOURCES.txt") { if (-not (Test-Path "dist\WinLink\stream\$f")) { throw "$f is missing" } }
           python packaging\check_opus.py src
           if ($LASTEXITCODE) { throw "Opus check failed" }
           & dist\WinLink\deskflow\deskflow-core.exe --version

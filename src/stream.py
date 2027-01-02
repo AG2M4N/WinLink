@@ -9,11 +9,12 @@ Two paired WinLinks talk about it over a connection of its own (kind "screen"), 
    "link": {"mbit", "stalls", "wifi"}, "tunes",
    "ts": its address on the tailnet}
                                                     {"wait": "..."}                       (what takes a moment)
-                                                    {"ok": true, "port", "id", "addresses", "app", "picture", "kind"}
+                                                    {"ok": true, "port", "id", "addresses", "app", "picture", "kind",
+                                                     "note": what the person should know, like "no speakers"}
   {"pair": "4821"}        (the first time)          {"paired": true}
   {"go": true}            (Moonlight starts)        {"ready": true}
   {"still": 1}            (every few seconds)       {"still": 1}
-  {"note": {...}}         (how it's going)          {"bye": "..."}                        (it was ended over there)
+                                                    {"bye": "..."}                        (it was ended over there)
 
 While it's open, so is the screen. When it closes, for whatever reason, the sending program stops soon after.
 """
@@ -349,6 +350,13 @@ class Screens:
             raise out["error"]
         return out["info"], out["chip"], out["picture"]
 
+    def _no_sound(self):
+        """What to tell whoever looks when this PC has no sound to send. (Windows: without anything that plays, programs can't make any.)"""
+        if not IS_WIN or stream_setup.has_sound():
+            return ""
+        return f"There's no sound, because {self.node.name} has no speakers or headphones." + \
+            (" Its Screens page can add a silent speaker." if stream_setup.speaker_to_add(self.host.program) else "")
+
     def _start_host(self, want=None):
         if self.rest is not None:
             self.rest.cancel()
@@ -437,7 +445,8 @@ class Screens:
                     log.warning("screen: over Tailscale: %s", e)
                     raise StreamError(f"Tailscale on {self.node.name} doesn't let the picture through at the moment") from None
             chan.send_json({"ok": True, "port": self.host.port, "id": info["id"], "name": self.node.name, "addresses": _own_addresses(here_ip),
-                            "app": app if app in {g["name"] for g in self.games()} else "Desktop", "picture": picture, "kind": want["link"]["kind"]})
+                            "app": app if app in {g["name"] for g in self.games()} else "Desktop", "picture": picture, "kind": want["link"]["kind"],
+                            **({"note": note} if (note := self._no_sound()) else {})})
             self.on_change()
             chan.settimeout(45)                  # (it starts a program that it may never have started before)
             while True:
@@ -595,7 +604,7 @@ class Screens:
                                                                                           "monitor": s["monitor"]} if s else {})}
                           for p in self.node.connected() if p.os not in ("android", "ios") for s in [p.shared.get("screen")]],
             "view": None if w is None else {"id": w.peer.id, "name": w.peer.name, "app": w.app, "stage": w.stage, "text": w.text, "picture": w.picture_words,
-                                            "limits": w.limits, "since": w.since},
+                                            "limits": w.limits, "note": w.note, "since": w.since},
         }
 
 
@@ -695,6 +704,7 @@ class View:
         self.stage, self.text = "busy", "Connecting…"
         self.picture = None
         self.picture_words, self.limits = "", []
+        self.note = ""                           # what the other side wants to say about it
         self.since = 0
         self.chan = self.moonlight = self.tunnel = None
         self.up = self.sound = False             # Moonlight has the screen; and it plays that computer's sound
@@ -751,7 +761,7 @@ class View:
             if self.stage != "failed":
                 if self.why and not self.stopped:
                     s.tell(self.why + ".")
-                self._say("closed", self.why + "." if self.why and not self.stopped else "")
+                self._say("closed", self.why + "." if self.why and not self.stopped else self.note if self.since else "")
 
     def _end(self):
         if self.moonlight is not None:
@@ -778,6 +788,7 @@ class View:
                         **({"ts": next((ip for ip in s.node.embedded.status().get("ips") or [] if "." in ip), None)} if s.node.in_tunnel(chan.sock) else {})})
         there = self._answer("ok")
         picture = self.picture = clean_picture(there.get("picture"))
+        self.note = str(there.get("note") or "")[:200]
         identity = Identity(os.path.join(folder, "me"))
         address = self._reach(there)
         server = Server(address, there["port"], identity, (known.get(there["id"]) or {}).get("cert"))

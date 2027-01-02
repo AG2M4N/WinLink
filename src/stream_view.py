@@ -187,6 +187,7 @@ def numbers(text):
     return {k: v for k, v in {
         "arrived": find(r"Incoming frame rate from network: ([\d.]+)"), "decoded": find(r"Decoding frame rate: ([\d.]+)"),
         "drawn": find(r"Rendering frame rate: ([\d.]+)"), "send_ms": find(r"Host processing latency min/max/average: [\d.]+/[\d.]+/([\d.]+)"),
+        "send_least": find(r"Host processing latency min/max/average: ([\d.]+)"),
         "lost": find(r"Frames dropped by your network connection: ([\d.]+)"), "jitter": find(r"Frames dropped due to network jitter: ([\d.]+)"),
         "network_ms": find(r"Average network latency: (\d+) ms"), "network_varies": find(r"variance: (\d+) ms"),
         "decode_ms": find(r"Average decoding time: ([\d.]+)"), "draw_ms": find(r"Average rendering time[^:]*: ([\d.]+)"),

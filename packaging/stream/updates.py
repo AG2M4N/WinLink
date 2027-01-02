@@ -4,8 +4,9 @@
   python packaging/stream/updates.py --write    puts the newest releases into upstream.json, with their checksums
   python packaging/stream/updates.py --report FILE    the same as text for a pull request
 
-Asks GitHub (with GITHUB_TOKEN, or as `gh` is signed in, if there is one). Pre-releases aren't taken."""
-import json, os, re, subprocess, sys, urllib.error, urllib.request
+Asks GitHub (with GITHUB_TOKEN, or as `gh` is signed in, if there is one), and the maker's page for what isn't there. Pre-releases
+aren't taken."""
+import hashlib, json, os, re, subprocess, sys, urllib.error, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIST = os.path.join(HERE, "upstream.json")
@@ -54,8 +55,25 @@ def affected(tag, ranges, fixed=""):
     return all({"<": have < v, "<=": have <= v, ">": have > v, ">=": have >= v, "=": have == v}[sign] for sign, v in bounds(ranges))
 
 
+def page(url):
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=60) as r:
+        return r.read()
+
+
+def look_there(p):
+    """A program that isn't on GitHub: the newest file its maker's page links to, by its name."""
+    f = next(iter(p["files"].values()))
+    found = re.findall(re.escape(f["name"]).replace(re.escape("{version}"), r"(\d+(?:\.\d+)*)"), page(p["site"]).decode("utf-8", "replace"))
+    if not found:
+        raise SystemExit(f"{p['site']} doesn't offer a {f['name']} any more. Is it called something else now? Then change upstream.json.")
+    tag = max(found, key=number)
+    return {"new": {"tag_name": tag, "html_url": p["site"], "published_at": ""} if number(tag) > number(p["tag"]) else None, "warnings": []}
+
+
 def look(name, p):
     """-> {"new": release or None, "warnings": [...]} for one program"""
+    if "site" in p:
+        return look_there(p)
     new = ask(f"repos/{p['repo']}/releases/latest") if p["follow"] else None
     if new and p["tag"] and number(new["tag_name"]) <= number(p["tag"]):
         new = None
@@ -71,6 +89,11 @@ def look(name, p):
 
 def take(p, release):
     """Puts this release into the list: its tag, and the checksum GitHub keeps for every file."""
+    if "site" in p:                              # (there, nobody keeps a checksum: it's the file's as it is today)
+        for f in p["files"].values():
+            f["sha256"] = hashlib.sha256(page(f["url"] + f["name"].replace("{version}", release["tag_name"]))).hexdigest()
+        p["tag"] = release["tag_name"]
+        return
     version, files = release["tag_name"].lstrip("v"), {a["name"]: a for a in release["assets"]}
     for system, f in p["files"].items():
         asset = files.get(f["name"].replace("{version}", version))
@@ -95,7 +118,7 @@ def main():
         was, r, inside = p["tag"], look(name, p), bool(p["files"] or p.get("commit"))
         if r["new"]:
             todo = True
-            out.append(f"**{name}** {was or '(nothing)'} → [{r['new']['tag_name']}]({r['new']['html_url']}) of {r['new']['published_at'][:10]}")
+            out.append(f"**{name}** {was or '(nothing)'} → [{r['new']['tag_name']}]({r['new']['html_url']})" + (f" of {r['new']['published_at'][:10]}" if r["new"]["published_at"] else ""))
             if write:
                 take(p, r["new"])
         elif inside:
