@@ -107,6 +107,8 @@ def until(f, seconds=25):
 # ---------------------------------------------------------------- go
 until(lambda: "WinLink started" in open(os.path.join(OUT, "computer.log")).read(), 30); time.sleep(1.5)     # (a command sent before that starts a second one)
 check("WinLink runs on the computer", until(lambda: "Devices" in pc("status") or "No devices" in pc("status")), pc("status"))
+online = lambda: re.search(r"Active default network: \d+", sh("dumpsys connectivity"))                       # (now and then an emulator starts without its Wi-Fi)
+if not until(online, 40): print("the emulated phone has no network: its Wi-Fi off and on again", flush=True); sh("svc wifi disable"); time.sleep(3); sh("svc wifi enable"); print("then:", until(online, 60), flush=True)
 adb("uninstall", APP)
 print(adb("install", "-g", APK, timeout=180).strip())
 for s in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"): sh(f"settings put global {s} 1")
