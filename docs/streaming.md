@@ -9,8 +9,14 @@ Inside are programs by other people, unchanged:
 | Shows it | [Moonlight](https://github.com/moonlight-stream/moonlight-qt) (GPL-3.0) | the computer in front of you |
 | Shows it on a phone | [Moonlight for Android](https://github.com/moonlight-stream/moonlight-android) (GPL-3.0), built from its source | WinLink's Android app |
 | A screen that isn't there | [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) (MIT, signed) | Windows, when the monitor can't do what the other side can |
+| A speaker that isn't there | [VB-CABLE](https://www.vb-cable.com) by VB-Audio (donationware, signed by Microsoft) | Windows without Steam: sound even if the PC has no speakers |
 
 They come with WinLink. Nobody installs them, types a code, or sees their settings.
+
+VB-CABLE is the only one that isn't open source. Its maker [allows](https://vb-audio.com/Services/licensing.htm) programs to bring it along
+unchanged and to install it without a window, as long as they say where it comes from and that it is a donationware, all participations are
+welcome (the Screens page, the README and `SOURCES.txt` do). Whoever hands it out inside a company has to buy licences for it there. To do
+without it, take `silent-speaker` out of `upstream.json`: nothing else has to change, and a PC without any sound output then says so.
 
 ## Two rules
 
@@ -25,9 +31,9 @@ They come with WinLink. Nobody installs them, types a code, or sees their settin
 - `packaging/stream/fetch.py` fetches them for one system, checks them and unpacks them into `bin/stream/`. For the phone app
   (`fetch.py android`) it fetches Moonlight's source, and its commit has to be the one in the list. The libraries Moonlight needs there,
   and what may not be thrown away when the app is shrunk, are read from its own build files.
-- `packaging/stream/updates.py` asks GitHub for newer versions and for security advisories that touch the ones inside.
-  With `--write` it puts the newer ones into the list.
-- `.github/workflows/stream-updates.yml` does that every Monday: it builds the new list, **streams a real picture with it**
+- `packaging/stream/updates.py` asks GitHub for newer versions and for security advisories that touch the ones inside (and VB-CABLE's page
+  for that one). With `--write` it puts the newer ones into the list.
+- `.github/workflows/stream-updates.yml` does that every Monday: it builds the new list, **streams a real picture and a tone with it**
   (`stream.yml` between computers, `phone.yml` to an Android phone), and opens a pull request that says what's new and whether it passed.
 
 So an update is: read the pull request, merge it, release WinLink.
@@ -70,7 +76,7 @@ critical; fixed in Sunshine 2026.516). When there's a release without that hole,
 
 A PC can only send what its own monitor shows. So "Set up" on the Screens page (`stream_setup.py`) does once, after one question of
 Windows' own, what needs an administrator: firewall rules for Sunshine and for WinLink itself (from local networks and Tailscale only), the Virtual Display
-Driver, ViGEmBus for controllers, and Steam's silent speakers where Steam is. "Undo" and the uninstaller take it away again.
+Driver, ViGEmBus for controllers, and a silent speaker. "Undo" and the uninstaller take it away again.
 
 - The driver's screen is a device that's **switched off**. Two scheduled tasks switch it on and off without an administrator. All they
   do is run `pnputil` on that one device, and nobody but an administrator can change them.
@@ -87,6 +93,20 @@ Driver, ViGEmBus for controllers, and Steam's silent speakers where Steam is. "U
   whoever wants to look. If Sunshine can't use the extra screen, this PC's own is sent.
 - **The own monitor always comes back:** when the screen is closed, with Ctrl+Alt+Shift+Q on the PC itself, by itself within a second or
   two if WinLink crashes (the task waits for that), and at every start of Windows.
+
+## Sound
+
+It comes along with every screen (48 kHz stereo), and the computer whose screen it is stays quiet meanwhile. Moonlight plays it where it's
+looked at. A microphone doesn't travel the other way: neither program does that.
+
+- **A Mac:** Sunshine takes the sound of the whole system and mutes its speakers (macOS 14.2 and newer).
+- **Linux:** Sunshine plays everything into a silent output of its own (PulseAudio, PipeWire).
+- **Windows** can only pass on what some output plays. Without speakers, headphones or a monitor with sound, programs can't make any sound at all,
+  which is how many a PC in another room is. So the set-up adds an output that plays into nothing, and while a screen is open everything goes
+  there (`virtual_sink`): Steam's "Steam Streaming Speakers" if Steam is installed, else VB-CABLE. Of that one's three ends two are switched off
+  right away (a microphone that hears it, and one with sixteen channels), and what played by default before still does.
+- A PC without any output that wasn't set up says so to whoever looks (`note` in the answer to `open`).
+- WinLink's own *Share sound* steps aside, so nothing is heard twice (`_mind_sound` in `app.py`).
 
 ## A Mac: its Wi-Fi without pauses
 
@@ -111,7 +131,7 @@ network and decoding took; what was too slow is lowered next time, what had room
 
 - `src/stream_host.py` and `src/stream_view.py` are the only files that know these programs. Each asks first: Sunshine's
   API whether it lists waiting devices (since 2026.906), Moonlight's `--help` which options there are.
-- The tests say which door has moved: `stream_real.py` (one stream with the real programs), `stream_two.py` (two whole WinLinks, with the
+- The tests say which door has moved: `stream_real.py` (one stream with the real programs, and a tone that has to arrive: `sound.py`), `stream_two.py` (two whole WinLinks, with the
   real programs or with stand-ins), `win_screen.py` (Windows' set-up and the extra screen), all run by `stream.yml`; `mac_air.py` (a Mac's Wi-Fi); and
   `android_app.py` (the phone), run by `phone.yml` (from `tests.yml`, with *phone* ticked).
 - **Known, and worked around:** Sunshine 2026.9 looks for a paid controller driver for 24 seconds when it starts (`stream_host._Door`);

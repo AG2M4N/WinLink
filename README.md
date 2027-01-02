@@ -354,7 +354,8 @@ Nothing else to install, no codes to type, and nothing to adjust:
   connections. The page says what kept it from being better.
 - **Windows gets an extra screen** in the other computer's size and speed, so a PC with a small monitor, or with none, still gives a sharp
   picture. Meanwhile its own monitor is dark (unless its sound comes from there). The same keys on the PC itself bring it back.
-- **Sound, keyboard, mouse and controllers** go along. Games come from Steam and the Epic Games launcher.
+- **Sound, keyboard, mouse and controllers** go along. The computer itself stays quiet meanwhile, and **Set up** gives a PC without
+  speakers a silent one, so that there's sound too. Games come from Steam and the Epic Games launcher.
 - **Private:** off until you switch it on, only for devices you've paired, always encrypted. The computer says who's looking, and
   **Stop** ends it.
 - **A cable is best.** On Wi‑Fi, 5 GHz works well.
@@ -364,8 +365,9 @@ Nothing else to install, no codes to type, and nothing to adjust:
 - Windows' own sign-in and administrator questions can't be seen from elsewhere.
 
 Inside are [Sunshine](https://github.com/SunshineStream/Sunshine) and [Moonlight](https://github.com/moonlight-stream), unchanged, and the
-[Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver). New versions of them come with WinLink's updates
-([how](docs/streaming.md)).
+[Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver). The silent speaker is Steam's where Steam is, else
+VB-CABLE from [www.vb-cable.com](https://www.vb-cable.com): a donationware, all participations are welcome. New versions of them come with
+WinLink's updates ([how](docs/streaming.md)).
 
 </details>
 

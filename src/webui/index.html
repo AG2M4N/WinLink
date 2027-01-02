@@ -1524,7 +1524,7 @@ function renderScreens(s) {
   paint("screen-share", (w ? `<div class="row" data-key="viewer">${icon("screens", true, "green")}<div class="grow"><div class="name">${esc(w.name)} is looking at it</div>
       <div class="sub good"><i class="dot live" style="--dot:var(--good)"></i>${[w.picture ? esc(w.picture) : "Opening…", howLong(w.since)].join(" · ")}</div></div><button class="btn primary" data-act="screen_stop_viewer">Stop</button></div>` : "")
     + `<div class="row" data-key="share">${icon("screens", h.on, "indigo")}<div class="grow"><div class="name">Share this computer's screen</div>
-      <div class="sub ${h.problem ? "bad" : ""}">${!h.available ? "This WinLink came without the program for that." : h.problem ? sentence(h.problem) : h.trying ? `<span class="pulse"></span>Finding out what this ${thisOne()} can do…`
+      <div class="sub ${h.problem ? "bad" : ""}">${!h.available ? esc(h.cant || "This WinLink came without the program for that.") : h.problem ? sentence(h.problem) : h.trying ? `<span class="pulse"></span>Finding out what this ${thisOne()} can do…`
         : h.on ? `Your paired devices can open it, use it, and play its games. ${does}` : "Off. Nobody can see it. When it's on, only devices you've paired can."}</div></div>${h.available ? sw("share_screen", h.on) : ""}</div>` + setup + air
     + (h.may?.record === false ? `<div class="row" data-key="record">${icon("screens", true, "pink")}<div class="grow"><div class="name">macOS needs your permission</div>
       <div class="sub bad">Turn WinLink on under Privacy &amp; Security › Screen &amp; System Audio Recording. macOS then opens WinLink again.</div></div><button class="btn" data-act="open_privacy">Open settings</button></div>` : "")

@@ -791,6 +791,7 @@ def main(what, sid):
         def say(text):
             out.write(text + "\n")
             out.flush()
+            log.info("set-up: %s", text)         # (for the test: in the elevated part nobody listens)
 
         def step(bit, work):
             nonlocal failed

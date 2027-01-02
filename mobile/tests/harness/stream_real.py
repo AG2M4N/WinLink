@@ -5,7 +5,7 @@ and a photo of what it shows must have the right colours in the right places.
 
 Linux: Sunshine sees the X display in DISPLAY, Moonlight draws on the one in VIEW_DISPLAY (both Xvfb). Windows and Mac: both on
 the one desktop, Moonlight in a window beside the picture. For CI machines: it takes over the screen."""
-import glob, json, os, shutil, subprocess, sys, threading, time
+import glob, json, os, re, shutil, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "src"))
 os.environ["WINLINK_STREAM"] = os.path.abspath(sys.argv[1])
@@ -90,7 +90,7 @@ try:
     began = time.time(); view.child.proc.terminate() if not IS_WIN else subprocess.run(["taskkill", "/PID", str(view.child.proc.pid)], capture_output=True); until(lambda: not view.running, 12)
     r = view.report(); check("closed, it says how it went", not view.running and r.get("numbers", {}).get("arrived", 0) > 5, (f"{time.time() - began:.1f} s", r))
     if plays:
-        h = sound.heard(tape); print("the sound that came:", h, flush=True)
+        h = sound.heard(tape); print("the sound that came:", h, *[line for line in host._log().splitlines() if re.search(r"audio|opus| tap|sink", line, re.I)][-14:], sep="\n      ", flush=True)
         check("its sound comes along", h["seconds"] > 3 and abs(h["db"] + 20) < 3, h)
     if os.path.exists(tape): os.remove(tape)
     time.sleep(12 if IS_MAC else 1)             # (on a Mac, Sunshine 2026.914 ends itself 10 s after a stream: it waits for its sound in vain)

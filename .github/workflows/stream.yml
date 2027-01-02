@@ -69,6 +69,15 @@ jobs:
           DISPLAY=:1 openbox & DISPLAY=:2 openbox & sleep 1
           DISPLAY=:1 VIEW_DISPLAY=:2 "$RUNNER_TEMP/v/bin/python" mobile/tests/harness/stream_real.py bin/stream "$RUNNER_TEMP/out"
           DISPLAY=:1 VIEW_DISPLAY=:2 "$RUNNER_TEMP/v/bin/python" mobile/tests/harness/stream_two.py "$RUNNER_TEMP/out/two" bin/stream
+      - name: Sunshine may hear this Mac (as somebody allows it in System Settings; GitHub's Macs only allow the microphone)
+        if: runner.os == 'macOS'
+        run: |
+          system_profiler SPAudioDataType | grep -v "^$" || true
+          for list in "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "/Library/Application Support/com.apple.TCC/TCC.db"; do
+            sudo sqlite3 "$list" "INSERT OR REPLACE INTO access SELECT 'kTCCServiceAudioCapture', $(sudo sqlite3 "$list" "SELECT group_concat(name) FROM pragma_table_info('access') WHERE cid > 0") FROM access WHERE service = 'kTCCServiceMicrophone';"
+            sudo sqlite3 "$list" "SELECT service, client, auth_value FROM access WHERE service IN ('kTCCServiceAudioCapture', 'kTCCServiceScreenCapture');"
+          done
+          sudo pkill -x tccd || true
       - name: Stream
         if: runner.os != 'Linux'
         shell: bash

@@ -68,6 +68,11 @@ Average rendering time (including monitor V-sync latency): 3.02 ms
 r = V.read_log(LOG); check("Moonlight's report is read", r["picture"] == "2560x1440x165" and r["numbers"] == {"arrived": 164.9, "decoded": 164.88, "drawn": 164.1, "send_ms": 3.4, "send_least": 2.1, "lost": .03, "jitter": .51, "network_ms": 1.0, "network_varies": 0.0, "decode_ms": 1.92, "draw_ms": 3.02}, r)
 check("and its complaints", V.read_log("00:00:02 - SDL Error (0): Connection terminated: -100")["error"] == "-100")
 
+# A Mac that's too old for Sunshine: its header says so
+import struct, stream_here as H
+with open(__file__ + ".mach", "wb") as f: f.write(struct.pack("<8I", 0xFEEDFACF, 0x100000C, 0, 2, 2, 40, 0, 0) + struct.pack("<4I", 0x1B, 16, 0, 0) + struct.pack("<6I", 0x32, 24, 1, 14 << 16 | 2 << 8, 15 << 16, 0))
+check("which macOS a program needs", H.mac_needs(f.name) == (14, 2) and H.mac_needs(__file__) == (0, 0), H.mac_needs(f.name)); os.remove(f.name)
+
 # While a screen is open, this computer's keyboard and mouse aren't shared with the next one (kvm.Sharing.pause), and then they are again
 import tempfile, types, kvm
 sent, runs = [], []

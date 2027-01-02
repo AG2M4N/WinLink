@@ -211,7 +211,7 @@ def screen(app, args):
     what, rest = (args[0] if args else "status"), args[1:]
     if what == "share" and rest[:1] in (["on"], ["off"]):
         if s.host is None:
-            raise LookupError("this WinLink came without the program that sends the screen")
+            raise LookupError(s.cant or "this WinLink came without the program that sends the screen")
         on = rest[0] == "on"
         s.set_share(on)
         time.sleep(0.2)

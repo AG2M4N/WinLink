@@ -23,6 +23,7 @@ import ipaddress
 import json
 import logging
 import os
+import platform
 import queue
 import re
 import secrets
@@ -131,7 +132,9 @@ class Screens:
         self.busy = lambda peer, on: todo.put((peer, on))
         for key, value in (("share_screen", False), ("screen_mode", "auto"), ("screen_chip", None), ("screen_extra", None), ("mac_asked_afresh", False)):
             settings.data.setdefault(key, value)
-        send, show = program("sunshine"), program("moonlight")
+        send, show, self.cant = program("sunshine"), program("moonlight"), ""
+        if IS_MAC and send and (need := here.mac_needs(send)) > tuple(int(x) for x in platform.mac_ver()[0].split(".")[:2]):
+            send, self.cant = None, f"This Mac can open other screens. For sharing its own it needs macOS {need[0]}.{need[1]} or newer."
         self.host = stream_host.Sunshine(send, os.path.join(folder, "host")) if send else None
         self.moonlight_at = show
         self.problem = ""                        # why this screen can't be opened at the moment
@@ -596,7 +599,7 @@ class Screens:
         return {
             "can_show": self.moonlight_at is not None, "leave": stream_view.LEAVE, "mode": self.settings["screen_mode"],
             "air": self.air.state() if self.air is not None else None,
-            "share": {"available": self.host is not None, "on": bool(self.settings["share_screen"]), "trying": self.trying, "problem": self.problem, "may": may,
+            "share": {"available": self.host is not None, "cant": self.cant, "on": bool(self.settings["share_screen"]), "trying": self.trying, "problem": self.problem, "may": may,
                       "chip": {"name": stream_host.CHIPS.get(chip["id"], chip["id"]), "card": chip.get("card", ""), "none": chip["id"] == "software"} if chip else None,
                       "setup": self.setup, "setting_up": self.setting_up, "extra": None if self.extra is None else "alone" if self.extra.alone else "beside",
                       "viewer": {"id": v["id"], "name": v["name"], "since": v["since"], "picture": v["picture"]} if v else None},

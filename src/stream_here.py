@@ -6,6 +6,7 @@ Every question has an answer on every system; where one can't be found out, it's
 import ctypes
 import os
 import re
+import struct
 import subprocess
 import sys
 import time
@@ -202,6 +203,25 @@ def mac_may(ask=False):
             record = True                        # (can't tell: then Sunshine will)
         _may[:] = {"record": record, "control": kvm.mac_accessibility_ok() is not False}, time.monotonic()
     return _may[0]
+
+
+def mac_needs(program):
+    """The macOS a program says it needs, (14, 2): its header has that (Mach-O, LC_BUILD_VERSION). (0, 0): it doesn't say."""
+    try:
+        with open(program, "rb") as f:
+            head = f.read(32)
+            magic, *_, count, size, _, _ = struct.unpack("<8I", head)
+            commands = f.read(size) if magic == 0xFEEDFACF else b""
+    except (OSError, struct.error):
+        return 0, 0
+    at = 0
+    for _ in range(count if commands else 0):
+        kind, length = struct.unpack_from("<2I", commands, at)
+        if kind == 0x32:
+            least = struct.unpack_from("<I", commands, at + 12)[0]
+            return least >> 16, least >> 8 & 255
+        at += max(8, length)
+    return 0, 0
 
 
 def mac_ask(settings):
