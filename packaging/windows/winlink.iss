@@ -78,8 +78,10 @@ end;
 { Before any file is replaced: end every program running from WinLink's folder (WinLink, its
   Deskflow engine, its Tailscale helper). The updater starts this installer silently just before
   WinLink quits; if one of them was still running, its files couldn't be replaced, the silent
-  install gave up ("Rolling back changes") and nothing was updated. Only programs in this folder:
-  a Deskflow installed on its own is left alone. Asked to close first, then ended. }
+  install gave up ("Rolling back changes") and nothing was updated. Also those in WinLink's folder
+  for settings: the Deskflow engine runs from there, and is the same file on the disk (a hard link).
+  Only programs in these two: a Deskflow installed on its own is left alone. Asked to close first,
+  then ended. }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Code, I: Integer;
@@ -87,9 +89,9 @@ var
 begin
   Result := '';
   if not DirExists(ExpandConstant('{app}')) then Exit;
-  Script := '$d = ''' + ExpandConstant('{app}') + '\''; ' +
+  Script := '$d = ''' + ExpandConstant('{app}') + '\'', ''' + ExpandConstant('{userappdata}') + '\WinLink\''; ' +
             'for ($i = 0; $i -lt 40; $i++) { ' +
-            '$p = Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) }; ' +
+            '$p = Get-Process | Where-Object { $q = $_.Path; $q -and ($d | Where-Object { $q.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }) }; ' +
             'if (-not $p) { exit 0 }; ' +
             'if ($i -lt 6) { $p | ForEach-Object { $null = $_.CloseMainWindow() } } ' +
             'else { $p | Stop-Process -Force -ErrorAction SilentlyContinue }; ' +

@@ -213,9 +213,13 @@ jobs:
           $running = @(Get-Process | Where-Object { $_.Path -like "$app\*" } | ForEach-Object { $_.Path })
           "running from WinLink's folder: $($running -join ', ')"
           if (-not $running) { throw "WinLink didn't start, so this checks nothing" }
+          # The keyboard is being shared: its engine runs from WinLink's other folder, but is the same file on the disk
+          python -c "import os, sys, time; sys.path.insert(0, 'src'); import kvm; f = kvm.Files(os.path.join(os.environ['APPDATA'], 'WinLink', 'kvm')); f.fingerprint(); f.write_settings('zz', '192.0.2.1'); e = kvm.Engine(r'$app\deskflow\deskflow-core.exe', f, print); e.start('client'); time.sleep(6); os._exit(0 if e.running else 1)"
+          if ($LASTEXITCODE -or -not (Get-Process deskflow-core -ErrorAction SilentlyContinue)) { throw "the shared keyboard's engine doesn't run, so this checks nothing" }
           $p = Start-Process $setup -ArgumentList "/SILENT","/SUPPRESSMSGBOXES","/NORESTART","/CLOSEAPPLICATIONS","/LOG=$env:RUNNER_TEMP\setup2.log" -PassThru; $p.WaitForExit()
           $log = Get-Content "$env:RUNNER_TEMP\setup2.log"
           if ($p.ExitCode -or ($log -match "Rolling back")) { $log | Select-Object -Last 60; throw "updating over a running WinLink failed ($($p.ExitCode))" }
+          if (Get-Process deskflow-core -ErrorAction SilentlyContinue) { throw "the shared keyboard's engine is still the old one" }
           "updated over the running WinLink"
           Get-Process | Where-Object { $_.Path -like "$app\*" } | Stop-Process -Force -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@v6

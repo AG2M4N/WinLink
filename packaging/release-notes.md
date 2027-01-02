@@ -11,6 +11,8 @@
 
 **Android:** computers nearby show up sooner and stay in the list. The app now also hears what they announce all the time, and no longer depends on Bonjour alone, whose answers often get lost over Wi‑Fi.
 
+**Windows:** installing a new version by hand no longer gives up ("Rolling back changes") while keyboard and mouse are being shared. Computers on two networks, such as a PC that shares its internet over a cable, are found on both.
+
 Inside are [Sunshine](https://github.com/SunshineStream/Sunshine) and [Moonlight](https://github.com/moonlight-stream), unchanged. They make the downloads larger. Their new versions come with WinLink's updates.
 
 Everything else is as in [2027.1.6](https://github.com/AG2M4N/WinLink/releases/tag/v2027.1.6). Coming from an older version than 2026.12.11? On Android, uninstall the old WinLink first (its name inside Android changed).
