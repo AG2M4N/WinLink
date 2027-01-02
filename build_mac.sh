@@ -48,6 +48,7 @@ if [ -d "$L/bin/stream/Sunshine.app" ]; then
   for a in Sunshine.app Moonlight.app; do ditto "$L/bin/stream/$a" "build/dist/WinLink.app/Contents/Library/$a"; done
   cp "$L/bin/stream/versions.json" build/dist/WinLink.app/Contents/Library/stream-versions.json
   cp "$L/bin/stream/SOURCES.txt" build/dist/WinLink.app/Contents/Library/stream-SOURCES.txt
+  ditto "$L/bin/stream/licences" build/dist/WinLink.app/Contents/Library/stream-licences
 fi
 sh packaging/mac/sign.sh build/dist/WinLink.app
 rm -rf WinLink.app && ditto build/dist/WinLink.app WinLink.app

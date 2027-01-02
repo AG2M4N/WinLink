@@ -23,6 +23,8 @@
 // is calling. The helper exits when WinLink closes its stdin.
 //
 // The device's identity is stored encrypted (see store.go), so you sign in once.
+//
+// And one thing that has nothing to do with Tailscale: `linkts speaker <name>` is a silent speaker on Windows (speaker_windows.go).
 package main
 
 import (
@@ -63,6 +65,13 @@ type status struct {
 }
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "speaker" { // linkts speaker <name>: speaker_windows.go
+		if err := speaker(os.Args[2]); err != nil {
+			fmt.Println("ERROR", err)
+			os.Exit(1)
+		}
+		return
+	}
 	dir := flag.String("dir", "", "where to keep this device's Tailscale state")
 	hostname := flag.String("hostname", "link", "device name on the tailnet")
 	port := flag.Int("port", 50555, "WinLink's port on the tailnet")

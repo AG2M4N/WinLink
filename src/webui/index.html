@@ -1508,7 +1508,7 @@ function renderScreens(s) {
   const setup = !u || !h.on ? "" : missing || h.setting_up ? `<div class="row" data-key="setup">${icon("settings", true, "yellow")}<div class="grow"><div class="name">${u.firewall ? "Make it even better" : "One more step"}</div>
       <div class="sub">${h.setting_up ? `<span class="pulse"></span>Windows is asking you. After a Yes, this takes about a minute.` : `${[u.firewall ? "" : "Lets your computers through Windows' firewall",
         u.screen ? "" : "adds an extra screen, so the other computer gets a sharp picture in its own size and speed", u.pads ? "" : "adds the driver for controllers",
-        u.sound ? "" : `adds ${u.speaker === "cable" ? "a silent speaker (VB-CABLE, a donationware from www.vb-cable.com)" : "Steam's silent speakers"}, so the sound plays on the other side, and only there`].filter(Boolean).join(", ").replace(/^a/, "A")}. Windows asks you once.`}</div></div>
+        u.sound ? "" : `adds ${u.speaker === "steam" ? "Steam's silent speakers" : "a silent speaker"}, so the sound plays on the other side, and only there`].filter(Boolean).join(", ").replace(/^a/, "A")}. Windows asks you once.`}</div></div>
       <button class="btn primary" data-act="screen_setup" ${h.setting_up ? "disabled" : ""}>Set up${h.setting_up ? "…" : ARROW}</button></div>`
     : `<div class="row" data-key="setup">${icon("tick", true, "green")}<div class="grow"><div class="name">Windows is set up</div>
       <div class="sub">${h.extra === "alone" ? `This PC's own screen is dark while the other computer has it. Bring it back with ${keyCaps("Ctrl+Alt+Shift+Q")}`

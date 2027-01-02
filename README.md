@@ -366,8 +366,8 @@ Nothing else to install, no codes to type, and nothing to adjust:
 
 Inside are [Sunshine](https://github.com/SunshineStream/Sunshine) and [Moonlight](https://github.com/moonlight-stream), unchanged, and the
 [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver). The silent speaker is Steam's where Steam is, else
-VB-CABLE from [www.vb-cable.com](https://www.vb-cable.com): a donationware, all participations are welcome. New versions of them come with
-WinLink's updates ([how](docs/streaming.md)).
+it's made with the driver of [Synchronous Audio Router](https://github.com/eiz/SynchronousAudioRouter). New versions of them come with WinLink's
+updates ([how](docs/streaming.md)).
 
 </details>
 

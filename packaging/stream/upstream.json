@@ -4,6 +4,7 @@
       "what": "sends the screen",
       "repo": "SunshineStream/Sunshine",
       "licence": "GPL-3.0",
+      "licence_text": "LICENSE",
       "tag": "v2026.914.233613",
       "follow": true,
       "files": {
@@ -33,6 +34,7 @@
       "what": "shows it",
       "repo": "moonlight-stream/moonlight-qt",
       "licence": "GPL-3.0",
+      "licence_text": "LICENSE",
       "tag": "v6.2.0",
       "follow": true,
       "files": {
@@ -67,6 +69,7 @@
       "what": "a screen that isn't there (Windows)",
       "repo": "VirtualDrivers/Virtual-Display-Driver",
       "licence": "MIT",
+      "licence_text": "LICENSE",
       "tag": "26.12.3",
       "follow": true,
       "files": {
@@ -77,17 +80,22 @@
       }
     },
     "silent-speaker": {
-      "what": "a speaker that plays into nothing, for PCs without Steam's (Windows): VB-CABLE",
-      "site": "https://vb-audio.com/Cable/",
-      "licence": "donationware by VB-Audio",
-      "note": "VB-CABLE comes from www.vb-cable.com. It is a donationware, all participations are welcome.",
-      "tag": "46",
+      "what": "the driver for a speaker that plays into nothing, for PCs without Steam's (Windows)",
+      "repo": "eiz/SynchronousAudioRouter",
+      "licence": "MIT",
+      "licence_text": "driver/LICENSE",
+      "tag": "v0.14.0",
       "follow": true,
       "files": {
         "windows": {
-          "name": "VBCABLE_Driver_Pack{version}.zip",
-          "url": "https://download.vb-audio.com/Download_CABLE/",
-          "sha256": "bc44e8974191a5a2427d6c979e2dab08dbb09925f3f435dfa2f0ba3e45b6eb90"
+          "name": "SynchronousAudioRouter-0.14.0.433-x64.msi",
+          "like": "SynchronousAudioRouter-{version}(\\.\\d+)?-x64\\.msi",
+          "only": [
+            "SynchronousAudioRouter.sys",
+            "SynchronousAudioRouter.inf",
+            "SynchronousAudioRouter.cat"
+          ],
+          "sha256": "cc3a22c972927ce7c0773118d79ef2e0369b700d12607aebc77959c552255de6"
         }
       }
     },

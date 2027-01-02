@@ -65,7 +65,7 @@ def vigembus():
 
 
 def _speaker():
-    """Windows: the speaker that plays into nothing, if it's the one that came with WinLink (Steam's it finds by itself)."""
+    """Windows: the speaker that plays into nothing, if it's WinLink's own (Steam's it finds by itself)."""
     import stream_setup
     sink = stream_setup.silent_speaker()
     return {"virtual_sink": sink} if sink else {}

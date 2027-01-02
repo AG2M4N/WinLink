@@ -70,28 +70,45 @@ check("and its complaints", V.read_log("00:00:02 - SDL Error (0): Connection ter
 
 # Windows: Sunshine makes the silent speaker the default while somebody looks. If it ends hard, WinLink puts the old one back
 import json, tempfile, stream_setup as W
-ends = {"{aaaaaaaa-0000-0000-0000-000000000001}": ("Realtek(R) Audio", "Speakers"), "{bbbbbbbb-0000-0000-0000-000000000002}": ("Steam Streaming Speakers", "Speakers"), "{cccccccc-0000-0000-0000-000000000003}": ("USB Audio", "Headset")}
-REAL, STEAM, USB = ("{0.0.0.00000000}." + one.upper() for one in ends); now, chosen = {}, []          # (Windows writes them large or small)
+def sound(number, maker, name="Speakers", monitor=False, note=""): return W._Sound(number, maker, name, monitor, note)
+real, steam, usb = sound("{aaaaaaaa-0000-0000-0000-000000000001}", "Realtek(R) Audio"), sound("{bbbbbbbb-0000-0000-0000-000000000002}", W.SPEAKERS), sound("{cccccccc-0000-0000-0000-000000000003}", "USB Audio", "Headset")
+screen, own = sound("{dddddddd-0000-0000-0000-000000000004}", "NVIDIA High Definition Audio", "E2290", True), sound("{eeeeeeee-0000-0000-0000-000000000005}", "WinLink", "WinLink", False, W.SPEAKER_ID)
+ends, now, chosen = [real, steam, usb], {}, []; W._sounds = lambda: list(ends); id_ = lambda s: "{0.0.0.00000000}." + s.number.upper()          # (Windows writes them large or small)
 class Com:
     defaults = lambda self: dict(now)
     def choose(self, number, role): chosen.append((number, role)); now[0, role] = number
-W._Com, W._sounds = Com, lambda kind="Render": [(one, *names, False) for one, names in ends.items()]
-def looked(before, during, gone=()):
+W._Com = Com
+def looked(before, during, gone=None):
     """-> the default speaker after Sunshine has ended"""
-    path = os.path.join(tempfile.mkdtemp(), "sound.json"); now.clear(); chosen.clear(); now.update({(0, r): before for r in (0, 1, 2)} if before else {}); now[1, 0] = "{0.0.1.00000000}.{dddddddd-0000-0000-0000-000000000004}"
-    W.sound_before(path); now.update({(0, r): during for r in (0, 1, 2)} if during else {}); kept = {k: ends.pop(k) for k in list(ends) if k in gone}; W.sound_back(path); ends.update(kept); return now.get((0, 1)), not os.path.exists(path)
-check("it ends hard: the PC's own speaker is back", looked(REAL, STEAM) == (REAL, True) and sorted(chosen) == [(REAL, 0), (REAL, 1), (REAL, 2)], (now, chosen))
-check("Sunshine has done it itself: nothing to do", looked(REAL, REAL) == (REAL, True) and not chosen, chosen); check("somebody chose another one meanwhile: that stays", looked(REAL, USB) == (USB, True) and not chosen, chosen)
-check("the silent one was the default before: that stays", looked(STEAM, STEAM) == (STEAM, True) and not chosen, chosen); check("a speaker that's gone isn't chosen", looked(USB, STEAM, [list(ends)[2]]) == (STEAM, True) and not chosen, chosen); check("a PC without any", looked(None, None) == (None, True) and not chosen)
-# Which silent speaker: Steam's, else VB-CABLE if WinLink has added it. Somebody's own may lead somewhere, so only where nothing else plays
-home = tempfile.mkdtemp(); W.folder = lambda: home; W._cables = lambda program: "VBCABLE_Setup_x64.exe"; had = {"steam": None}; W._steams = lambda: had["steam"]
-def has(*names, ours=False, steam=None):
-    """-> (what Sunshine is told, what the set-up would add)"""
-    W._sounds = lambda kind="Render": [(f"{{{i}}}", *n) for i, n in enumerate(names)]; had["steam"] = steam; mark = os.path.join(home, W.OURS); open(mark, "w").close() if ours else os.path.exists(mark) and os.remove(mark); return W.silent_speaker(), W.speaker_to_add("x")
-speaker, screen, cable, steams = ("Realtek(R) Audio", "Speakers", False), ("NVIDIA High Definition Audio", "E2290", True), (W.CABLE, W.CABLE_END, False), (W.SPEAKERS, "Speakers", False)
-check("no sound at all: VB-CABLE, or Steam's where Steam is", has() == (None, "cable") and has(steam="x.inf") == (None, "steam")); check("speakers, but no silent one", has(speaker, screen) == (None, "cable"))
-check("Steam's: Sunshine knows that one", has(speaker, steams) == ("", None) and has(speaker, steams, cable, ours=True) == ("", None)); check("VB-CABLE from WinLink", has(speaker, cable, ours=True) == ("{0.0.0.00000000}.{1}", None))
-check("somebody's own VB-CABLE beside speakers stays theirs, and isn't installed again", has(speaker, cable) == (None, None) and has(speaker, cable, steam="x.inf") == (None, "steam")); check("without anything else to play on, it's used", has(cable) == ("{0.0.0.00000000}.{0}", None) and has(screen, cable) == ("{0.0.0.00000000}.{1}", None))
+    path = os.path.join(tempfile.mkdtemp(), "sound.json"); now.clear(); chosen.clear(); now.update({(0, r): id_(before) for r in (0, 1, 2)} if before else {}); now[1, 0] = "{0.0.1.00000000}.{ffffffff-0000-0000-0000-000000000006}"
+    W.sound_before(path); now.update({(0, r): id_(during) for r in (0, 1, 2)} if during else {}); was = list(ends); ends[:] = [s for s in ends if s is not gone]; W.sound_back(path); ends[:] = was; return now.get((0, 1)), not os.path.exists(path)
+check("it ends hard: the PC's own speaker is back", looked(real, steam) == (id_(real), True) and sorted(chosen) == [(id_(real), r) for r in (0, 1, 2)], (now, chosen))
+check("Sunshine has done it itself: nothing to do", looked(real, real) == (id_(real), True) and not chosen, chosen); check("somebody chose another one meanwhile: that stays", looked(real, usb) == (id_(usb), True) and not chosen, chosen)
+check("the silent one was the default before: that stays", looked(steam, steam) == (id_(steam), True) and not chosen, chosen); check("a speaker that's gone isn't chosen", looked(usb, steam, usb) == (id_(steam), True) and not chosen, chosen); check("a PC without any", looked(None, None) == (None, True) and not chosen)
+# Which silent speaker: Steam's, else WinLink's own, which needs its driver
+there = {"steam": None, "driver": None}; W._steams = lambda: there["steam"]; W._speakers = lambda program: "x.inf"; W.device = lambda *what: there["driver"]
+def has(*sounds, steam=None, driver=None):
+    """-> (what Sunshine is told, what the set-up would add, is there something to hear, does the monitor have to stay on)"""
+    ends[:] = sounds; there.update(steam=steam, driver=driver); return W.silent_speaker(), W.speaker_to_add("x"), W.plays_aloud(), W.sound_goes_dark()
+check("no sound at all: the set-up adds one, Steam's where Steam is", has() == (None, "own", False, False) and has(steam="x.inf") == (None, "steam", False, False)); check("the same with speakers", has(real, screen) == (None, "own", True, False))
+check("Steam's: Sunshine knows that one", has(real, steam) == ("", None, True, False) and has(steam) == ("", None, False, False)); check("set up, and nobody looks: nothing of it to be seen", has(screen, driver="x") == (None, None, True, True) and has(driver="x") == (None, None, False, False))
+check("somebody looks: WinLink's own, and the monitor may go dark", has(screen, own, driver="x") == ("{0.0.0.00000000}." + own.number, None, True, False))
+# It comes with whoever looks, and goes with them; but where nothing else plays, only once something does
+import threading, stream as M
+made = []
+class Speaker:
+    def __init__(self): made.append(self); self.there = True; ends.append(own)
+    def close(self): self.there = False; ends.remove(own)
+W.Speaker, M.stream_setup, timers = Speaker, W, []
+class Timer:
+    daemon = False
+    def __init__(self, after, call, args=()): self.go = lambda: call(*args)
+    def start(self): timers.append(self)
+was, M.threading = M.threading, types.SimpleNamespace(Timer=Timer) if "types" in globals() else __import__("types").SimpleNamespace(Timer=Timer); s = __import__("types").SimpleNamespace(speaker=None, ears=threading.Lock(), viewer=None, settings={"share_screen": True}); mind = lambda looking: M.Screens._mind_speaker(s, looking); s._mind_speaker = mind
+has(real, driver="x"); s.viewer = {}; mind(True); mind(True); up = len(made) == 1 and own in ends; mind(False); still = own in ends; s.viewer = None; mind(False); check("a PC with speakers: it's there while somebody looks, once, and not after", up and still and own not in ends and s.speaker is None, (len(made), ends))
+has(driver="x"); mind(True); mind(False); kept = own in ends and len(timers) == 1; ends.append(screen); timers.pop().go(); check("a PC without: it stays until the monitor is on again", kept and ends == [screen] and not timers, ends)
+has(driver="x"); mind(True); s.settings["share_screen"] = False; mind(False); check("or until the screen isn't shared any more", not ends and s.speaker is None, ends); has(real, steam); made.clear(); mind(True); check("with Steam's, none of our own", not made); has(real); mind(True); check("without the driver, none either", not made)
+M.threading = was
 
 # A Mac that's too old for Sunshine: its header says so
 import struct, stream_here as H

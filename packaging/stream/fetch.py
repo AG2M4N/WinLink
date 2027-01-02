@@ -17,11 +17,10 @@ def download(p, f, folder):
     name = f["name"].replace("{version}", version)
     path = os.path.join(folder, name)
     if not (os.path.exists(path) and checksum(path) == f["sha256"]):
-        # (from GitHub, or from its maker's own site)
-        url, who = (f["url"] + name, "Mozilla/5.0") if "url" in f else (f"https://github.com/{p['repo']}/releases/download/{p['tag']}/{name}", "WinLink-build")
+        url = f"https://github.com/{p['repo']}/releases/download/{p['tag']}/{name}"
         for left in (2, 1, 0):                   # (GitHub stumbles now and then)
             try:
-                with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": who}), timeout=60) as r, open(path, "wb") as out:
+                with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "WinLink-build"}), timeout=60) as r, open(path, "wb") as out:
                     shutil.copyfileobj(r, out, 1 << 20)
                 break
             except OSError:
@@ -41,10 +40,17 @@ def checksum(path):
     return h.hexdigest()
 
 
-def unpack(path, to, system):
-    """What's in the package, without the one folder around it that some have."""
+def unpack(path, to, system, only=()):
+    """What's in the package, without the one folder around it that some have. only: the files that are needed of an installer."""
     with tempfile.TemporaryDirectory(dir=os.path.dirname(to)) as t:
-        if path.endswith(".zip"):
+        if path.endswith(".msi"):                # (Windows unpacks those itself: "a" doesn't install anything)
+            subprocess.run(["msiexec", "/a", path, "/qn", "TARGETDIR=" + os.path.join(t, "all")], check=True)
+            found = {n: os.path.join(b, n) for b, _, files in os.walk(os.path.join(t, "all")) for n in files}
+            os.mkdir(os.path.join(t, "it"))
+            for n in only:
+                shutil.move(found[n], os.path.join(t, "it", n))
+            shutil.rmtree(os.path.join(t, "all"))
+        elif path.endswith(".zip"):
             with zipfile.ZipFile(path) as z:
                 z.extractall(t)
         elif path.endswith(".AppImage"):
@@ -105,7 +111,11 @@ def main():
     notes = []
     for name, p in wanted.items():
         to = os.path.join(out, name.capitalize() + ".app" if system.startswith("mac") else name)
-        unpack(download(p, p["files"][system], cache), to, system)
+        unpack(download(p, p["files"][system], cache), to, system, p["files"][system].get("only", ()))
+        os.makedirs(os.path.join(out, "licences"), exist_ok=True)                                 # (not in their packages, but they have to come along)
+        with urllib.request.urlopen(f"https://raw.githubusercontent.com/{p['repo']}/{p['tag']}/{p['licence_text']}", timeout=60) as r, \
+                open(os.path.join(out, "licences", name + ".txt"), "wb") as f:
+            shutil.copyfileobj(r, f)
         for extra in LEFT_OUT.get(name, []):
             if os.path.exists(os.path.join(to, extra)):
                 os.remove(os.path.join(to, extra))
@@ -115,8 +125,8 @@ def main():
                     os.chmod(os.path.join(base, n), 0o755 | stat.S_IFREG)
         size = sum(os.path.getsize(os.path.join(b, n)) for b, _, files in os.walk(to) for n in files if not os.path.islink(os.path.join(b, n)))
         print(f"{name} {p['tag']}: {size / 1e6:.0f} MB in {os.path.relpath(to, ROOT)}")
-        notes.append(f"{name} {p['tag']} ({p['licence']}), unchanged\n  {p['note']}\n  file:   {p['site']}\n" if "site" in p else
-                     f"{name} {p['tag']} ({p['licence']}), unchanged, by its developers\n"
+        notes.append(f"{name} {p['tag']} ({p['licence']}), unchanged, by its developers"
+                     + (f" (of it, only {', '.join(p['files'][system]['only'])})" if p["files"][system].get("only") else "") + "\n"
                      f"  source: https://github.com/{p['repo']}/tree/{p['tag']}\n"
                      f"  file:   https://github.com/{p['repo']}/releases/tag/{p['tag']}\n")
     with open(os.path.join(out, "versions.json"), "w", encoding="utf-8") as f:

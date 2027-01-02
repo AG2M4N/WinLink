@@ -148,6 +148,7 @@ class Screens:
         self._games, self._games_at = [], 0.0
         self.setup = None                        # Windows: what's been set up (stream_setup.state)
         self.setting_up = False
+        self.speaker, self.ears = None, threading.Lock()                       # Windows: a silent one for while somebody looks (stream_setup.Speaker)
         self.extra = None                        # Windows: _Extra while the extra screen is the one that's sent
         self.air = stream_air.Air(on_change) if IS_MAC else None                # a Mac: its Wi-Fi without pauses
 
@@ -237,7 +238,7 @@ class Screens:
 
     # ---- Windows: the one-time set-up, and the extra screen
     def _look_at_windows(self, first=False):
-        self.setup = {**stream_setup.state(self.host.program), "dark": not stream_setup.sound_goes_dark()}
+        self.setup = {**stream_setup.state(self.host.program), "dark": stream_setup.can_be_silent() or not stream_setup.sound_goes_dark()}
         if first and self.setup["screen"] and self.viewer is None:
             stream_setup.screen_off()            # (left on by a WinLink that crashed)
         self.on_change()
@@ -353,6 +354,26 @@ class Screens:
             raise out["error"]
         return out["info"], out["chip"], out["picture"]
 
+    def _mind_speaker(self, looking):
+        """Windows: the silent speaker comes with whoever looks, and goes with them. Where nothing else plays, it stays until something does:
+        a program that has lost its speaker often stays silent, even when the next one comes."""
+        with self.ears:
+            if self.speaker is not None and not self.speaker.there:
+                self.speaker = None
+            if looking and self.speaker is None and stream_setup.silent_speaker() is None and stream_setup.can_be_silent():
+                try:
+                    self.speaker = stream_setup.Speaker()
+                except OSError as e:
+                    log.warning("screen: the silent speaker: %s", e)
+            elif not looking and self.speaker is not None and self.viewer is None:
+                if stream_setup.plays_aloud() or not self.settings["share_screen"]:
+                    self.speaker.close()
+                    self.speaker = None
+                else:
+                    again = threading.Timer(5, self._mind_speaker, (False,))
+                    again.daemon = True
+                    again.start()
+
     def _no_sound(self):
         """What to tell whoever looks when this PC has no sound to send. (Windows: without anything that plays, programs can't make any.)"""
         if not IS_WIN or stream_setup.has_sound():
@@ -365,6 +386,8 @@ class Screens:
             self.rest.cancel()
             self.rest = None
         self._no_extra()                         # (the last one's, if the same device comes again right away)
+        if IS_WIN and want:
+            self._mind_speaker(True)
         return self.host.start(self.node.name, self.games(), **(self._extra_for(want) if IS_WIN and want else {}))
 
     def _stop_host(self):
@@ -378,6 +401,8 @@ class Screens:
                 if self.viewer is None:
                     self._no_extra()
                     self._stop_host()
+        if IS_WIN:
+            threading.Timer(1.5, self._mind_speaker, (False,)).start()         # (once Sunshine has given the PC its own one back)
         if self.rest is not None:
             self.rest.cancel()
         self.rest = threading.Timer(0 if self.extra else REST, over)
@@ -574,6 +599,8 @@ class Screens:
 
     def quit(self):
         """WinLink ends."""
+        if self.speaker is not None:
+            self.speaker.close()
         ends = [threading.Thread(target=self._no_extra if self.extra else self._stop_host, daemon=True)]
         if self.view is not None and self.view.moonlight is not None:
             ends.append(threading.Thread(target=self.view.moonlight.stop, daemon=True))

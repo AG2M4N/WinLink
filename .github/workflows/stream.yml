@@ -9,7 +9,7 @@ on:
       upstream: {description: "another upstream.json to test (its contents)", type: string, default: ""}
   push:
     branches: [main, test-opus]
-    paths: ["src/stream*.py", "packaging/stream/**", "mobile/tests/harness/stream_*.py", "mobile/tests/harness/win_screen.py", ".github/workflows/stream.yml"]
+    paths: ["src/stream*.py", "helper/speaker*", "packaging/stream/**", "mobile/tests/harness/stream_*.py", "mobile/tests/harness/win_screen.py", ".github/workflows/stream.yml"]
 
 permissions:
   contents: read
@@ -118,6 +118,11 @@ jobs:
           PY
           echo "PYTHONPATH=$(cygpath -w "$(ls -d "$PWD"/vg/vgamepad-*)")" >> "$GITHUB_ENV"
       - run: python packaging/stream/fetch.py windows
+      - uses: actions/setup-go@v6
+        with: {go-version-file: helper/go.mod, cache-dependency-path: helper/go.sum}
+      - name: The helper (it holds the silent speaker)
+        shell: bash
+        run: cd helper && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o ../bin/linkts-windows-amd64.exe . && { ../bin/linkts-windows-amd64.exe speaker nobody || true; }
       - run: python mobile/tests/harness/win_screen.py bin/stream "${{ runner.temp }}/out"
       - uses: actions/upload-artifact@v6
         if: always()

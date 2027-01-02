@@ -9,14 +9,9 @@ Inside are programs by other people, unchanged:
 | Shows it | [Moonlight](https://github.com/moonlight-stream/moonlight-qt) (GPL-3.0) | the computer in front of you |
 | Shows it on a phone | [Moonlight for Android](https://github.com/moonlight-stream/moonlight-android) (GPL-3.0), built from its source | WinLink's Android app |
 | A screen that isn't there | [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) (MIT, signed) | Windows, when the monitor can't do what the other side can |
-| A speaker that isn't there | [VB-CABLE](https://www.vb-cable.com) by VB-Audio (donationware, signed by Microsoft) | Windows without Steam: sound even if the PC has no speakers |
+| A speaker that isn't there | the driver of [Synchronous Audio Router](https://github.com/eiz/SynchronousAudioRouter) (MIT, signed by Microsoft) | Windows without Steam: sound even if the PC has no speakers |
 
 They come with WinLink. Nobody installs them, types a code, or sees their settings.
-
-VB-CABLE is the only one that isn't open source. Its maker [allows](https://vb-audio.com/Services/licensing.htm) programs to bring it along
-unchanged and to install it without a window, as long as they say where it comes from and that it is a donationware, all participations are
-welcome (the Screens page, the README and `SOURCES.txt` do). Whoever hands it out inside a company has to buy licences for it there. To do
-without it, take `silent-speaker` out of `upstream.json`: nothing else has to change, and a PC without any sound output then says so.
 
 ## Two rules
 
@@ -31,8 +26,8 @@ without it, take `silent-speaker` out of `upstream.json`: nothing else has to ch
 - `packaging/stream/fetch.py` fetches them for one system, checks them and unpacks them into `bin/stream/`. For the phone app
   (`fetch.py android`) it fetches Moonlight's source, and its commit has to be the one in the list. The libraries Moonlight needs there,
   and what may not be thrown away when the app is shrunk, are read from its own build files.
-- `packaging/stream/updates.py` asks GitHub for newer versions and for security advisories that touch the ones inside (and VB-CABLE's page
-  for that one). With `--write` it puts the newer ones into the list.
+- `packaging/stream/updates.py` asks GitHub for newer versions and for security advisories that touch the ones inside.
+  With `--write` it puts the newer ones into the list.
 - `.github/workflows/stream-updates.yml` does that every Monday: it builds the new list, **streams a real picture and a tone with it**
   (`stream.yml` between computers, `phone.yml` to an Android phone), and opens a pull request that says what's new and whether it passed.
 
@@ -102,11 +97,16 @@ looked at. A microphone doesn't travel the other way: neither program does that.
 - **A Mac:** Sunshine takes the sound of the whole system and mutes its speakers (macOS 14.2 and newer).
 - **Linux:** Sunshine plays everything into a silent output of its own (PulseAudio, PipeWire).
 - **Windows** can only pass on what some output plays. Without speakers, headphones or a monitor with sound, programs can't make any sound at all,
-  which is how many a PC in another room is. So the set-up adds an output that plays into nothing, and while a screen is open everything goes
-  there (`virtual_sink`): Steam's "Steam Streaming Speakers" if Steam is installed, else VB-CABLE. Of that one's three ends two are switched off
-  right away (a microphone that hears it, and one with sixteen channels), and what played by default before still does. Somebody's own VB-CABLE may
-  lead into a chat or a recorder, so it's left alone unless nothing else plays there.
-  Sunshine puts that one back itself at the end. WinLink notes it too (`sound_before`, `sound_back`), in case Sunshine ends hard.
+  which is how many a PC in another room is. So there's an output that plays into nothing, and while a screen is open everything goes there
+  (`virtual_sink`): Steam's "Steam Streaming Speakers" if Steam is installed, else one of WinLink's own, called "WinLink".
+- **WinLink's own** is only there while somebody looks (`Screens._mind_speaker`, `stream_setup.Speaker`), so it's never in anybody's way. The set-up adds
+  the driver of [Synchronous Audio Router](https://github.com/eiz/SynchronousAudioRouter): it makes a speaker for the program that holds its door open,
+  and takes it away when that program ends, however it ends. That program is WinLink's helper (`linkts speaker`, `helper/speaker_windows.go`). The driver
+  has no clock, so the helper also says every 10 ms that another 10 ms have been played. Everything it uses is described in the driver's
+  [docs/behavior.md](https://github.com/eiz/SynchronousAudioRouter/blob/v0.14.0/driver/docs/behavior.md) (appendix A has the numbers). Not on Windows for
+  ARM, or older than Windows 10 2004. Only this person and Windows' own sound may use the driver.
+- **The PC's own speaker comes back** when the screen is closed: Sunshine does that, and WinLink too (`sound_before`, `sound_back`), in case Sunshine
+  ends hard.
 - A PC without any output that wasn't set up says so to whoever looks (`note` in the answer to `open`).
 - WinLink's own *Share sound* steps aside, so nothing is heard twice (`_mind_sound` in `app.py`).
 
@@ -134,7 +134,7 @@ network and decoding took; what was too slow is lowered next time, what had room
 - `src/stream_host.py` and `src/stream_view.py` are the only files that know these programs. Each asks first: Sunshine's
   API whether it lists waiting devices (since 2026.906), Moonlight's `--help` which options there are.
 - The tests say which door has moved: `stream_real.py` (one stream with the real programs, and a tone that has to arrive: `sound.py`), `stream_two.py` (two whole WinLinks, with the
-  real programs or with stand-ins), `win_screen.py` (Windows' set-up and the extra screen), all run by `stream.yml`; `mac_air.py` (a Mac's Wi-Fi); and
+  real programs or with stand-ins), `win_screen.py` (Windows' set-up, the extra screen and the silent speaker), all run by `stream.yml`; `mac_air.py` (a Mac's Wi-Fi); and
   `android_app.py` (the phone), run by `phone.yml` (from `tests.yml`, with *phone* ticked).
 - **Known, and worked around:** Sunshine 2026.9 looks for a paid controller driver for 24 seconds when it starts (`stream_host._Door`);
   on a Mac it ends itself 10 seconds after a stream (`stream.REST`); Moonlight's Vulkan drawing crashes on some Macs (then Metal is used).
