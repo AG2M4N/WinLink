@@ -44,7 +44,7 @@ def unpack(path, to, system, only=()):
     """What's in the package, without the one folder around it that some have. only: the files that are needed of an installer."""
     with tempfile.TemporaryDirectory(dir=os.path.dirname(to)) as t:
         if path.endswith(".msi"):                # (Windows unpacks those itself: "a" doesn't install anything)
-            subprocess.run(["msiexec", "/a", path, "/qn", "TARGETDIR=" + os.path.join(t, "all")], check=True)
+            subprocess.run(["msiexec", "/a", os.path.abspath(path), "/qn", "TARGETDIR=" + os.path.join(t, "all")], check=True)
             found = {n: os.path.join(b, n) for b, _, files in os.walk(os.path.join(t, "all")) for n in files}
             os.mkdir(os.path.join(t, "it"))
             for n in only:
