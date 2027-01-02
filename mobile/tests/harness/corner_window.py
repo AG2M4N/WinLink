@@ -31,6 +31,12 @@ if sys.argv[1:2] == ["other"]:                  # the program somebody is workin
     top.mainloop()
     sys.exit()
 
+if "--round" not in sys.argv:                   # each round in a process of its own; once more if this machine got in the way (see strangers)
+    for _ in range(3):
+        code = subprocess.call([sys.executable, os.path.abspath(__file__), *(sys.argv[1:] or [tempfile.mkdtemp()]), "--round"])
+        if code != 75: break
+    sys.exit(code)
+
 OUT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp())
 os.makedirs(OUT, exist_ok=True)
 home, other = tempfile.mkdtemp(), tempfile.mkdtemp()
@@ -190,8 +196,8 @@ def drive(app):
     pc("quit"); daemon.kill()
     if user: user.kill()
     print(f"\n{sum(results)}/{len(results)} passed", flush=True)
-    if not all(results) and STRANGERS and "again" not in sys.argv:            # (nobody's fault but this machine's)
-        print(f"A window of this machine's own came in front: {STRANGERS}. Once more, without it.", flush=True); late.cancel(); os._exit(subprocess.call([sys.executable, *sys.argv, "again"]))
+    if not all(results) and STRANGERS:          # (nobody's fault but this machine's)
+        print(f"A window of this machine's own came in front {len(STRANGERS)} times: {STRANGERS[0]}. Once more.", flush=True); os._exit(75)
     os._exit(0 if all(results) else 1)
 
 

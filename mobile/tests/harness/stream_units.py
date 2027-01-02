@@ -97,6 +97,9 @@ if sys.platform != "win32":                     # (the stand-in for Deskflow is 
     e.start("server"); check("then it runs with them, and only once", Asked.started == ["server"] and e.proc is None and e.running, (Asked.started, e.proc)); e.stop()
     Asked.asked, Asked.answer, Asked.event = 0, "no", threading.Event(); e, said = engine(); e.start("client"); mine = e.proc; Asked.event.set(); check("after a No it just goes on", waitfor(lambda: not e.elevated) and e.proc is mine and e.running and "you said No" in e.problem and not said, (e.problem, said)); e.start("client"); check("and doesn't ask again", Asked.asked == 1); e.stop()
 kvm_elevated.Link = was
+way = kvm.Sharing.__new__(kvm.Sharing); way.node, way.bad_paths = types.SimpleNamespace(embedded=None), {}
+mac = lambda ip, route="wifi": types.SimpleNamespace(id="m", addresses=lambda: ["fe80::4ca:d838:c220:408d%20", "100.124.130.115", "192.168.29.206"], control=types.SimpleNamespace(route=route, chan=types.SimpleNamespace(getpeername=lambda: (ip, 50555, 0, 20))))
+check("the two talk over an address that's only valid with a network card's name: Deskflow gets the ordinary one", [way._paths(mac(ip))[0] for ip in ("fe80::4ca:d838:c220:408d", "::ffff:192.168.29.206", "192.168.29.206", "fe80::1%en0")] == [("direct", "192.168.29.206")] * 4, way._paths(mac("fe80::1")))
 
 # ---- a computer on two home networks (one passes its internet on over a cable) announces itself on both
 import ifaddr, net, types

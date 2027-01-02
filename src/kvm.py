@@ -26,6 +26,7 @@ import threading
 import time
 
 import kvm_phone
+from tailnet import is_tailscale
 
 log = logging.getLogger("winlink")
 IS_WIN = os.name == "nt"
@@ -951,6 +952,8 @@ class Sharing:
                 ip = ""
         if ip.startswith("::ffff:"):
             ip = ip[7:]
+        if ip.lower().startswith("fe80"):            # only goes together with the name of a network card, which Deskflow doesn't take
+            ip = next((a for a in peer.addresses() if re.fullmatch(r"\d+(\.\d+){3}", a) and not is_tailscale(a)), "")
         # over the built-in Tailscale, WinLink's link comes from the helper on this computer
         builtin = route == "tailscale" and (ip.startswith("127.") or ip == "::1")
         out = []
