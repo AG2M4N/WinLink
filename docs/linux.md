@@ -194,7 +194,10 @@ Transfers that drop resume where they stopped, and move from Tailscale to Wi‑F
 |---|---|
 | `winlink screen` | Whose screens can be opened from here, and who's looking at this one. |
 | `winlink screen share on\|off` | Let your paired computers and phones open this computer's screen, or not. |
+| `winlink screen control on\|off` | Whether they may control it too, or only watch. |
 | `winlink screen open <device> [<game>]` | Open a computer's desktop, or one of its games. |
+| `winlink screen keyboard here\|there` | Control it with this computer's keyboard and mouse, or only with its own. |
+| `winlink screen controllers here\|there` | The same for controllers. |
 | `winlink screen close` | Close the one that's open here. |
 | `winlink screen stop` | End it for whoever is looking at this computer. |
 
