@@ -298,6 +298,7 @@ class Engine:
         self.elevated = False          # Windows: run it with administrator rights (kvm_elevated.py)
         self.link = None
         self.problem = ""              # why administrator rights aren't in use, if they were wanted
+        self.asking = None             # the thread that waits for the answer to Windows' question
 
     @property
     def running(self):
@@ -312,24 +313,32 @@ class Engine:
             self.link.close()
             self.link = None
         self.problem = ""
-        if self.elevated:              # ask now (Windows' prompt), so a start later needn't wait for it
-            import kvm_elevated
-            if self.link is None:
-                self.link = kvm_elevated.Link(self.on_event)
+        return self._ask() if self.elevated else None
 
-            def ask(link=self.link):
-                try:
-                    link.open()
-                except kvm_elevated.Declined as e:     # said No: don't ask again until switched on again
-                    self.elevated = False
-                    self.problem = f"Not over admin windows: {e}."
-                    log.info("keyboard and mouse: %s", e)
-                except OSError as e:   # the next start says why and carries on normally
-                    log.info("keyboard and mouse: administrator rights: %s", e)
-            t = threading.Thread(target=ask, daemon=True, name="kvm elevate")
-            t.start()
-            return t
-        return None
+    def _ask(self):
+        """Asks for administrator rights, and doesn't wait: nobody may answer for hours (Windows sometimes only shows its question as a
+        blinking button in the taskbar). Until then Deskflow runs without them; after a Yes it's started once more ("__elevated__")."""
+        import kvm_elevated
+        if self.asking is not None and self.asking.is_alive():
+            return self.asking
+        if self.link is None:
+            self.link = kvm_elevated.Link(self.on_event)
+
+        def ask(link=self.link):
+            try:
+                link.open()
+            except kvm_elevated.Declined as e:         # said No: don't ask again until switched on again
+                self.elevated = False
+                self.problem = f"Not over admin windows: {e}."
+                log.info("keyboard and mouse: %s", e)
+            except OSError as e:
+                self.problem = f"Couldn't get administrator rights: {e}."
+                log.warning("keyboard and mouse: administrator rights: %s", e)
+            else:
+                self.on_event("__elevated__")
+        self.asking = threading.Thread(target=ask, daemon=True, name="kvm elevate")
+        self.asking.start()
+        return self.asking
 
     def _start_elevated(self, mode):
         """True if it started with administrator rights; False to start it normally instead."""
@@ -354,8 +363,11 @@ class Engine:
 
     def start(self, mode):
         self.stop()
-        if self.elevated and self._start_elevated(mode):
-            return
+        if self.elevated and self.link is not None and self.link.up:
+            if self._start_elevated(mode):
+                return
+        elif self.elevated:
+            self._ask()
         with self.lock:
             self.mode = mode
             flags = 0x08000000 if IS_WIN else 0                 # no console window
@@ -701,10 +713,11 @@ class Sharing:
             asking = self.engine.set_elevated(self.conf["elevated"]) if self.engine is not None else None
         self.on_change()
 
-        def then():                    # once the prompt's answered (not holding the lock meanwhile)
+        def then():                    # (not holding the lock meanwhile)
             if asking is not None:
-                asking.join()
-            self._restart()
+                asking.join()          # once the prompt's answered; after a Yes it restarts by itself ("__elevated__")
+            else:
+                self._restart()
             self.on_change()
         if self.engine is not None:
             threading.Thread(target=then, daemon=True, name="kvm elevate restart").start()
@@ -1103,6 +1116,10 @@ class Sharing:
 
     # ---- what Deskflow says
     def _on_line(self, line):
+        if line == "__elevated__":     # Windows' question was answered with Yes
+            threading.Thread(target=self._restart, daemon=True, name="kvm elevate restart").start()
+            self.on_change()
+            return
         if line.startswith("__exit__"):
             code = line.split()[-1]
             with self.lock:

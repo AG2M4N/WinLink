@@ -76,6 +76,28 @@ with tempfile.TemporaryDirectory() as t:
     k.pause(True); k.refresh(); k.set_share(True); check("nothing starts it meanwhile", k.role is None and runs.count("server") == 1 and sent == ["join", "leave"], (runs, sent))
     k.pause(False); check("it closes: the other computer is asked again", sent[-1] == "join", sent); k.clients["b"].update(fp="ab" * 32); k.refresh(); check("and it goes on", k.role == "server" and runs[-1] == "server", runs)
     k.set_share(False); n = len(sent); k.pause(True); k.pause(False); check("somebody who doesn't share it notices nothing", len(sent) == n and k.role is None and not k.status, (sent, k.status))
+# ---- Windows' question about administrator rights for the shared keyboard: it may stay unanswered for hours
+import kvm, kvm_elevated, tempfile as tf, threading, time, types
+d = tf.mkdtemp(); core = os.path.join(d, "core"); open(core, "w").write("#!/bin/sh\nexec sleep 60\n"); os.chmod(core, 0o755)
+class Asked:
+    asked, started, answer, event = 0, [], None, threading.Event()
+    def __init__(self, on_line): self.up = False
+    def open(self):
+        Asked.asked += 1; Asked.event.wait(20)
+        if Asked.answer != "yes": raise kvm_elevated.Declined("you said No to Windows' administrator prompt")
+        self.up = True
+    def start(self, mode): Asked.started.append(mode); self.running = True
+    def stop(self): self.running = False
+    def close(self): self.up = False
+was, kvm_elevated.Link = kvm_elevated.Link, Asked; waitfor = lambda f, t=5: next((True for _ in range(int(t / .05)) if f() or time.sleep(.05)), False)
+def engine(): said = []; e = kvm.Engine(core, types.SimpleNamespace(settings="x", folder=d), said.append); e.elevated = True; return e, said
+if sys.platform != "win32":                     # (the stand-in for Deskflow is a shell script)
+    e, said = engine(); t = time.time(); e.start("client"); check("nobody has answered yet: the keyboard is shared all the same", time.time() - t < 2 and e.running and e.proc is not None and not Asked.started, time.time() - t)
+    e.start("server"); check("started anew meanwhile, it doesn't ask twice", e.running and Asked.asked == 1, Asked.asked); Asked.answer = "yes"; Asked.event.set(); check("a Yes, whenever it comes, is passed on", waitfor(lambda: "__elevated__" in said), said)
+    e.start("server"); check("then it runs with them, and only once", Asked.started == ["server"] and e.proc is None and e.running, (Asked.started, e.proc)); e.stop()
+    Asked.asked, Asked.answer, Asked.event = 0, "no", threading.Event(); e, said = engine(); e.start("client"); mine = e.proc; Asked.event.set(); check("after a No it just goes on", waitfor(lambda: not e.elevated) and e.proc is mine and e.running and "you said No" in e.problem and not said, (e.problem, said)); e.start("client"); check("and doesn't ask again", Asked.asked == 1); e.stop()
+kvm_elevated.Link = was
+
 # ---- a computer on two home networks (one passes its internet on over a cable) announces itself on both
 import ifaddr, net, types
 was, IP = ifaddr.get_adapters, lambda ip, n, v4=True: types.SimpleNamespace(ip=ip, network_prefix=n, is_IPv4=v4)
