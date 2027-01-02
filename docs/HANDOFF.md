@@ -188,6 +188,11 @@ inside, how new versions of Sunshine and Moonlight come in, the extra screen on 
 - Phone: `mobile/src/core/screen.ts`, `mobile/modules/winlink-moonlight` (Moonlight's own source is fetched, not in this repository).
 - From anywhere: `helper/screen.go`.
 - `stream_air.py`: a Mac's Wi-Fi without pauses while a screen is open.
+- **Sound** comes along by itself on a Mac and Linux. A Windows PC needs an output for it, and many have none (no speakers, monitor off): so the
+  set-up adds a silent one, Steam's or VB-CABLE (the only part that isn't open source; one entry in `upstream.json` decides whether it's inside).
+  Every real stream in the tests carries a tone that has to arrive (`mobile/tests/harness/sound.py`).
+- What a stream teaches (`stream_pick.learn`) only counts when the graphics card had something to do: on a still desktop it's half asleep, and
+  looks slow.
 - A program started on Linux ends when the *thread* that started it does (`PR_SET_PDEATHSIG`), so they're all started by one thread that stays.
 - Names in `index.html`'s script must not be ones that pywebview uses in the page (`keys`, for example): the whole window stops working then.
 

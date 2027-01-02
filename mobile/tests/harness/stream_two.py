@@ -87,7 +87,7 @@ def real():
     print(f"{sum(results)}/{len(results)} passed", flush=True); os._exit(0 if all(results) else 1)
 
 def introduce(x, y):
-    info = x.node._probe("127.0.0.1", y.port); x.node._seen(info, "127.0.0.1"); p = x.node.peers[info["id"]]; p.port = y.port; x.node.connect(p, manual=True)
+    got = []; until(lambda: got.append(x.node._probe("127.0.0.1", y.port)) or got[-1], 20); info = got[-1]; x.node._seen(info, "127.0.0.1"); p = x.node.peers[info["id"]]; p.port = y.port; x.node.connect(p, manual=True)
     until(lambda: y.node.peers.get(x.node.id) and y.node.peers[x.node.id].incoming); q = y.node.peers[x.node.id]; y.node.answer(q, True); until(lambda: p.control and q.control); q.port = x.port; return p, q
 
 if REAL: real()

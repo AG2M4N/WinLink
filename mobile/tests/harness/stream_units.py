@@ -68,6 +68,22 @@ Average rendering time (including monitor V-sync latency): 3.02 ms
 r = V.read_log(LOG); check("Moonlight's report is read", r["picture"] == "2560x1440x165" and r["numbers"] == {"arrived": 164.9, "decoded": 164.88, "drawn": 164.1, "send_ms": 3.4, "send_least": 2.1, "lost": .03, "jitter": .51, "network_ms": 1.0, "network_varies": 0.0, "decode_ms": 1.92, "draw_ms": 3.02}, r)
 check("and its complaints", V.read_log("00:00:02 - SDL Error (0): Connection terminated: -100")["error"] == "-100")
 
+# Windows: Sunshine makes the silent speaker the default while somebody looks. If it ends hard, WinLink puts the old one back
+import json, tempfile, stream_setup as W
+ends = {"{aaaaaaaa-0000-0000-0000-000000000001}": ("Realtek(R) Audio", "Speakers"), "{bbbbbbbb-0000-0000-0000-000000000002}": ("Steam Streaming Speakers", "Speakers"), "{cccccccc-0000-0000-0000-000000000003}": ("USB Audio", "Headset")}
+REAL, STEAM, USB = ("{0.0.0.00000000}." + one.upper() for one in ends); now, chosen = {}, []          # (Windows writes them large or small)
+class Com:
+    defaults = lambda self: dict(now)
+    def choose(self, number, role): chosen.append((number, role)); now[0, role] = number
+W._Com, W._sounds = Com, lambda kind="Render": [(one, *names, False) for one, names in ends.items()]
+def looked(before, during, gone=()):
+    """-> the default speaker after Sunshine has ended"""
+    path = os.path.join(tempfile.mkdtemp(), "sound.json"); now.clear(); chosen.clear(); now.update({(0, r): before for r in (0, 1, 2)} if before else {}); now[1, 0] = "{0.0.1.00000000}.{dddddddd-0000-0000-0000-000000000004}"
+    W.sound_before(path); now.update({(0, r): during for r in (0, 1, 2)} if during else {}); kept = {k: ends.pop(k) for k in list(ends) if k in gone}; W.sound_back(path); ends.update(kept); return now.get((0, 1)), not os.path.exists(path)
+check("it ends hard: the PC's own speaker is back", looked(REAL, STEAM) == (REAL, True) and sorted(chosen) == [(REAL, 0), (REAL, 1), (REAL, 2)], (now, chosen))
+check("Sunshine has done it itself: nothing to do", looked(REAL, REAL) == (REAL, True) and not chosen, chosen); check("somebody chose another one meanwhile: that stays", looked(REAL, USB) == (USB, True) and not chosen, chosen)
+check("the silent one was the default before: that stays", looked(STEAM, STEAM) == (STEAM, True) and not chosen, chosen); check("a speaker that's gone isn't chosen", looked(USB, STEAM, [list(ends)[2]]) == (STEAM, True) and not chosen, chosen); check("a PC without any", looked(None, None) == (None, True) and not chosen)
+
 # A Mac that's too old for Sunshine: its header says so
 import struct, stream_here as H
 with open(__file__ + ".mach", "wb") as f: f.write(struct.pack("<8I", 0xFEEDFACF, 0x100000C, 0, 2, 2, 40, 0, 0) + struct.pack("<4I", 0x1B, 16, 0, 0) + struct.pack("<6I", 0x32, 24, 1, 14 << 16 | 2 << 8, 15 << 16, 0))
